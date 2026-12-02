@@ -28,8 +28,11 @@ const IS_MAC = /^Mac/i.test(navigator.userAgentData?.platform || navigator.platf
 // global; the color theme is per config dir, and colorTheme is the last one picked anywhere, which
 // a dir that has never been themed inherits.
 const themeState = loadThemeState();
-// Keys themeState.colorThemes. Null until /api/config lands, so the first paint uses the fallback.
-let activeConfigDir = null;
+// Keys themeState.colorThemes. Null in a new tab until /api/config lands, so the first paint uses
+// the fallback. Each tab keeps its own dir and its previous one in sessionStorage, so a reload and a
+// hub restart bring it back on the same dir.
+let activeConfigDir = sessionValue('hub-config-dir');
+let windowPrevious = sessionValue('hub-previous-config-dir');
 // {project, encoded, name} — the current project scope. Deliberately NOT persisted, unlike
 // hub-theme: starting unset means there is nothing to race against each sub-app's own
 // project self-restore on boot. Once set it never returns to null.
@@ -64,6 +67,22 @@ const palette = {
   confirmOp: null,
   message: null,
 };
+
+function sessionValue(key) {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function rememberWindowDir() {
+  try {
+    if (activeConfigDir) sessionStorage.setItem('hub-config-dir', activeConfigDir);
+    if (windowPrevious) sessionStorage.setItem('hub-previous-config-dir', windowPrevious);
+    else sessionStorage.removeItem('hub-previous-config-dir');
+  } catch {}
+}
 
 function loadThemeState() {
   let state;
@@ -173,6 +192,12 @@ function encodeProjectPath(p) {
 
 function basename(p) {
   return p.split(/[/\\]/).filter(Boolean).pop() || p;
+}
+
+function dirName(p) {
+  if (p === defaultConfigDir) return 'main';
+  const base = basename(p);
+  return base.replace(/^\.claude-/, '').replace(/^\./, '') || base;
 }
 
 function parentOf(p) {
@@ -296,13 +321,15 @@ async function init() {
   // resolved until the registry arrives with it.
   applyHubTheme();
   showLoading();
-  const res = await fetch('/api/config');
+  const res = await hubFetch('/api/config');
   const config = await res.json();
   userKeys = config.keys ?? {};
   hubInfo.version = config.version ?? null;
   setApps(config.apps);
   defaultConfigDir = config.defaultConfigDir ?? null;
   activeConfigDir = config.activeConfigDir ?? null;
+  if (windowPrevious === activeConfigDir) windowPrevious = null;
+  rememberWindowDir();
   configDirSwitch = config.configDirSwitch ?? 'palette';
   voiceOn = !!config.voice;
   voiceProvider = config.voice?.provider ?? null;
@@ -330,26 +357,32 @@ async function init() {
   bindSetup();
   registerSW();
   bindErrorToast();
+  if (config.dirFallback) {
+    showErrorToast('That config dir was removed', new Error(`Showing ${dirName(activeConfigDir)}`));
+  }
   bindAttentionToast();
   showUpdateToast();
   if (!config.onboarding) maybeShowSetup();
-  reloadOnHubRestart();
+  listenHubEvents();
 }
 
 // EventSource reconnects by itself while the hub is down, but gives up for good on a non-200 answer.
-function reloadOnHubRestart() {
-  let boot = null;
-  const connect = () => {
-    const events = new EventSource('/api/events');
-    events.addEventListener('boot', (e) => {
-      if (boot && e.data !== boot) reloadHub();
-      boot = e.data;
-    });
-    events.addEventListener('error', () => {
-      if (events.readyState === EventSource.CLOSED) setTimeout(connect, 2000);
-    });
-  };
-  connect();
+// The stream also tells the hub which dir this window shows, so that dir's pool is not evicted;
+// a switch opens a new one.
+let hubEvents = null;
+let hubBoot = null;
+function listenHubEvents() {
+  hubEvents?.close();
+  const events = new EventSource(`/api/events?dir=${encodeURIComponent(activeConfigDir ?? '')}`);
+  hubEvents = events;
+  events.addEventListener('boot', (e) => {
+    if (hubBoot && e.data !== hubBoot) reloadHub();
+    hubBoot = e.data;
+  });
+  events.addEventListener('dir-removed', reloadHub);
+  events.addEventListener('error', () => {
+    if (events.readyState === EventSource.CLOSED && hubEvents === events) setTimeout(listenHubEvents, 2000);
+  });
 }
 
 // One key, overwritten by each dismissal: a dismissed version stays hidden until a newer one ships.
@@ -440,9 +473,9 @@ function requestAppOp(id, op, force) {
 }
 
 // A 409 with a terminal count means the op would end live terminals; the caller asks for a second press.
-async function requestForcible(url, force, name, op) {
+async function requestForcible(url, force, name, op, method = 'POST', body = {}) {
   try {
-    await sendJson('POST', url, { force });
+    await sendJson(method, url, { ...body, force });
     return null;
   } catch (err) {
     const n = err.status === 409 && err.data?.terminals;
@@ -731,7 +764,7 @@ function sendAudio(live) {
   live.len = 0;
   live.queue = live.queue
     .then(() =>
-      fetch(heard('/api/voice/stream/audio'), {
+      hubFetch(heard('/api/voice/stream/audio'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream' },
         body: pcm.buffer,
@@ -1040,7 +1073,7 @@ function bindErrorToast() {
 // manifest name, so a product name here would read as "Claude Code Hub - .claude-eom · Hub".
 function applyTitle(dir = titleDir) {
   titleDir = dir;
-  const name = dir && dir !== defaultConfigDir ? basename(dir) : 'Claude Code Hub';
+  const name = dir && dir !== defaultConfigDir ? dirName(dir) : 'Claude Code Hub';
   const n = attentionCount();
   document.title = n ? `(${n}) ${name}` : name;
 }
@@ -1483,12 +1516,18 @@ function onThemeMessage(data) {
 
 function storeTheme(theme, colorTheme) {
   themeState.theme = theme;
-  if (colorTheme !== undefined) {
-    themeState.colorTheme = colorTheme;
-    if (activeConfigDir) themeState.colorThemes[activeConfigDir] = colorTheme;
-  }
-  localStorage.setItem('hub-theme', JSON.stringify(themeState));
+  if (colorTheme !== undefined) themeState.colorTheme = colorTheme;
+  saveColorThemes((themes) => {
+    if (colorTheme !== undefined && activeConfigDir) themes[activeConfigDir] = colorTheme;
+  });
   broadcastTheme();
+}
+
+// Another window may have themed its own dir since this page loaded, so its map is read again first.
+function saveColorThemes(change) {
+  themeState.colorThemes = loadThemeState().colorThemes;
+  change(themeState.colorThemes);
+  localStorage.setItem('hub-theme', JSON.stringify(themeState));
 }
 
 // A re-theme restyles a whole app (Cost re-renders its charts), so while the cursor moves only the
@@ -1763,16 +1802,11 @@ async function loadConfigDirs() {
 // Removes a dir from the hub's list only; nothing on disk changes. The server refuses the active
 // dir, whose row has no remove button.
 async function removeConfigDir(dirPath) {
-  try {
-    palette.configDirs = await sendJson('DELETE', '/api/config-dirs', { path: dirPath });
-  } catch (err) {
-    showErrorToast('Could not remove config dir', err);
-    return;
-  }
-  if (dirPath in themeState.colorThemes) {
-    delete themeState.colorThemes[dirPath];
-    localStorage.setItem('hub-theme', JSON.stringify(themeState));
-  }
+  const request = (force) =>
+    requestForcible('/api/config-dirs', force, dirName(dirPath), 'remove', 'DELETE', { path: dirPath });
+  if (!(await confirmableOp(`remove\n${dirPath}`, 'Press Ctrl+D again to remove it.', request))) return;
+  saveColorThemes((themes) => delete themes[dirPath]);
+  await loadConfigDirs().catch(() => {});
   if (palette.open && palette.mode === 'configDir') renderPalette();
 }
 
@@ -2154,7 +2188,11 @@ const PALETTE_MODES = {
       return (active - 1 + rows.length) % rows.length;
     },
     fillRow(li, row, q) {
-      li.append(markedSpan('name', row.path, q));
+      if (row.kind === 'dir') {
+        const name = dirName(row.path);
+        const inName = name.toLowerCase().includes(q);
+        li.append(markedSpan('name', name, inName ? q : ''), markedSpan('parent', row.path, inName ? '' : q));
+      } else li.append(markedSpan('name', row.path, q));
       if (row.active) {
         li.append(el('span', 'age', 'active'));
         return;
@@ -3237,13 +3275,23 @@ async function commitProject(row) {
   setProject(absPath, row.p?.worktrees);
 }
 
+// The header is encoded: fetch throws on a header value outside Latin-1.
+function hubFetch(url, opts = {}) {
+  const headers = { ...opts.headers };
+  if (activeConfigDir) headers['X-Hub-Config-Dir'] = encodeURIComponent(activeConfigDir);
+  if (windowPrevious) headers['X-Hub-Previous-Config-Dir'] = encodeURIComponent(windowPrevious);
+  return fetch(url, { ...opts, headers });
+}
+
 async function sendJson(method, url, body) {
-  const res = await fetch(url, {
+  const res = await hubFetch(url, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
+  // Another window removed this window's dir; the reload falls back to the global dir.
+  if (res.status === 409 && data.code === 'unknown_config_dir') reloadHub();
   if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, data });
   return data;
 }
@@ -3297,7 +3345,11 @@ async function switchConfigDir(request) {
     // The palette renders from this cache before its refetch lands, and initialSel keys off it.
     palette.configDirs.previous = previous;
     palette.configDirs.active = active;
+    const moved = active !== activeConfigDir;
     activeConfigDir = active;
+    windowPrevious = previous;
+    rememberWindowDir();
+    if (moved) listenHubEvents();
     applyTitle(active);
     // Each iframe gets the new dir's color theme from its load handler; this repaints the palette.
     applyHubTheme();

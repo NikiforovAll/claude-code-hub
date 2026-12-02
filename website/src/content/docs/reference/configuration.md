@@ -60,15 +60,17 @@ The install copies the plugin to `plugin/` in the hub folder and registers that 
 
 ### Ports
 
-The hub listens on its own port and on the port of each enabled tool. The tool ports forward to the tools of the active config dir, which run on free ports that the hub picks. So the tool URLs stay the same when you switch the config dir.
+The hub listens on its own port and on a set of tool ports for each config dir. Each set forwards to the tools of its own config dir, which run on free ports that the hub picks. The tool port is the tool's origin in the browser, so each config dir keeps its own saved browser state, and two windows can show two config dirs at the same time.
 
-Each tool's port comes from the first of these that is set:
+The main config dir uses the base tool ports. It is `~/.claude` if that is in the list, else the first config dir. The hub saves the choice as `legacyConfigDir`. Each base tool port comes from the first of these that is set:
 
 1. The `--<id>-port` flag, for example `--cost-port 4543`.
 2. The `port` of the tool's entry in the `apps` list of the [config file](#the-config-file).
 3. The tool's default port.
 
-If that port is busy, the hub uses a random free port for this run and logs `port <n> in use, trying random port...`. The port is the tool's origin in the browser, so on a random port the tool starts with no saved browser state: pins, filters and the theme. To keep that state, set a port that is free. The banner shows the hub's real port.
+Every other config dir gets a block of ports from the hub port plus 10 upward, for example 3550 to 3553, and the hub saves them in `dirPorts`. A config dir's ports open at startup or when you add the dir, and close when you remove it. If the dir is not running, its ports show a page that tells you to switch to it.
+
+If a port is busy, the hub uses a random free port for this run and logs `port <n> in use, trying random port...`. The port is the tool's origin in the browser, so on a random port the tool starts with no saved browser state: pins, filters and the theme. To keep that state, set a port that is free. The banner shows the hub's real port.
 
 ### Run a second hub
 
@@ -78,7 +80,7 @@ Every hub reads its config file and token from the same folder, `~/.claude-hub`.
 claude-code-hub --hub-dir ~/.claude-hub-work --port 4540
 ```
 
-The hub creates the folder, the config file and a new token on the first run. Set a `port` for each tool in that config file, or the second hub's tools fall back to random ports while the first hub holds the defaults.
+The hub creates the folder, the config file and a new token on the first run. Set a `port` for each tool in that config file, or the second hub's tools fall back to random ports while the first hub holds the defaults. The ports of its other config dirs start at its own hub port plus 10, so they do not overlap the first hub's.
 
 ## Environment variables
 
@@ -133,7 +135,8 @@ The hub keeps its settings in `config.json` in the hub folder, `~/.claude-hub` b
 }
 ```
 
-- `configDirs`, `activeConfigDir` and `previousConfigDir` are the config-dir list, the active dir and the dir used before it. The config-dir palette writes them. You do not need to edit them.
+- `configDirs`, `activeConfigDir` and `previousConfigDir` are the config-dir list, the dir a new window opens on (the last dir activated in any window) and the dir used before it. The config-dir palette writes them. You do not need to edit them.
+- `legacyConfigDir` is the config dir that uses the base tool ports. `dirPorts` holds the tool ports of each other config dir, for example `{"C:\\Users\\me\\.claude-work": {"kanban": 3550, "cost": 3552}}` (in JSON, a `\` in a path is written `\\`). The hub writes both. Edit a port in `dirPorts` to move that dir's tool to another port; its saved browser state stays on the old port.
 - `configDirSwitch` is what <kbd>Ctrl+Alt+W</kbd> does: `"palette"` (the default) opens the config-dir palette, `"swap"` switches to the previous dir. `poolSize` is how many config-dir sets stay running, 1 to 8, 3 by default. The [hub settings](#hub-settings) write both.
 - `terminal` is for you to edit. `"enabled": false` turns off the embedded terminal. The hub gives the whole block to Kanban as its terminal config, so you can also set keys like `shell`, `fontFamily`, `maxSessions` (most terminals open at the same time, 30 by default) and `restore` (on by default: resume the terminals that were open when the hub last stopped; `false` turns it off) here. See [Terminal config](https://nikiforovall.blog/claude-code-kanban/reference/configuration/#terminal-config) in the Kanban docs. The hub keeps this block when it writes the file.
 - `apps` is for you to edit. It sets which tools run and the tab order. The ids are `kanban`, `marketplace`, `cost` and `memory`. The tools you list come first, in list order, and the tools you do not list follow in the default order. A tool with `"enabled": false` does not start, gets no tab and no port, and links from other tools to it do nothing. With Kanban off, the embedded terminal is off and the project palette has no project list. <kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>Alt</kbd>+<kbd>4</kbd> follow the tab order. `port` sets the tool's port, a whole number from 1 to 65535 (see [Ports](#ports)). The hub logs and ignores a value that is not valid, such as `"4543"` in quotes. `"hidden": true` keeps a tool running and in the app launcher, but gives it no <kbd>Alt</kbd>+number key and no place in the <kbd>Ctrl+Alt+Left</kbd>/<kbd>Right</kbd> cycle. `"deferredStart": true` does not start the tool with the hub; start it from the app launcher with <kbd>Ctrl+S</kbd>. See [Apps entry](/claude-code-hub/extensibility/reference/apps-entry/). The hub keeps this list when it writes the file, and does not start when every tool is off.

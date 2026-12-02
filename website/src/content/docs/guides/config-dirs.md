@@ -22,7 +22,11 @@ To make <kbd>Ctrl+Alt+W</kbd> switch to the previous dir at once, with no palett
 | <kbd>Ctrl+D</kbd> | Remove the selected dir from the list |
 | <kbd>Esc</kbd> or <kbd>Ctrl+Alt+W</kbd> | Close the palette |
 
-When you switch, every tool reloads with the data of the new dir. The window title shows the name of the active dir, for example `.claude-work`. For the default dir, it shows Claude Code Hub.
+When you switch, every tool reloads with the data of the new dir. The window title shows the name of the active dir, for example `work` for `.claude-work`. For the default dir, it shows Claude Code Hub.
+
+## One dir per window
+
+Each hub window has its own active dir. Open the hub in two windows to show two dirs side by side. A switch in one window does not change the other. A window keeps its dir when you reload it and when the hub restarts. A new window opens on the dir you switched to last, in any window.
 
 ## Add a dir
 
@@ -30,13 +34,13 @@ Type a path in the palette, for example `~/.claude-work`. An **Add config dir** 
 
 ## Remove a dir
 
-Select a dir and press <kbd>Ctrl+D</kbd>, or click **×** on its row. This removes the dir from the hub's list only. Nothing on disk changes. You cannot remove the active dir.
+Select a dir and press <kbd>Ctrl+D</kbd>, or click **×** on its row. This removes the dir from the hub's list only. Nothing on disk changes. You cannot remove the active dir of the window you are in. Another window that shows the removed dir reloads on the dir you switched to last, and a message tells you. When the removed dir's Kanban has open terminals, press <kbd>Ctrl+D</kbd> a second time to remove it and end them.
 
 ## Each dir has its own set of tools
 
 Each tool reads its config dir once, when it starts. So the hub starts a separate set of the four tools for each dir.
 
-When you switch away from a dir, the hub keeps its set running, so switching back is instant. **Instant switch-back** in the hub settings sets how many sets stay alive, 3 by default; `--pool-size` overrides it for one run. When a new set would go over that number, the hub stops the set you used least recently. It does not stop a set whose Kanban has an open terminal.
+When you switch away from a dir, the hub keeps its set running, so switching back is instant. **Instant switch-back** in the hub settings sets how many sets stay alive, 3 by default; `--pool-size` overrides it for one run. When a new set would go over that number, the hub stops the set you used least recently. It does not stop a set whose Kanban has an open terminal, or a set that a hub window shows. So with more windows open, more sets can run.
 
 The first switch to a dir takes a few seconds, while its tools start.
 

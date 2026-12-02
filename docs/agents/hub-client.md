@@ -8,7 +8,7 @@
 
 ## App launcher (`Ctrl+Alt+A`)
 
-- Each row and the footer show the app's or the hub's version and plugin from `GET /api/apps/stats`. An app names its plugin in `plugin` of `hub-app.json`, and `lib/plugin-status.js` checks it in the active config dir: a ⚠ for missing, disabled or not the shipped version. A click on the ⚠ (not for disabled) opens update mode of the setup overlay.
+- Each row and the footer show the app's or the hub's version and plugin from `GET /api/apps/stats`. An app names its plugin in `plugin` of `hub-app.json`, and `lib/plugin-status.js` checks it in the window's config dir: a ⚠ for missing, disabled or not the shipped version. A click on the ⚠ (not for disabled) opens update mode of the setup overlay.
 - The cursor starts on the previous tab. Each row shows the app's host and port; `Ctrl+C` with no text selected in the input copies its URL.
 - `Ctrl+R` restarts the selected app's process through `POST /api/apps/:id/restart`, which answers 409 for the terminal provider while it has live terminals unless the body has `force: true`.
 - `Ctrl+S` toggles Start/Stop through `POST /api/apps/:id/stop` and `/start` (the same handler as restart), with the same 409. A stopped app is in `pool.stopped`, gets `stopped: true` in the stats, is not restarted on exit, and its port serves a page that does not reload, as does the page of an app that gave up.

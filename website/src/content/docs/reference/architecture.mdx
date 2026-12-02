@@ -11,7 +11,7 @@ The hub is one Node.js server and one page. The server starts the tools and forw
 
 <Topology />
 
-The four tool ports are the ones the browser sees. They stay the same for every config dir: the hub server forwards them to the pool of the active config dir.
+The four tool ports are the ones the browser sees. Each config dir has its own set of them, so each dir's tools have their own browser storage, and the hub server forwards each port to the pool of the dir that owns it. Each hub window shows one dir and sends it with every `/api` call, so two windows can show two dirs at once.
 
 ## Tools and manifests
 

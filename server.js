@@ -33,6 +33,7 @@ const { liveHub, removeRecord, writeRecord } = require('./lib/hub-record');
 const { HUB_PLUGIN } = require('./lib/install');
 const { pluginChecker } = require('./lib/plugin-status');
 const { readConfig, serializeConfig, writeConfigFile } = require('./lib/hub-config');
+const { assignPorts, chooseLegacyDir, cleanDirPorts } = require('./lib/dir-ports');
 const { ONBOARDING, findConfigDirs, pluginsToInstall, setupStatus } = require('./lib/onboarding');
 const {
   appSettings,
@@ -69,9 +70,36 @@ const RESTART_WINDOW_MS = 60_000;
 // insertion order doubles as LRU: activating a dir re-inserts it at the end.
 const pools = new Map();
 
-function activePool() {
-  return pools.get(hubConfig.activeConfigDir);
+// Each hub window names its own dir and its previous one on every call; the global active dir is
+// only the default for a window that has none yet. URI-encoded, because fetch throws on a header
+// value outside Latin-1.
+const DIR_HEADER = 'x-hub-config-dir';
+const PREVIOUS_HEADER = 'x-hub-previous-config-dir';
+
+const listedDir = (dir) => (typeof dir === 'string' && hubConfig.configDirs.includes(dir) ? dir : null);
+
+function headerDir(req, name) {
+  const raw = req.get(name);
+  if (!raw) return undefined;
+  try {
+    return listedDir(decodeURIComponent(raw));
+  } catch {
+    return null;
+  }
 }
+
+// Sets req.dir and req.previous. A dir that is no longer listed gets a 409 the page answers with a
+// reload; /api/config falls back to the global dir instead, and /api/events reads ?dir=.
+function windowDirs(req, res, next) {
+  const dir = headerDir(req, DIR_HEADER);
+  req.dir = dir === undefined ? hubConfig.activeConfigDir : dir;
+  req.previous = headerDir(req, PREVIOUS_HEADER) ?? null;
+  if (req.dir || req.path === '/config' || req.path === '/events') return next();
+  res.status(409).json({ error: 'This config dir was removed', code: 'unknown_config_dir' });
+}
+
+// The global dir, which a new window opens on, and every dir an open window shows.
+const shownDirs = () => new Set([hubConfig.activeConfigDir, ...eventClients.keys()]);
 
 // Every sub-app resolves CLAUDE_CONFIG_DIR once at startup into a module constant, so switching
 // the dir means restarting the children. Kept on the server, not in the browser: the dir has to
@@ -179,6 +207,11 @@ function resolveHubConfig() {
   copyLive(saved, config);
   const savedPrevious = typeof saved.previousConfigDir === 'string' ? canonical(saved.previousConfigDir) : null;
   if (dirs.includes(savedPrevious) && savedPrevious !== active) config.previousConfigDir = savedPrevious;
+  const savedLegacy = typeof saved.legacyConfigDir === 'string' ? canonical(saved.legacyConfigDir) : null;
+  const claudeHome = canonical(path.join(os.homedir(), '.claude'));
+  config.legacyConfigDir = chooseLegacyDir({ saved: savedLegacy, dirs, claudeHome });
+  const dirPorts = cleanDirPorts(saved.dirPorts);
+  if (Object.keys(dirPorts).length) config.dirPorts = dirPorts;
   return { config, raw, fallback };
 }
 
@@ -187,7 +220,8 @@ function writeHubConfig(config) {
 }
 
 // `ext` and hand edits change the other keys while the hub runs, so a save keeps the file's copy of them.
-function saveHubConfig() {
+// `patch` gets the file's copy and returns more keys to write.
+function saveHubConfig(patch = () => ({})) {
   let saved = hubConfig;
   try {
     saved = readSavedConfig();
@@ -197,6 +231,8 @@ function saveHubConfig() {
     configDirs: hubConfig.configDirs,
     activeConfigDir: hubConfig.activeConfigDir,
     previousConfigDir: hubConfig.previousConfigDir,
+    legacyConfigDir: hubConfig.legacyConfigDir,
+    ...patch(saved),
   });
 }
 
@@ -419,8 +455,8 @@ async function stopApp(pool, { id }) {
 
 // A deferredStart app that nothing has started yet starts on its first page load: its tab, a pane,
 // an action. One the user stopped stays stopped.
-function startOnDemand(name) {
-  const pool = activePool();
+function startOnDemand(dir, name) {
+  const pool = pools.get(dir);
   if (!pool?.deferred.delete(name)) return;
   console.log(`[${name}] starting on first open`);
   pool.stopped.delete(name);
@@ -466,6 +502,8 @@ async function ensurePool(dir) {
   if (pools.size >= currentPoolSize()) await evictPools(dir);
   pool = pools.get(dir);
   if (pool) return pool.ready;
+  // Removed while the eviction waited: its DELETE found no pool to drop.
+  if (!listedDir(dir)) return null;
   const stopped = new Set(ENABLED_APPS.filter((a) => a.deferredStart).map((a) => a.id));
   pool = { dir, children: new Map(), ports: {}, restarts: {}, stopped, deferred: new Set(stopped), retired: false };
   pools.set(dir, pool);
@@ -503,14 +541,16 @@ async function terminalCount(pool) {
 
 // A pool whose cck holds live terminals is pinned: killing it would kill running claude sessions.
 // When every candidate is pinned the pool size is exceeded rather than losing work.
+// A dir an open window shows, and the global dir that a new window opens on, are pinned the same way.
 async function evictPools(keepDir) {
-  const candidates = [...pools.values()].filter((p) => p.dir !== keepDir);
+  const pinned = shownDirs();
+  const candidates = [...pools.values()].filter((p) => p.dir !== keepDir && !pinned.has(p.dir));
   const counts = await liveTerminals(candidates);
-  const pinned = new Set(candidates.filter((_, i) => counts[i]).map((p) => p.dir));
+  for (const [i, p] of candidates.entries()) if (counts[i]) pinned.add(p.dir);
   while (pools.size >= currentPoolSize()) {
     const victim = [...pools.keys()].find((d) => d !== keepDir && !pinned.has(d));
     if (!victim) {
-      console.log(`Pool size ${currentPoolSize()} exceeded: every other pool has live terminals`);
+      console.log(`Pool size ${currentPoolSize()} exceeded: every other pool has live terminals or a window`);
       return;
     }
     console.log(`Evicting children for ${victim}`);
@@ -561,9 +601,9 @@ function watchStdin() {
 const HDR_BYTES = 65536;
 const NODE_HDR = `--max-http-header-size=${HDR_BYTES}`;
 
-// Children bind ephemeral ports; the public ports below belong to the hub's proxies. Browser
-// localStorage is keyed by origin, so the sub-app origin has to stay put across switches or the
-// user loses pins and filters every time the active set changes.
+// Children bind ephemeral ports; the public ports belong to the hub's proxies, one set per config
+// dir. Browser localStorage is keyed by origin, so a dir's ports have to stay put across restarts
+// or the user loses that dir's pins and filters.
 function spawnOne(pool, app) {
   return spawnApp(pool, app.id, process.execPath, [NODE_HDR, app.entry]);
 }
@@ -572,7 +612,7 @@ function spawnChildren(pool) {
   for (const a of ENABLED_APPS) if (!pool.stopped.has(a.id)) spawnOne(pool, a);
 }
 
-const publicPorts = Object.fromEntries(ENABLED_APPS.map((a) => [a.id, a.port]));
+const basePorts = Object.fromEntries(ENABLED_APPS.map((a) => [a.id, a.port]));
 
 function rewriteOrigin(origin, publicPort, childPort) {
   try {
@@ -614,24 +654,34 @@ function isNavigation(req) {
 
 // Races the child's own ready promise rather than polling it, so a restarted app starts serving the
 // moment it prints its port instead of on the next tick.
-async function waitForPort(name, deadline) {
+async function waitForPort(dir, name, deadline) {
   for (;;) {
-    const pool = activePool();
+    const pool = pools.get(dir);
     const port = pool?.ports[name];
     if (port) return port;
     if (pool?.children.get(name)?.gaveUp || pool?.stopped.has(name)) return null;
+    // A listed dir with no pool yet may be in ensurePool's eviction wait, as on a window's first
+    // /api/config after a hub restart.
+    if (!pool && !listedDir(dir)) return null;
     const remaining = deadline - Date.now();
     if (remaining <= 0) return null;
     await Promise.race([pool?.children.get(name)?.ready, delay(Math.min(remaining, 250))]);
   }
 }
 
-function noPortReason(name) {
-  const pool = activePool();
-  if (pool?.stopped.has(name)) {
+function noPortReason(dir, name) {
+  const pool = pools.get(dir);
+  if (!pool) {
+    return {
+      headline: 'is not running for this config dir',
+      detail: 'Switch to this config dir in the hub',
+      final: true,
+    };
+  }
+  if (pool.stopped.has(name)) {
     return { headline: 'is stopped', detail: `Start ${name} from the app launcher`, final: true };
   }
-  const child = pool?.children.get(name);
+  const child = pool.children.get(name);
   if (child?.gaveUp) {
     const detail = `${name} exited after ${MAX_RESTARTS} restarts in ${RESTART_WINDOW_MS / 1000}s. The hub stopped restarting it`;
     return { headline: 'stopped', detail, final: true };
@@ -677,8 +727,8 @@ function sendUnavailable(req, res, name, status, reason) {
 }
 
 // The child on childPort, or null when it has been replaced since the connect was tried.
-function currentChild(name, childPort) {
-  const pool = activePool();
+function currentChild(dir, name, childPort) {
+  const pool = pools.get(dir);
   return pool?.ports[name] === childPort ? pool.children.get(name) : null;
 }
 
@@ -686,8 +736,8 @@ function currentChild(name, childPort) {
 const PING_TIMEOUT_MS = 3000;
 // A drop burst fails many requests at once; they share one ping per child.
 const pings = new WeakMap();
-function pingChild(name, childPort, err) {
-  const child = currentChild(name, childPort);
+function pingChild(dir, name, childPort, err) {
+  const child = currentChild(dir, name, childPort);
   if (!child) return Promise.resolve(false);
   if (!pings.has(child)) {
     const alive = ping(child, PING_TIMEOUT_MS).then((ok) => {
@@ -722,17 +772,17 @@ const MAX_BACKOFF_MS = 2000;
 
 // Returns {wait} before the next connect attempt, or {headline, detail} to give up with. A pong
 // moves budget.deadline to ALIVE_WAIT_MS from now: the child runs, so the request waits out the drop.
-async function afterConnectFailure(name, childPort, err, attempt, budget) {
-  const next = await nextAttempt(name, childPort, err, attempt, budget);
+async function afterConnectFailure(dir, name, childPort, err, attempt, budget) {
+  const next = await nextAttempt(dir, name, childPort, err, attempt, budget);
   if (next.wait) countRetry(name, err.code);
   return next;
 }
 
-async function nextAttempt(name, childPort, err, attempt, budget) {
+async function nextAttempt(dir, name, childPort, err, attempt, budget) {
   if (attempt < MAX_ATTEMPTS) return { wait: ATTEMPT_DELAY_MS };
   if (attempt === MAX_ATTEMPTS) {
-    if (!(await pingChild(name, childPort, err))) {
-      replaceChild(name, childPort, err);
+    if (!(await pingChild(dir, name, childPort, err))) {
+      replaceChild(dir, name, childPort, err);
       return { headline: 'is restarting', detail: `${name} did not answer over TCP (${err.code}) or IPC` };
     }
     budget.deadline = Math.max(budget.deadline, Date.now() + ALIVE_WAIT_MS);
@@ -740,9 +790,9 @@ async function nextAttempt(name, childPort, err, attempt, budget) {
   const wait = Math.min(ATTEMPT_DELAY_MS * 2 ** (attempt - MAX_ATTEMPTS + 1), MAX_BACKOFF_MS);
   if (Date.now() + wait < budget.deadline) return { wait };
   // Its listener is gone or stuck while the process lives on. A new process gets a new port.
-  if (currentChild(name, childPort)) {
+  if (currentChild(dir, name, childPort)) {
     console.warn(`[${name}] answers over IPC, but connects to 127.0.0.1:${childPort} kept failing (${err.code})`);
-    replaceChild(name, childPort, err);
+    replaceChild(dir, name, childPort, err);
   }
   return {
     headline: 'is restarting',
@@ -752,11 +802,11 @@ async function nextAttempt(name, childPort, err, attempt, budget) {
 
 // A pooled socket the child closed under us is normal and recovers on the next attempt. A port that
 // never completes a connect does not, so the child is replaced and the respawn gives it a new one.
-function replaceChild(name, childPort, err) {
-  const child = currentChild(name, childPort);
+function replaceChild(dir, name, childPort, err) {
+  const child = currentChild(dir, name, childPort);
   if (!child) return;
   console.log(`[${name}] unreachable at 127.0.0.1:${childPort} (${err.code}) - replacing it`);
-  delete activePool().ports[name];
+  delete pools.get(dir).ports[name];
   killChild(child);
 }
 
@@ -835,7 +885,8 @@ function stripHopByHop(headers) {
 // ephemeral one, so the public-port spelling is mapped to the child's; anything else passes
 // through as-is and the child rejects it. Cookies on localhost are shared across ports, so the
 // browser sends the hub's own token cookie to every app; it never reaches a child.
-function proxyHandler(name) {
+function proxyHandler(name, set) {
+  const { dir } = set;
   return async (req, res) => {
     const headers = { ...req.headers };
     const cookie = stripCookie(headers.cookie, TOKEN_COOKIE);
@@ -848,19 +899,19 @@ function proxyHandler(name) {
     if (body === undefined) return;
     // One deadline for the whole request, not one per attempt: a retry must not re-spend the wait.
     const budget = { deadline: Date.now() + (isNavigation(req) ? NAV_PORT_WAIT_MS : API_PORT_WAIT_MS) };
-    if (isNavigation(req)) startOnDemand(name);
+    if (isNavigation(req)) startOnDemand(dir, name);
     // One listener for the request, however many attempts it takes.
     let current = null;
     res.once('close', () => current?.destroy());
 
     for (let attempt = 1; !res.destroyed; attempt++) {
-      const childPort = await waitForPort(name, budget.deadline);
+      const childPort = await waitForPort(dir, name, budget.deadline);
       if (!childPort) {
-        sendUnavailable(req, res, name, 503, noPortReason(name));
+        sendUnavailable(req, res, name, 503, noPortReason(dir, name));
         return;
       }
       if (req.headers.origin) {
-        headers.origin = rewriteOrigin(req.headers.origin, publicPorts[name], childPort);
+        headers.origin = rewriteOrigin(req.headers.origin, set.ports[name], childPort);
       }
       const err = await forward(name, req, res, childPort, headers, body, (u) => {
         current = u;
@@ -870,7 +921,7 @@ function proxyHandler(name) {
         sendUnavailable(req, res, name, 502, { headline: 'did not respond', detail: err.message });
         return;
       }
-      const next = await afterConnectFailure(name, childPort, err, attempt, budget);
+      const next = await afterConnectFailure(dir, name, childPort, err, attempt, budget);
       if (!next.wait) {
         sendUnavailable(req, res, name, 503, next);
         return;
@@ -883,10 +934,11 @@ function proxyHandler(name) {
 // WebSocket upgrades (cck's terminal) are tunnelled as raw bytes for every app. Host and Origin get
 // the same treatment as proxyHandler; the child runs its own upgrade checks, and a child with no
 // upgrade listener closes the socket.
-function proxyUpgrade(name) {
+function proxyUpgrade(name, set) {
+  const { dir } = set;
   return async (req, socket, head) => {
     socket.on('error', () => socket.destroy());
-    const childPort = await waitForPort(name, Date.now() + API_PORT_WAIT_MS);
+    const childPort = await waitForPort(dir, name, Date.now() + API_PORT_WAIT_MS);
     if (!childPort || socket.destroyed) {
       socket.destroy();
       return;
@@ -895,17 +947,17 @@ function proxyUpgrade(name) {
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
       const header = req.rawHeaders[i].toLowerCase();
       let value = req.rawHeaders[i + 1];
-      if (header === 'origin') value = rewriteOrigin(value, publicPorts[name], childPort);
+      if (header === 'origin') value = rewriteOrigin(value, set.ports[name], childPort);
       if (header === 'cookie' && !(value = stripCookie(value, TOKEN_COOKIE))) continue;
       lines.push(`${req.rawHeaders[i]}: ${value}`);
     }
     const budget = { deadline: Date.now() + NAV_PORT_WAIT_MS };
-    tunnel(name, childPort, `${lines.join('\r\n')}\r\n\r\n`, head, socket, 1, budget);
+    tunnel(dir, name, childPort, `${lines.join('\r\n')}\r\n\r\n`, head, socket, 1, budget);
   };
 }
 
 // A connect that never opened follows the same retry rule as proxyHandler.
-function tunnel(name, childPort, request, head, socket, attempt, budget) {
+function tunnel(dir, name, childPort, request, head, socket, attempt, budget) {
   let connected = false;
   const upstream = tcp.connect(childPort, '127.0.0.1', () => {
     connected = true;
@@ -926,41 +978,96 @@ function tunnel(name, childPort, request, head, socket, attempt, budget) {
     clearTimeout(connectTimer);
     socket.off('close', onSocketClose);
     upstream.removeAllListeners('close');
-    const next = await afterConnectFailure(name, childPort, err, attempt, budget);
+    const next = await afterConnectFailure(dir, name, childPort, err, attempt, budget);
     if (!next.wait || socket.destroyed) {
       socket.destroy();
       return;
     }
     await delay(next.wait);
     if (socket.destroyed) return;
-    tunnel(name, childPort, request, head, socket, attempt + 1, budget);
+    tunnel(dir, name, childPort, request, head, socket, attempt + 1, budget);
   });
   upstream.on('close', () => socket.destroy());
 }
 
-function listenWithFallback(handler, port, onReady, label, onUpgrade) {
+// `servers` collects every server bound, the random-port fallback too, so a caller can close them.
+function listenWithFallback(handler, port, onReady, label, { onUpgrade, guard = net, servers = [] } = {}) {
   const opts = { maxHeaderSize: HDR_BYTES, onUpgrade };
-  const server = net.listenLoopback(handler, port, onReady, opts);
+  const server = guard.listenLoopback(handler, port, onReady, opts);
+  servers.push(server);
   server.on('error', (err) => {
     if (err.code !== 'EADDRINUSE' && err.code !== 'EACCES') throw err;
     console.log(`${label}port ${port} in use, trying random port...`);
-    net.listenLoopback(handler, 0, onReady, opts);
+    servers.push(guard.listenLoopback(handler, 0, onReady, opts));
   });
-  return server;
+}
+
+// The guard keeps one actualPort for its Origin check, set by every listen. The hub's own server
+// must keep the hub port there, so the proxies, which can bind after it, listen through another.
+const proxyNet = createNetGuard({ appName: 'Claude Code Hub' });
+
+// One set of public ports per config dir, so each dir's apps have their own origins (and browser
+// storage), and a request goes to the dir that owns the port, not to the active dir. The legacy
+// dir keeps the base ports; the others get a block from config.json `dirPorts`.
+const proxySets = new Map();
+
+function openProxySet(dir) {
+  if (proxySets.has(dir)) return proxySets.get(dir);
+  const legacy = dir === hubConfig.legacyConfigDir;
+  const ids = ENABLED_APPS.map((a) => a.id);
+  const reserved = [HUB_PORT, ...Object.values(basePorts)];
+  for (const other of proxySets.values()) reserved.push(...Object.values(other.ports));
+  const wanted = legacy
+    ? { ...basePorts }
+    : assignPorts(hubConfig.dirPorts ?? {}, dir, ids, { base: HUB_PORT + 10, reserved });
+  const set = { dir, ports: { ...wanted }, servers: [] };
+  proxySets.set(dir, set);
+  set.ready = Promise.all(
+    ids.map(
+      (name) =>
+        new Promise((resolve) => {
+          const onReady = (actual) => {
+            set.ports[name] = actual;
+            resolve();
+          };
+          const opts = { onUpgrade: proxyUpgrade(name, set), guard: proxyNet, servers: set.servers };
+          listenWithFallback(proxyHandler(name, set), wanted[name] ?? 0, onReady, `[${name}] `, opts);
+        }),
+    ),
+  ).then(() => {
+    if (!legacy) saveDirPorts(set, wanted);
+  });
+  return set;
+}
+
+// Only ports bound as asked are saved: a random fallback is for this run, and the next run tries
+// the saved port again.
+function saveDirPorts(set, wanted) {
+  if (proxySets.get(set.dir) !== set) return;
+  const bound = Object.fromEntries(Object.entries(wanted).filter(([id, p]) => set.ports[id] === p));
+  const saved = hubConfig.dirPorts?.[set.dir] ?? {};
+  if (Object.entries(bound).every(([id, p]) => saved[id] === p)) return;
+  const next = { ...saved, ...bound };
+  // Merged into the file's copy: its other entries may be hand edits made while the hub runs.
+  saveHubConfig((file) => {
+    hubConfig.dirPorts = { ...cleanDirPorts(file.dirPorts), [set.dir]: next };
+    return { dirPorts: hubConfig.dirPorts };
+  });
+}
+
+// The legacy set stays open: its ports are the base ports that flags, scripts and tests name.
+function closeProxySet(dir) {
+  const set = proxySets.get(dir);
+  if (!set || dir === hubConfig.legacyConfigDir) return;
+  proxySets.delete(dir);
+  for (const server of set.servers) {
+    server.close(() => {});
+    server.closeAllConnections?.();
+  }
 }
 
 function listenProxies() {
-  for (const [name, port] of Object.entries(publicPorts)) {
-    listenWithFallback(
-      proxyHandler(name),
-      port,
-      (actual) => {
-        publicPorts[name] = actual;
-      },
-      `[${name}] `,
-      proxyUpgrade(name),
-    );
-  }
+  for (const dir of hubConfig.configDirs) openProxySet(dir);
 }
 
 const app = express();
@@ -972,6 +1079,7 @@ app.use(net.frameGuard);
 app.use(net.originGuard);
 app.use(tokenGuard);
 app.use(express.json());
+app.use('/api', windowDirs);
 
 // The hub's CSS variables per color theme and mode, read from the same registry generate-themes.mjs
 // compiles into each sub-app's themes.css. Served rather than hand-copied into public/app.js so there
@@ -982,12 +1090,13 @@ const THEME_REGISTRY = readRegistry();
 const USER_THEMES_FILE = path.join(HUB_DIR, 'themes.json');
 const MOD_THEMES = modThemes(THEME_REGISTRY, MODS, console.log);
 
-function appsConfig() {
+function appsConfig(dir = hubConfig.activeConfigDir) {
+  const { ports } = proxySets.get(dir) ?? proxySets.get(hubConfig.activeConfigDir);
   return Object.fromEntries(
     ENABLED_APPS.map((a) => {
       const entry = {
         name: a.name,
-        url: `http://localhost:${publicPorts[a.id]}`,
+        url: `http://localhost:${ports[a.id]}`,
         icon: a.icon,
         loading: a.loading,
         publishes: a.publishes,
@@ -1009,23 +1118,47 @@ const updateCheck = createUpdateCheck({
 
 // The page holds this open and reloads when a new run answers, because the tray cannot reach its window.
 const BOOT_ID = crypto.randomBytes(8).toString('hex');
-app.get('/api/events', (_req, res) => {
+// The open streams by the dir their window shows: that dir's pool is pinned while one is open.
+const eventClients = new Map();
+
+app.get('/api/events', (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
   res.flushHeaders();
   res.write(`retry: 2000\nevent: boot\ndata: ${BOOT_ID}\n\n`);
+  const dir = listedDir(req.query.dir);
+  if (!dir) return;
+  if (!eventClients.has(dir)) eventClients.set(dir, new Set());
+  const clients = eventClients.get(dir);
+  clients.add(res);
+  req.on('close', () => {
+    clients.delete(res);
+    if (!clients.size && eventClients.get(dir) === clients) eventClients.delete(dir);
+  });
 });
 
 app.get('/api/update', async (_req, res) => {
   res.json({ version: HUB_VERSION, update: await updateCheck.update() });
 });
 
-app.get('/api/config', (_req, res) => {
+// A window that names its dir gets that dir's pool started, as after a hub restart; the answer
+// waits only for the proxy ports, and the proxy holds each frame's first request until its app is
+// up. A call with no header never spawns, so the running-hub check of a second start answers at once.
+app.get('/api/config', async (req, res) => {
+  let dir = req.dir;
+  if (dir && req.get(DIR_HEADER) && !pools.has(dir)) {
+    ensurePool(dir).catch(() => {});
+    await openProxySet(dir).ready;
+    dir = listedDir(dir);
+  }
+  const dirFallback = !dir;
+  if (!dir) dir = hubConfig.activeConfigDir;
   res.json({
     ...themeConfig(THEME_REGISTRY, { userFile: USER_THEMES_FILE, extra: MOD_THEMES }),
-    apps: appsConfig(),
+    apps: appsConfig(dir),
     actions: ACTIONS,
     keys: userKeyMap,
-    activeConfigDir: hubConfig.activeConfigDir,
+    activeConfigDir: dir,
+    dirFallback,
     defaultConfigDir,
     configDirSwitch: configDirSwitch(hubConfig),
     voice: voice && { provider: voice.provider, auto: voice.auto, commands: voice.commands },
@@ -1034,15 +1167,17 @@ app.get('/api/config', (_req, res) => {
   });
 });
 
-// The dir a swap goes to: the one active before the current one, else the other of exactly two.
-function swapTarget() {
-  const { configDirs: dirs, activeConfigDir: active, previousConfigDir: previous } = hubConfig;
-  return previous ?? (dirs.length === 2 ? dirs.find((d) => d !== active) : null);
+// The dir a swap from `from` goes to: the window's previous dir, else the last dir any window left,
+// else the other of exactly two.
+function swapTarget(from, previous) {
+  const dirs = hubConfig.configDirs;
+  for (const d of [previous, hubConfig.previousConfigDir]) if (d && d !== from && dirs.includes(d)) return d;
+  return dirs.length === 2 ? dirs.find((d) => d !== from) : null;
 }
 
-app.get('/api/config-dirs', (_req, res) => {
+app.get('/api/config-dirs', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ dirs: hubConfig.configDirs, active: hubConfig.activeConfigDir, previous: swapTarget() });
+  res.json({ dirs: hubConfig.configDirs, active: req.dir, previous: swapTarget(req.dir, req.previous) });
 });
 
 // Normalizes a typed path to its real on-disk form (true casing, native separators) so cck's
@@ -1069,33 +1204,55 @@ app.post('/api/config-dirs', (req, res) => {
   if (!hubConfig.configDirs.includes(r.path)) {
     hubConfig.configDirs.push(r.path);
     saveHubConfig();
+    openProxySet(r.path);
   }
   res.json({ path: r.path });
 });
 
-app.delete('/api/config-dirs', (req, res) => {
+// Another window may show the removed dir: its stream gets dir-removed and the page reloads on the
+// global dir. Removing the global dir makes the requester's dir the global one.
+app.delete('/api/config-dirs', async (req, res) => {
+  const from = req.dir;
   const raw = typeof req.body?.path === 'string' ? req.body.path : '';
   const target = resolveDir(raw).path ?? raw;
-  if (target === hubConfig.activeConfigDir) {
+  if (target === from) {
     res.status(400).json({ error: 'Cannot remove the active config dir' });
+    return;
+  }
+  const pool = pools.get(target);
+  if (pool && (await refuseLiveTerminals(req, res, [pool], 'The config dir has live terminals'))) return;
+  if (!hubConfig.configDirs.includes(target)) {
+    res.json({ ok: true });
     return;
   }
   hubConfig.configDirs = hubConfig.configDirs.filter((d) => d !== target);
   if (hubConfig.previousConfigDir === target) delete hubConfig.previousConfigDir;
+  if (hubConfig.activeConfigDir === target) hubConfig.activeConfigDir = from;
   saveHubConfig();
   dropPool(target);
-  res.json({ dirs: hubConfig.configDirs, active: hubConfig.activeConfigDir, previous: swapTarget() });
+  closeProxySet(target);
+  for (const client of eventClients.get(target) ?? []) client.write('event: dir-removed\ndata: \n\n');
+  res.json({ ok: true });
 });
 
-async function activateConfigDir(target) {
-  if (target !== hubConfig.activeConfigDir) {
-    console.log(`Switching CLAUDE_CONFIG_DIR -> ${target}`);
-    await ensurePool(target);
-    hubConfig.previousConfigDir = hubConfig.activeConfigDir;
+// Starts the pool even when the target is already the global dir: an evicted pool can be any dir's.
+async function activateConfigDir(target, from, previous) {
+  const moved = target !== from;
+  if (moved) console.log(`Switching CLAUDE_CONFIG_DIR -> ${target}`);
+  await Promise.all([ensurePool(target), openProxySet(target).ready]);
+  if (!listedDir(target)) return null;
+  if (moved) hubConfig.previousConfigDir = from;
+  if (moved || target !== hubConfig.activeConfigDir) {
     hubConfig.activeConfigDir = target;
     saveHubConfig();
   }
-  return { apps: appsConfig(), active: target, previous: swapTarget() };
+  return { apps: appsConfig(target), active: target, previous: swapTarget(target, moved ? from : previous) };
+}
+
+async function sendActivated(req, res, target) {
+  const r = await activateConfigDir(target, req.dir, req.previous);
+  if (r) res.json(r);
+  else res.status(404).json({ error: 'The config dir was removed' });
 }
 
 // The response carries the app URLs so the client reloads every iframe against the new set.
@@ -1105,16 +1262,16 @@ app.post('/api/config-dirs/activate', async (req, res) => {
     res.status(404).json({ error: 'Unknown config dir; add it first' });
     return;
   }
-  res.json(await activateConfigDir(target));
+  await sendActivated(req, res, target);
 });
 
-app.post('/api/config-dirs/swap', async (_req, res) => {
-  const target = swapTarget();
+app.post('/api/config-dirs/swap', async (req, res) => {
+  const target = swapTarget(req.dir, req.previous);
   if (!target) {
     res.status(409).json({ error: 'No previous config dir' });
     return;
   }
-  res.json(await activateConfigDir(target));
+  await sendActivated(req, res, target);
 });
 
 // Apps changes need a hub restart: the app list is read once at startup.
@@ -1231,18 +1388,18 @@ function runHub(args) {
   });
 }
 
-async function currentSetup() {
+async function currentSetup(dir = hubConfig.activeConfigDir) {
   const { trayState } = require('./lib/tray');
   return setupStatus({
     tray: await trayState({ hubDir: HUB_DIR }),
     configDirs: hubConfig.configDirs,
-    activeConfigDir: hubConfig.activeConfigDir,
+    activeConfigDir: dir,
     candidates: findConfigDirs({ home: os.homedir(), known: hubConfig.configDirs, hubDir: HUB_DIR }),
     plugins: SETUP_PLUGINS,
   });
 }
 
-async function setupJob(res, job) {
+async function setupJob(req, res, job) {
   if (setupBusy) {
     res.status(409).json({ error: 'Another setup step is running' });
     return;
@@ -1250,15 +1407,15 @@ async function setupJob(res, job) {
   setupBusy = true;
   try {
     const r = await job();
-    res.status(r.ok ? 200 : 500).json({ ...r, setup: await currentSetup() });
+    res.status(r.ok ? 200 : 500).json({ ...r, setup: await currentSetup(req.dir) });
   } finally {
     setupBusy = false;
   }
 }
 
-app.get('/api/setup', async (_req, res) => {
+app.get('/api/setup', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json(await currentSetup());
+  res.json(await currentSetup(req.dir));
 });
 
 app.post('/api/setup', (req, res) => {
@@ -1274,9 +1431,9 @@ app.post('/api/setup', (req, res) => {
   res.json({ onboarding: value });
 });
 
-app.post('/api/setup/tray', (_req, res) => {
+app.post('/api/setup/tray', (req, res) => {
   const appId = getArg('app-id');
-  setupJob(res, () => runHub(['--autostart', '--port', String(hubPort), ...(appId ? ['--app-id', appId] : [])]));
+  setupJob(req, res, () => runHub(['--autostart', '--port', String(hubPort), ...(appId ? ['--app-id', appId] : [])]));
 });
 
 async function installPlugins(dir) {
@@ -1299,7 +1456,7 @@ app.post('/api/setup/plugins', (req, res) => {
     res.status(404).json({ error: 'Unknown config dir; add it first' });
     return;
   }
-  setupJob(res, async () => {
+  setupJob(req, res, async () => {
     const dirs = all ? hubConfig.configDirs.filter((d) => pluginsToInstall(d, SETUP_PLUGINS).length) : [dir];
     const results = [];
     for (const d of dirs) results.push(await installPlugins(d));
@@ -1327,10 +1484,10 @@ async function msUntil(promise) {
   return performance.now() - t;
 }
 
-async function probeApp(id) {
-  const port = activePool()?.ports[id];
+async function probeApp(dir, id) {
+  const port = pools.get(dir)?.ports[id];
   for (let i = 0; port && i < HEALTH_PROBES; i++) {
-    const child = currentChild(id, port);
+    const child = currentChild(dir, id, port);
     if (!child) return;
     const answered = fetch(`http://127.0.0.1:${port}/hub-config`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) })
       .then((r) => r.arrayBuffer())
@@ -1345,7 +1502,7 @@ async function checkPortHealth() {
   if (healthRunning) return;
   healthRunning = true;
   try {
-    await Promise.all(ENABLED_APPS.map((a) => probeApp(a.id)));
+    await Promise.all([...shownDirs()].flatMap((dir) => ENABLED_APPS.map((a) => probeApp(dir, a.id))));
   } finally {
     healthRunning = false;
   }
@@ -1382,10 +1539,11 @@ async function launcherItems(pool, a) {
   }
 }
 
-app.get('/api/apps/stats', async (_req, res) => {
+app.get('/api/apps/stats', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const pool = activePool();
-  const check = pluginChecker(hubConfig.activeConfigDir);
+  const dir = req.dir;
+  const pool = pools.get(dir);
+  const check = pluginChecker(dir);
   const plugin = (p) => (p ? check(p) : null);
   const entries = await Promise.all(
     ENABLED_APPS.map(async (a) => {
@@ -1413,7 +1571,8 @@ app.get('/api/apps/stats', async (_req, res) => {
 // Start and restart are the same call: both kill the app's process if it has one and spawn it.
 const restarting = new Set();
 app.post('/api/apps/:id/:op(restart|start|stop)', async (req, res) => {
-  const pool = activePool();
+  const dir = req.dir;
+  const pool = pools.get(dir);
   const { id, op } = req.params;
   const target = ENABLED_APPS.find((a) => a.id === id);
   if (!pool || !target) {
@@ -1449,9 +1608,10 @@ app.post(`/api/apps/:id/items/:item/:op(${ITEM_OPS.join('|')})`, async (req, res
     res.status(404).json({ error: 'Unknown app or app with no launcher items' });
     return;
   }
-  const port = await waitForPort(id, Date.now() + API_PORT_WAIT_MS);
+  const dir = req.dir;
+  const port = await waitForPort(dir, id, Date.now() + API_PORT_WAIT_MS);
   if (!port) {
-    res.status(503).json({ error: `${target.name} ${noPortReason(id).headline}` });
+    res.status(503).json({ error: `${target.name} ${noPortReason(dir, id).headline}` });
     return;
   }
   console.log(`[${id}] ${op} ${item} asked for by the hub page`);
@@ -1470,15 +1630,16 @@ app.post(`/api/apps/:id/items/:item/:op(${ITEM_OPS.join('|')})`, async (req, res
 // Project list for the switcher palette, proxied from the app that provides `projects`. The port is
 // read per request because the provider's real port is only known once its banner has been scraped
 // (see spawnApp).
-app.get('/api/projects', async (_req, res) => {
+app.get('/api/projects', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  const dir = req.dir;
   if (!PROJECTS_APP) {
     res.status(503).json({ error: 'no enabled app provides projects' });
     return;
   }
   const { id } = PROJECTS_APP;
   // Waits like the proxy does, so the palette is not the one thing that hard-fails during a restart.
-  const port = await waitForPort(id, Date.now() + API_PORT_WAIT_MS);
+  const port = await waitForPort(dir, id, Date.now() + API_PORT_WAIT_MS);
   if (!port) {
     res.status(503).json({ error: `${id} is starting` });
     return;
@@ -1504,9 +1665,9 @@ const voice = hubConfig.voice?.enabled === true ? loadVoice() : null;
 
 function loadVoice() {
   try {
-    const active = () => hubConfig.activeConfigDir;
+    const active = () => listedDir(voiceDir) ?? hubConfig.activeConfigDir;
     const ctx = () => ({
-      apps: appsConfig(),
+      apps: appsConfig(active()),
       actions: ACTIONS,
       configDir: active() && active() !== defaultConfigDir ? active() : null,
     });
@@ -1517,7 +1678,12 @@ function loadVoice() {
   }
 }
 
-const heldOn = (req) => (typeof req.query.app === 'string' ? req.query.app : undefined);
+// The dir of the window that last held the voice key: one key is held at a time.
+let voiceDir = null;
+const heldOn = (req) => {
+  voiceDir = req.dir;
+  return typeof req.query.app === 'string' ? req.query.app : undefined;
+};
 
 // The browser provider: the page posts the recognized text so far while the key is held, and the
 // final text on release. It sits above /api/voice/:op, which would take "text" as an op.
