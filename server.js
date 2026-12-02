@@ -991,20 +991,18 @@ function tunnel(dir, name, childPort, request, head, socket, attempt, budget) {
 }
 
 // `servers` collects every server bound, the random-port fallback too, so a caller can close them.
-function listenWithFallback(handler, port, onReady, label, { onUpgrade, guard = net, servers = [] } = {}) {
-  const opts = { maxHeaderSize: HDR_BYTES, onUpgrade };
-  const server = guard.listenLoopback(handler, port, onReady, opts);
+// A proxy passes originPort: false, so the hub's Origin check keeps the hub port when a proxy binds
+// after it.
+function listenWithFallback(handler, port, onReady, label, { onUpgrade, originPort, servers = [] } = {}) {
+  const opts = { maxHeaderSize: HDR_BYTES, onUpgrade, originPort };
+  const server = net.listenLoopback(handler, port, onReady, opts);
   servers.push(server);
   server.on('error', (err) => {
     if (err.code !== 'EADDRINUSE' && err.code !== 'EACCES') throw err;
     console.log(`${label}port ${port} in use, trying random port...`);
-    servers.push(guard.listenLoopback(handler, 0, onReady, opts));
+    servers.push(net.listenLoopback(handler, 0, onReady, opts));
   });
 }
-
-// The guard keeps one actualPort for its Origin check, set by every listen. The hub's own server
-// must keep the hub port there, so the proxies, which can bind after it, listen through another.
-const proxyNet = createNetGuard({ appName: 'Claude Code Hub' });
 
 // One set of public ports per config dir, so each dir's apps have their own origins (and browser
 // storage), and a request goes to the dir that owns the port, not to the active dir. The legacy
@@ -1030,7 +1028,7 @@ function openProxySet(dir) {
             set.ports[name] = actual;
             resolve();
           };
-          const opts = { onUpgrade: proxyUpgrade(name, set), guard: proxyNet, servers: set.servers };
+          const opts = { onUpgrade: proxyUpgrade(name, set), originPort: false, servers: set.servers };
           listenWithFallback(proxyHandler(name, set), wanted[name] ?? 0, onReady, `[${name}] `, opts);
         }),
     ),
