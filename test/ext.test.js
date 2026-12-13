@@ -51,7 +51,7 @@ describe('ext', () => {
     writeJson(configFile(), { apps: [{ id: 'kanban', path: kanbanDir() }] });
   };
   const kanbanCmd = (args) => `"${process.execPath}" "${path.join(kanbanDir(), 'server.js')}" ${args}`;
-  const dockAdd = (dir = root) => kanbanCmd(`addon add --manifest "${dir}" --offline`);
+  const dockAdd = (dir = root) => kanbanCmd(`addon add --manifest "${dir}" --global --offline`);
   const dockRm = () => kanbanCmd('addon rm --key probe --offline');
 
   beforeEach(() => {

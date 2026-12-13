@@ -129,13 +129,15 @@ Kanban calls it when `claude-code-kanban session cost <id> --agent <agent id>` n
 | | |
 | --- | --- |
 | Handler | Kanban |
-| Params | `session`: a session id |
+| Params | `session`: a session id; `addon` (optional): the id of an add-on on that session's dock rail |
 | Mode | `message` |
-| Shows | Kanban comes on screen with that session open |
+| Shows | Kanban comes on screen with that session open. With `addon`, in its terminal with that add-on in the dock |
 
 ```js
 await hub.invoke('session.open', { session: 'd3a7c2e1-5b4f-4c8e-9a12-6f0e8b7d4c31' });
 ```
+
+Enter on a session add-on's row in the app launcher calls it with `addon`.
 
 Kanban calls it on itself when `claude-code-kanban new` starts a session, so the hub switches to Kanban before the session opens.
 

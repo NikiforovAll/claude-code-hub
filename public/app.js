@@ -1962,8 +1962,18 @@ const ITEM_OPS = {
   remove: { key: 'd', glyph: '×', title: 'Remove', doing: 'Removing', done: 'Removed', confirm: true },
 };
 
-const itemKeys = (item) =>
-  [item.path && 'Ctrl+C copy path', ...item.ops.map((op) => `Ctrl+${ITEM_OPS[op].key.toUpperCase()} ${op}`)]
+// Enter runs the row's `open` action only when its own app handles it, so a row cannot drive another app.
+const itemOpen = (row) => {
+  const open = row.item.open;
+  return open && Object.hasOwn(actions, open.action) && actions[open.action].app === row.id ? open : null;
+};
+
+const itemKeys = (row) =>
+  [
+    itemOpen(row) && 'Enter open',
+    row.item.path && 'Ctrl+C copy path',
+    ...row.item.ops.map((op) => `Ctrl+${ITEM_OPS[op].key.toUpperCase()} ${op}`),
+  ]
     .filter(Boolean)
     .join(' · ');
 
@@ -2209,7 +2219,7 @@ const PALETTE_MODES = {
       const row = palette.rows?.[palette.sel];
       const keys =
         row?.kind === 'item'
-          ? itemKeys(row.item)
+          ? itemKeys(row)
           : 'Enter switch · Ctrl+C copy URL · Ctrl+R restart · Ctrl+S start/stop · > commands';
       if (!hubInfo.version) return keys;
       const plugin = hubInfo.plugin ? [pluginNode(hubInfo.plugin), ' · '] : [];
@@ -2261,7 +2271,9 @@ const PALETTE_MODES = {
     ),
     commit(row) {
       closePalette();
-      switchTab(row.id);
+      const open = row.kind === 'item' && itemOpen(row);
+      if (open) onInvoke({ id: 'launcher', action: open.action, params: open.params }, () => {});
+      else switchTab(row.id);
     },
   },
   command: {
