@@ -21,6 +21,7 @@ const path = require('path');
 const { actionTable } = require('./lib/actions');
 const { HUB_ROOT, selectApps, appRoot, loadApp, conflicts, readApp } = require('./lib/apps');
 const { userKeys } = require('./lib/keymap');
+const { ITEM_OPS, cleanLauncherItems } = require('./lib/launcher-items');
 const { stripCookie } = require('./lib/cookies');
 const { createNetGuard, KEEP_ALIVE_MS } = require('./lib/net-guard');
 const { ping, stats } = require('./lib/ipc');
@@ -1507,7 +1508,6 @@ async function checkPortHealth() {
 }
 
 const STATS_TIMEOUT_MS = 1000;
-const ITEM_OPS = ['restart', 'remove'];
 // A restart can wait 20 s for the old server to free its port and 20 s for the new one to answer.
 const ITEM_OP_TIMEOUT_MS = 45000;
 
@@ -1520,18 +1520,7 @@ async function launcherItems(pool, a) {
     const r = await fetch(`http://127.0.0.1:${port}${itemsPath}`, { signal: AbortSignal.timeout(STATS_TIMEOUT_MS) });
     if (!r.ok) return null;
     const { items } = await r.json();
-    if (!Array.isArray(items)) return null;
-    return items
-      .filter((i) => typeof i?.id === 'string' && typeof i.name === 'string')
-      .map((i) => ({
-        id: i.id,
-        name: i.name,
-        kind: typeof i.kind === 'string' ? i.kind : '',
-        detail: typeof i.detail === 'string' ? i.detail : '',
-        state: typeof i.state === 'string' ? i.state : '',
-        path: typeof i.path === 'string' ? i.path : '',
-        ops: Array.isArray(i.ops) ? i.ops.filter((op) => ITEM_OPS.includes(op)) : [],
-      }));
+    return cleanLauncherItems(items);
   } catch {
     return null;
   }

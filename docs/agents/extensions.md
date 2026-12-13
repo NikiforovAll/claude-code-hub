@@ -14,7 +14,7 @@
 
 ## Kinds (`KINDS` in `lib/ext.js`)
 
-- **Add-on.** A folder with an `addon.json` is a Kanban dock add-on. Its entry goes in `addons` of `config.json`, not `apps`, because the hub runs every app. In place of the plugin step, `ext` runs Kanban's `addon add --manifest <dir> --offline` (or `addon rm --key <id> --offline`) in the config dir.
+- **Add-on.** A folder with an `addon.json` is a Kanban dock add-on. Its entry goes in `addons` of `config.json`, not `apps`, because the hub runs every app. In place of the plugin step, `ext` runs Kanban's `addon add --manifest <dir> --global --offline` (or `addon rm --key <id> --offline`, which takes the key off every session too) in the config dir.
 - **Feature.** A `feature.json` (`readFeature`/`setFeature`) is code the hub ships: install checks `requires` (OS, apps, tools through `TOOL_CHECKS`) and merges `config` into `config.json`; `ext remove` sets `enabled: false`. Example: `features/voice/feature.json`.
 - **Mod.** A `mod.json` (`lib/mods.js`) adds CSS and JS to the hub page and the apps, and can bring color themes. Its entry goes in `mods` of `config.json`. Bundled mods live in `extensions/` (`BUNDLED`), and `ext install <id>` finds them before the registry. See [Mods](#mods).
 
