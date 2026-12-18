@@ -16,7 +16,7 @@ The hub ships four tools. This page lists what each tool gives to other apps and
 
 <BuiltinLinks />
 
-- **Topics.** The hub publishes `project.changed` when you pick a project. Kanban filters its sessions to the project, Marketplace and Memory Diagnoser show that project, and Cost limits its totals to it. Kanban publishes [`session.changed`](#sessionchanged) when you open a session. No built-in tool subscribes to it, but your own apps can, as the Inspector does. Kanban also publishes [`voice.context`](#voicecontext), which the hub's voice help reads, and [`attention.changed`](#attentionchanged), which the hub shows as a count and a toast, and [`layout.changed`](#layoutchanged), which the hub uses to place the shell drawer.
+- **Topics.** The hub publishes `project.changed` when you pick a project. Kanban filters its sessions to the project, Marketplace and Memory Diagnoser show that project, and Cost limits its totals to it. Kanban publishes [`session.changed`](#sessionchanged) when you open a session. No built-in tool subscribes to it, but your own apps can, as the Inspector does. Kanban also publishes [`voice.context`](#voicecontext), which the hub's voice help reads, and [`attention.changed`](#attentionchanged), which the hub shows as a count and a toast.
 - **Actions.** Kanban calls [`project.plugins`](#projectplugins), [`session.cost`](#sessioncost) and [`project.memory`](#projectmemory) from the session view, and [`agent.cost`](#agentcost) from its CLI. Kanban handles [`session.open`](#sessionopen), [`session.find`](#sessionfind), [`session.approve`, `session.deny`](#sessionapprove-sessiondeny), [`session.next`](#sessionnext), [`session.paste`](#sessionpaste), [`session.live`](#sessionlive), [`session.new`](#sessionnew), [`task.add`](#taskadd) and [`task.live`](#tasklive). Any app can call them.
 - **Capabilities.** The hub reads [`projects`](#projects) and [`terminal`](#terminal) from Kanban.
 - **Kept keys.** Kanban keeps <kbd>Ctrl+Alt+N</kbd> (new session), <kbd>Ctrl+Alt+R</kbd> (resume session) and <kbd>Ctrl+Alt+S</kbd> (swap to the previous session) in `keys.keeps`. See [Kept keys](/claude-code-hub/extensibility/reference/manifest/#kept-keys).
@@ -89,21 +89,6 @@ Kanban publishes the sessions in its terminal that wait for you, from their repo
 | `kind` | `permission`, `question`, `auth`, or `null` when the program did not say |
 
 The list holds 20 sessions at most and carries no message text. Kanban publishes it 150 ms after a change, and not again while the payload stays the same. The hub puts the count in the window title and on the installed app's taskbar icon. When a session starts to wait while another tab is on screen, the hub shows a toast with **Open session**, at most once per session in 30 s.
-
-
-### `layout.changed`
-
-Kanban publishes the part of its page that holds the board and the terminal: the area beside the sidebar, with the session header. The hub puts the [shell drawer](/claude-code-hub/reference/shortcuts/#shell-drawer) over it. Any app can publish it.
-
-```json
-{ "content": { "left": 416, "top": 0, "width": 1184, "height": 900 } }
-```
-
-| Field | Value |
-|---|---|
-| `content` | The area in CSS pixels of the app's own page, from its top left corner |
-
-Kanban publishes it when the area changes size or the sidebar changes side, 100 ms after the last change, so a drag of the sidebar edge sends one event. For the drawer, the hub ignores an area smaller than 320 by 160 pixels or one that does not fit in the app's frame, and then shows the drawer as a centered panel.
 
 ## Actions
 

@@ -182,7 +182,6 @@ function applyHubTheme() {
   } catch {}
   root.style.cssText = '';
   for (const [name, value] of Object.entries(vars ?? {})) root.style.setProperty(name, value);
-  sendShellTheme();
 }
 
 // Claude's on-disk project-directory name: every non-alphanumeric character becomes a dash. The hub
@@ -288,7 +287,6 @@ function onPublish(appId, { topic, payload }) {
       : payload;
   published.set(topic, { from: appId, payload: event });
   if (topic === 'attention.changed') onAttention(appId, event);
-  if (topic === 'layout.changed') onLayout(appId, event);
   for (const id of Object.keys(iframes)) {
     if (id === appId) continue;
     if (id === activeApp) sendTopic(id, topic, event);
@@ -346,7 +344,6 @@ async function init() {
   const tabs = tabIds();
   switchTab(tabs.includes(saved) ? saved : (tabs[0] ?? Object.keys(apps)[0]));
   listenMessages();
-  listenShell();
   listenKeys();
   window.addEventListener('keydown', onShortcutKey, true);
   const keysOverlay = document.getElementById('shortcuts');
@@ -1308,8 +1305,7 @@ function switchTab(appId) {
   if (loadedApps.has(appId)) hideLoading();
   else showLoading();
 
-  placeShell();
-  focusMain();
+  iframes[appId]?.focus();
 }
 
 function onIframeLoad(appId) {
@@ -1317,7 +1313,6 @@ function onIframeLoad(appId) {
   loadedApps.add(appId);
   guardedApps.delete(appId);
   if (appId === activeApp) hideLoading();
-  prewarmShell(appId);
 }
 
 function welcomeFor(data, appId) {
@@ -1358,7 +1353,6 @@ function setUserKeys(keys) {
   const message = { type: 'hub:keys', ...keyFields() };
   for (const appId of liveApps.keys()) postTo(appId, message);
   for (const win of nestedApps.keys()) postNested(win, message);
-  sendShellKeys();
 }
 
 const helloTopics = (data) => new Set(Array.isArray(data.subscribes) ? data.subscribes : []);
@@ -1588,7 +1582,6 @@ function hubActions() {
     { id: 'hub.settings', combo: 'ctrl+,', run: () => toggleSettings(), inPalette: true },
     { id: 'hub.prevApp', combo: 'ctrl+alt+ArrowLeft', run: () => cycleTab(-1) },
     { id: 'hub.nextApp', combo: 'ctrl+alt+ArrowRight', run: () => cycleTab(1) },
-    { id: 'hub.shell', combo: 'ctrl+alt+t', run: () => toggleShell() },
     { id: 'hub.reload', combo: IS_MAC ? 'shift+meta+r' : 'ctrl+shift+r', run: () => reloadHub(), inPalette: true },
     {
       id: 'hub.appByNumber',
@@ -1605,237 +1598,6 @@ function hubActions() {
 function reloadHub() {
   closeAllowed = true;
   location.reload();
-}
-
-// The shell drawer. The frame is the terminal app's own terminal page (cck's public/terminal.html)
-// and the messages are its `cck-term:` protocol, which lives in that repo. cck's shell panes
-// (loadShellPaneView) are the other user of it, so a protocol change there must be made here too.
-const SHELL_MSG = 'cck-term:';
-const SHELL_RETRIES = 5;
-const SHELL_RETRY_MS = 1000;
-const shell = { el: null, origin: null, appId: null, socketId: 0, retries: 0, open: false, theme: '' };
-const shellDrawer = () => document.getElementById('shell-drawer');
-
-const shellKey = () => `hub-shell:${activeConfigDir ?? ''}`;
-
-function shellPtyId() {
-  let id = localStorage.getItem(shellKey());
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem(shellKey(), id);
-  }
-  return id;
-}
-
-function mountShell(appId) {
-  const el = document.createElement('iframe');
-  el.title = 'Shell';
-  el.allow = 'clipboard-read; clipboard-write';
-  Object.assign(shell, { el, appId, origin: originOf(appId), socketId: 0, retries: 0, theme: '' });
-  // nomods: the page is not nested in an app's tab here, so the SDK would load the app's mods into it.
-  el.src = `${shell.origin}/terminal.html?nomods=1#p=${encodeURIComponent(location.origin)}`;
-  shellDrawer().replaceChildren(el);
-}
-
-// Only for a dir whose drawer was opened before, so the first press after a load shows a ready
-// prompt, and a user who never opens the drawer pays for no frame and no shell process.
-function prewarmShell(appId) {
-  if (shell.el || !apps[appId]?.terminalToken || !localStorage.getItem(shellKey())) return;
-  requestIdleCallback(() => !shell.el && apps[appId]?.terminalToken && mountShell(appId), { timeout: 3000 });
-}
-
-function postShell(t, data) {
-  shell.el?.contentWindow?.postMessage({ ...data, type: SHELL_MSG + t }, shell.origin);
-}
-
-function shellThemeOptions() {
-  const { theme, vars: v = {} } = themeEvent();
-  return {
-    theme: {
-      background: v['--bg-surface'],
-      foreground: v['--text-primary'],
-      cursor: v['--accent'],
-      cursorAccent: v['--bg-surface'],
-      selectionBackground: v['--accent-dim'],
-    },
-    // The hub has no ANSI palette, and xterm's own is too pale for a light background.
-    minimumContrastRatio: theme === 'light' ? 4.5 : 1,
-  };
-}
-
-// The frame rebuilds its glyph atlas on each theme message, so one that changes nothing is skipped.
-function shellTheme() {
-  const options = shellThemeOptions();
-  const key = JSON.stringify(options);
-  if (key === shell.theme) return null;
-  shell.theme = key;
-  return options;
-}
-
-function sendShellTheme() {
-  const options = shell.el && shellTheme();
-  if (options) postShell('theme', { options });
-}
-
-const SHELL_FONT_KEY = 'hub-shell-font';
-const SHELL_FONT = { base: 13, min: 8, max: 32 };
-const SHELL_MODS = ['ctrl', 'alt', 'shift', 'meta'];
-// Ctrl with = + - 0, as in cck's terminal. Ctrl+_ stays with the shell: it is undo in readline.
-const SHELL_ZOOM = {
-  'ctrl Equal': 1,
-  'ctrl+shift Equal': 1,
-  'ctrl NumpadAdd': 1,
-  'ctrl Minus': -1,
-  'ctrl NumpadSubtract': -1,
-  'ctrl Digit0': 0,
-  'ctrl Numpad0': 0,
-};
-const SHELL_ZOOM_KEYS = Object.keys(SHELL_ZOOM).map((sig) => {
-  const [mods, code] = sig.split(' ');
-  return { code, ctrlKey: true, shiftKey: mods.includes('shift') };
-});
-
-const clampShellFont = (n) => Math.min(SHELL_FONT.max, Math.max(SHELL_FONT.min, n));
-
-function shellFontSize() {
-  const saved = Number.parseInt(localStorage.getItem(SHELL_FONT_KEY), 10);
-  return saved ? clampShellFont(saved) : SHELL_FONT.base;
-}
-
-function zoomShell(m) {
-  const step = SHELL_ZOOM[`${SHELL_MODS.filter((k) => m[k]).join('+')} ${m.code}`];
-  if (step === undefined) return false;
-  const size = step ? clampShellFont(shellFontSize() + step) : SHELL_FONT.base;
-  if (step) localStorage.setItem(SHELL_FONT_KEY, String(size));
-  else localStorage.removeItem(SHELL_FONT_KEY);
-  postShell('font', { size });
-  return true;
-}
-
-function sendShellKeys() {
-  postShell('claims', { keys: SHELL_ZOOM_KEYS, forward: Object.keys(bindings()) });
-}
-
-function openShellSocket() {
-  const hello = { token: apps[shell.appId]?.terminalToken, id: shellPtyId(), mode: 'shell' };
-  postShell('open', { socketId: ++shell.socketId, reset: true, hello });
-}
-
-function focusShell() {
-  shell.el?.focus();
-  postShell('focus');
-}
-
-function focusMain() {
-  if (shell.open) focusShell();
-  else iframes[activeApp]?.focus();
-}
-
-const layouts = new Map();
-const BOX = ['left', 'top', 'width', 'height'];
-const SHELL_MIN = { width: 320, height: 160 };
-
-function onLayout(appId, payload) {
-  const c = payload?.content;
-  if (c && BOX.every((k) => Number.isFinite(c[k]) && c[k] >= 0)) layouts.set(appId, c);
-  else layouts.delete(appId);
-  placeShell();
-}
-
-function shellBox() {
-  const c = layouts.get(activeApp);
-  const frame = iframes[activeApp]?.getBoundingClientRect();
-  if (!c || !frame || c.width < SHELL_MIN.width || c.height < SHELL_MIN.height) return null;
-  if (c.left + c.width > frame.width + 1 || c.top + c.height > frame.height + 1) return null;
-  return { left: c.left + frame.left, top: c.top + frame.top, width: c.width, height: c.height };
-}
-
-function placeShell() {
-  if (!shell.open) return;
-  const el = shellDrawer();
-  const box = shellBox();
-  el.classList.toggle('fit', !!box);
-  for (const k of BOX) {
-    if (box) el.style.setProperty(k, `${box[k]}px`);
-    else el.style.removeProperty(k);
-  }
-}
-
-function toggleShell() {
-  if (shell.open) return hideShell();
-  const appId = shell.el ? null : Object.keys(apps).find((id) => apps[id].terminalToken);
-  if (!shell.el && !appId) {
-    return showErrorToast('Could not open the shell', new Error('No app with a terminal runs.'));
-  }
-  shell.open = true;
-  placeShell();
-  shellDrawer().hidden = false;
-  if (shell.el) focusShell();
-  else mountShell(appId);
-}
-
-function hideShell() {
-  shell.open = false;
-  shellDrawer().hidden = true;
-  focusMain();
-}
-
-function dropShell() {
-  shell.el?.remove();
-  Object.assign(shell, { el: null, appId: null, origin: null });
-  hideShell();
-}
-
-function onShellSocket(msg) {
-  if (msg?.t === 'ready') {
-    shell.retries = 0;
-  } else if (msg?.t === 'exit') {
-    dropShell();
-  } else if (msg?.t === 'error') {
-    dropShell();
-    showErrorToast('Could not open the shell', new Error(msg.msg || 'Terminal error'));
-  }
-}
-
-function retryShell() {
-  const el = shell.el;
-  if (shell.retries++ < SHELL_RETRIES) {
-    setTimeout(() => shell.el === el && openShellSocket(), SHELL_RETRY_MS);
-  } else {
-    dropShell();
-    showErrorToast('Lost the shell', new Error('The connection to the terminal app closed.'));
-  }
-}
-
-function onShellMessage(t, m) {
-  if (t === 'loaded') {
-    postShell('init', {
-      fontFamily: "'IBM Plex Mono', monospace",
-      fontSize: shellFontSize(),
-      scrollback: 5000,
-      themeOptions: shellTheme() ?? shellThemeOptions(),
-    });
-  } else if (t === 'term') {
-    sendShellKeys();
-    openShellSocket();
-    if (shell.open) focusShell();
-  } else if (t === 'key') {
-    if (!zoomShell(m)) handleForwardedKey(m);
-  } else if (t === 'link') {
-    openExternal({ url: m.href });
-  } else if (m.socketId === shell.socketId) {
-    if (t === 'ws') onShellSocket(m.msg);
-    else if (t === 'close') retryShell();
-  }
-}
-
-function listenShell() {
-  window.addEventListener('resize', placeShell);
-  window.addEventListener('message', (e) => {
-    if (!shell.el || e.source !== shell.el.contentWindow || e.origin !== shell.origin) return;
-    const m = e.data;
-    if (typeof m?.type === 'string' && m.type.startsWith(SHELL_MSG)) onShellMessage(m.type.slice(SHELL_MSG.length), m);
-  });
 }
 
 // The one keymap, combo → binding. Its combos are what welcome.forward lists for the apps.
@@ -2845,7 +2607,6 @@ const ACTION_NAMES = {
   'hub.settings': 'Settings',
   'hub.prevApp': 'Previous app',
   'hub.nextApp': 'Next app',
-  'hub.shell': 'Shell drawer',
   'hub.appByNumber': 'App by number',
   'hub.voice': 'Hold to talk',
   'hub.reload': 'Reload without the close prompt',
@@ -3489,12 +3250,11 @@ function hideOverlay(id) {
   if (openOverlay?.id === id) openOverlay = null;
   document.getElementById(id).hidden = true;
   setIframesInert(false);
-  focusMain();
+  iframes[activeApp]?.focus();
 }
 
 function setIframesInert(on) {
   for (const iframe of Object.values(iframes)) iframe.inert = on;
-  shellDrawer().inert = on;
 }
 
 function movePaletteSel(delta) {
@@ -3606,7 +3366,6 @@ async function switchConfigDir(request) {
     // Each iframe gets the new dir's color theme from its load handler; this repaints the palette.
     applyHubTheme();
     reloadIframes();
-    dropShell();
   } catch (err) {
     hideLoading();
     if (err.status === 409) openPalette('configDir');

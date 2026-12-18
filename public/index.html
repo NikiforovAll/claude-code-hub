@@ -188,48 +188,6 @@
 
     .loading-text:empty { display: none; }
 
-    .shell-drawer {
-      position: fixed;
-      top: 0;
-      left: 50%;
-      width: min(1400px, 76vw);
-      height: 46vh;
-      z-index: 12;
-      padding: 10px 4px 8px 14px;
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-      animation: shell-fit 0.1s ease-out;
-    }
-
-    .shell-drawer:not(.fit) {
-      min-height: 240px;
-      border: 1px solid var(--border);
-      border-top: none;
-      border-radius: 0 0 12px 12px;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.12);
-      transform: translateX(-50%);
-      animation-name: shell-drop;
-    }
-
-    .shell-drawer iframe {
-      display: block;
-      width: 100%;
-      height: 100%;
-      border: none;
-    }
-
-    @keyframes shell-fit {
-      from { opacity: 0; transform: translateY(-6px); }
-    }
-
-    @keyframes shell-drop {
-      from { transform: translate(-50%, -100%); }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .shell-drawer { animation: none; }
-    }
-
     /* Switcher palette — the hub's only chrome. Ctrl+Alt+P for projects, Ctrl+Alt+W for Claude
        config dirs. */
     .palette {
@@ -946,8 +904,6 @@
       <div class="loading-text" id="loading-text"></div>
     </div>
   </div>
-
-  <div class="shell-drawer" id="shell-drawer" hidden></div>
 
   <div class="palette" id="palette" hidden>
     <div class="palette-box" role="dialog" aria-modal="true" aria-label="Switch project">

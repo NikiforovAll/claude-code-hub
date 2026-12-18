@@ -22,6 +22,10 @@ In Kanban:
 | <kbd>Ctrl+Alt+Shift+S</kbd> | Go to the next session that waits for you, then the next unread one |
 | <kbd>Ctrl+&#96;</kbd> | Show or hide the terminal for the selected session |
 | <kbd>Alt+&#96;</kbd> | Move focus between the terminal and the page |
+| <kbd>Ctrl+Alt+T</kbd> | Show or hide the shell drawer for the open session |
+| <kbd>Ctrl+Alt+Shift+T</kbd> | Show or hide the global shell drawer |
+
+The shell drawer is a plain shell over the board, for a command that Claude does not have to see. The session's shell starts in the session's folder and sits under the session header. The global shell starts in your home folder, covers the header and has an accent line on top. Each shell keeps its process and its screen while it is hidden. In the drawer, <kbd>Ctrl+&#96;</kbd> hides it and goes back to Claude's terminal, <kbd>Ctrl</kbd> with <kbd>=</kbd>, <kbd>-</kbd> and <kbd>0</kbd> changes the font size, and `exit` ends the shell. On Ubuntu, <kbd>Ctrl+Alt+T</kbd> opens the system terminal unless you change that system shortcut.
 
 <Shot themed="09-new-session" alt="The New session dialog with Folder, Name, Prompt, Worktree and Model fields" />
 

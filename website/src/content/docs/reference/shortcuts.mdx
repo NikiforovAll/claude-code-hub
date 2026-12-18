@@ -18,22 +18,10 @@ The hub has no visible controls. These keys drive it. They work while focus is i
 | <kbd>Ctrl+Alt+P</kbd> | Open or close the project palette |
 | <kbd>Ctrl+Alt+W</kbd> | Open or close the config-dir palette, or switch to the previous dir (see [Switch with one key](/claude-code-hub/guides/config-dirs/#switch-with-one-key)) |
 | <kbd>Ctrl+Alt+A</kbd> | Open or close the app launcher |
-| <kbd>Ctrl+Alt+T</kbd> | Open or close the [shell drawer](#shell-drawer) |
 | <kbd>Ctrl+,</kbd> | Open or close the hub settings |
 | <kbd>Ctrl+Shift+R</kbd> | Reload the hub without the "Reload app?" prompt. The terminals keep running. |
 
 The number keys follow the tab order. The table shows the default order. The `apps` list in the [config file](/claude-code-hub/reference/configuration/#the-config-file) changes it, and a tool that is off has no number.
-
-## Shell drawer
-
-<kbd>Ctrl+Alt+T</kbd> opens a plain shell over the tool on screen. In Kanban it covers all of the session view, with the session header, so it does not look like a part of the open session. The sidebar stays in view. In a tool that does not tell the hub its layout, it drops from the top of the window as a centered panel. It belongs to no session. Press the key again to hide it.
-
-- Each config dir has one shell. It starts in your home folder and uses the [terminal shell](https://nikiforovall.blog/claude-code-kanban/) that Kanban's terminal uses.
-- <kbd>Ctrl+=</kbd> and <kbd>Ctrl+-</kbd> change the text size while the shell has focus, and <kbd>Ctrl+0</kbd> sets it back. The drawer keeps its own size, apart from the session terminal.
-- A hidden shell keeps running, and a reload of the hub keeps it too. Type `exit` to end it. A Kanban restart or a hub restart also ends it.
-- While the shell runs, the hub counts it as a live terminal, so a Kanban restart asks you to confirm.
-- The drawer needs Kanban's embedded terminal. With the terminal off, the key shows an error.
-- On Ubuntu, <kbd>Ctrl+Alt+T</kbd> opens the system terminal. To use another key, see [Change the keys](#change-the-keys).
 
 ## Other keyboard layouts
 
@@ -56,7 +44,6 @@ On macOS, the hub keys use <kbd>Control</kbd> (⌃), not <kbd>Command</kbd>. All
 | <kbd>⌃⌥→</kbd> / <kbd>⌃⌥←</kbd> | Next or previous tool |
 | <kbd>⌃⌥1</kbd> … <kbd>⌃⌥9</kbd> | Go to a tool by its number |
 | <kbd>⌃⌥P</kbd>, <kbd>⌃⌥W</kbd>, <kbd>⌃⌥A</kbd> | Project palette, config-dir palette, app launcher |
-| <kbd>⌃⌥T</kbd> | Shell drawer |
 | <kbd>⌃,</kbd> | Hub settings |
 | <kbd>⌘⇧R</kbd> | Reload the hub without the "Reload app?" prompt |
 
@@ -92,7 +79,6 @@ The window saves the keys in a `keys` block in the [config file](/claude-code-hu
 | `hub.settings` | `ctrl+,` | `ctrl+,` |
 | `hub.prevApp` | `ctrl+alt+ArrowLeft` | `ctrl+alt+ArrowLeft` |
 | `hub.nextApp` | `ctrl+alt+ArrowRight` | `ctrl+alt+ArrowRight` |
-| `hub.shell` | `ctrl+alt+t` | `ctrl+alt+t` |
 | `hub.appByNumber` | `alt+{n}` | `ctrl+alt+{n}` |
 | `hub.reload` | `ctrl+shift+r` | `shift+meta+r` |
 | `hub.voice` | `ctrl+shift+Space` (with [voice](/claude-code-hub/guides/voice/) on) | `ctrl+shift+Space` |
@@ -142,6 +128,8 @@ Kanban uses these keys itself and does not send them to the hub:
 | <kbd>Ctrl+Alt+R</kbd> | Resume session |
 | <kbd>Ctrl+Alt+S</kbd> | Swap to the previous session |
 | <kbd>Ctrl+Alt+Shift+S</kbd> | Go to the next session that needs you: first the ones that wait for your answer, then the unread ones. Press again for the one after it |
+| <kbd>Ctrl+Alt+T</kbd> | Show or hide a shell in the open session's folder |
+| <kbd>Ctrl+Alt+Shift+T</kbd> | Show or hide a shell that belongs to no session |
 
 ## Keys inside each tool
 
