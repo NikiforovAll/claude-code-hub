@@ -42,6 +42,19 @@ On load, `openUpdateAfterUpgrade` compares the hub version with `hub-last-versio
 
 `onAttention` handles `attention.changed` (`{blocked: [{id, name, kind}]}`) from any app. It checks the payload, puts `(n) ` before the title (`applyTitle`) and sets the app badge. The first payload only seeds the state. After that, a newly blocked session shows `#attention-toast` when its app is not on screen, at most once per id in `ATTENTION_GAP_MS`. The toast hides when its session stops waiting, when its app comes on screen, or after `ATTENTION_TOAST_MS`; hover pauses the countdown. **Open session** invokes the `session.open` action for that id.
 
+## Shell drawer (`Ctrl+Alt+T`)
+
+`hub.shell` toggles `#shell-drawer`, a plain shell over the tab on screen (`toggleShell`, the `shell` state). The hub page frames the terminal provider's `/terminal.html` (the app that has `terminalToken`) and speaks cck's `cck-term:` frame protocol itself: `init`, `claims` (`forward` is the keys of `bindings()`, so hub keys work inside the shell), `open` with `{token, id, mode: 'shell'}`, `theme`, `focus`. The protocol lives in `cck/public/terminal-frame.js`; a change there can break the drawer with no failing test.
+
+- **PTY.** The id is a UUID in `localStorage` `hub-shell:<config dir>`, one for each dir. cck starts a shell-mode PTY with an id it does not know in the home folder. The id stays after `exit`: a hello for an ended PTY starts a new one.
+- **Lifetime.** Hiding sets `hidden` on the drawer and keeps the frame and its socket. `exit`, a socket that stays closed after 5 retries, and a config-dir switch drop the frame (`dropShell`).
+- **Prewarm.** `onIframeLoad` of the terminal app mounts the frame hidden in idle time, only when the dir has a saved id, so a user who never opens the drawer gets no frame and no shell process.
+- **Focus.** `focusMain()` gives focus to the shell while the drawer is open, else to the active app's frame; `switchTab` and `hideOverlay` use it. The drawer is inert while a palette is open.
+- **Place.** An app can publish `layout.changed` with `{content: {left, top, width, height}}`, its content area in its own page pixels (Kanban: all of `.main`, beside the sidebar; the session header is covered, so the shell does not read as the open session's). `onLayout` keeps the last one for each app, and `placeShell` puts the drawer over the area of the app on screen (class `fit`), on open, on a tab switch, on a new payload and on a window resize. With no payload, or one that does not fit the app's frame, the drawer is the centered panel.
+- **Zoom.** `Ctrl` with `=`, `+`, `-` and `0` are claimed keys (`SHELL_ZOOM_KEYS`), so the frame hands them back and `zoomShell` sends `font`. The size is in `localStorage` `hub-shell-font`, one for all dirs, and is apart from cck's terminal size.
+- **Colors.** The hub has no ANSI palette, so the frame gets the theme's background, text, cursor and selection, and xterm's own ANSI colors.
+- **Mods.** The frame's URL has `?nomods`, because the page is not nested in an app's tab and the SDK would load the app's mods into it.
+
 ## Shortcuts and user keymap
 
 A new hub shortcut goes in `hubActions()` (`public/app.js`, `{id, combo, run, inPalette}`; `bindings()` turns it into the combo → binding map, cached until `setApps`) and in `HUB_ACTIONS` in `lib/keymap.js`, and needs no submodule change. Add a row to `test/fixtures/key-matrix.json` with each key change.

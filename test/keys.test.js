@@ -11,6 +11,7 @@ const PALETTE_AND_ARROWS = [
   'ctrl+,',
   'ctrl+alt+ArrowLeft',
   'ctrl+alt+ArrowRight',
+  'ctrl+alt+t',
 ];
 
 describe('hub keymap', () => {
@@ -59,6 +60,7 @@ describe('hub keymap', () => {
       ['hub.settings', 'ctrl+,'],
       ['hub.prevApp', 'ctrl+alt+ArrowLeft'],
       ['hub.nextApp', 'ctrl+alt+ArrowRight'],
+      ['hub.shell', 'ctrl+alt+t'],
     ];
     assert.deepEqual(ids('win'), [
       ...fixed,
@@ -122,6 +124,7 @@ describe('user keymap', () => {
       'ctrl+,',
       'ctrl+alt+ArrowLeft',
       'ctrl+alt+ArrowRight',
+      'ctrl+alt+t',
       'ctrl+shift+r',
       'ctrl+1',
       'ctrl+2',

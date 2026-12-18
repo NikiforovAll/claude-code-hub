@@ -40,6 +40,7 @@ Ctrl+Alt+O opens the project palette, Ctrl+Alt+H and Ctrl+Alt+L move between too
 | `hub.settings` | `ctrl+,` | `ctrl+,` |
 | `hub.prevApp` | `ctrl+alt+ArrowLeft` | `ctrl+alt+ArrowLeft` |
 | `hub.nextApp` | `ctrl+alt+ArrowRight` | `ctrl+alt+ArrowRight` |
+| `hub.shell` | `ctrl+alt+t` | `ctrl+alt+t` |
 | `hub.appByNumber` | `alt+{n}` | `ctrl+alt+{n}` |
 
 ## Rules
