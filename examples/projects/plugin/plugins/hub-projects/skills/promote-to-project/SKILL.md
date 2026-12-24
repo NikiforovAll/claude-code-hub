@@ -1,6 +1,7 @@
 ---
 name: promote-to-project
-description: Make this session the lead of a project, end that role, or list projects. Use only when the user asks to promote a session or to start, take over or end a project.
+description: Make this session the lead of a project, or end that role with --demote.
+disable-model-invocation: true
 argument-hint: "[project name] | --demote"
 ---
 
