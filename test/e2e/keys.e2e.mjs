@@ -100,7 +100,12 @@ before(async () => {
   // A piped stdin, with no --detached, stops the hub and its apps when this process dies, so Ctrl+C leaves nothing behind.
   hub = spawn(process.execPath, [path.join(ROOT, 'server.js'), '--hub-dir', hubDir, '--port', String(hubPort)], {
     cwd: ROOT,
-    env: { ...process.env, CLAUDE_CONFIG_DIR: path.join(hubDir, 'claude'), CLAUDE_HUB_NO_UPDATE_CHECK: '1' },
+    env: {
+      ...process.env,
+      CLAUDE_CONFIG_DIR: path.join(hubDir, 'claude'),
+      CLAUDE_HUB_NO_ONBOARDING: '1',
+      CLAUDE_HUB_NO_UPDATE_CHECK: '1',
+    },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   hub.stdout.on('data', (d) => (log += d));
@@ -133,7 +138,7 @@ async function openHub(name, keys) {
   }, PLATFORMS[name]);
   page = await context.newPage();
   await page.goto(hubUrl);
-  for (const id of IDS) await waitFor(() => frameOf(id)?.evaluate(() => window.hub.status === 'live'), `${id} to connect`);
+  await appsLive();
   cdp = await context.newCDPSession(page);
   return context;
 }
@@ -145,6 +150,10 @@ after(async () => {
 });
 
 const frameOf = (id) => page.frame({ url: (u) => u.port === String(appPorts[IDS.indexOf(id)]) });
+
+async function appsLive() {
+  for (const id of IDS) await waitFor(() => frameOf(id)?.evaluate(() => window.hub.status === 'live'), `${id} to connect`);
+}
 
 async function hubState() {
   return page.evaluate(() => ({
@@ -159,6 +168,21 @@ async function press(row) {
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: row.key, code: row.code, modifiers, text });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: row.key, code: row.code, modifiers });
   await page.waitForTimeout(50);
+}
+
+async function pressReload(row) {
+  const dialogs = [];
+  const onDialog = (d) => {
+    dialogs.push(d.type());
+    return d.accept();
+  };
+  page.on('dialog', onDialog);
+  await page.evaluate(() => (window.beforeReload = true));
+  await press(row);
+  await waitFor(() => page.evaluate(() => !window.beforeReload), 'the hub to reload');
+  await appsLive();
+  page.off('dialog', onDialog);
+  assert.deepEqual(dialogs, [], 'no close prompt');
 }
 
 async function focusApp(id) {
@@ -208,6 +232,8 @@ for (const { platform, rows, keys, remapped } of SUITES) describe(`key matrix${r
             }
           : window.realGetModifierState;
       }, row.altGraph === true);
+      // The reload removes the app frame, so there is no lastKey to read.
+      if (row.expect === 'hub.reload') return pressReload(row);
       await press(row);
       const kept = row.expect === 'text';
       assert.deepEqual(await frame.evaluate(() => window.lastKey), { key: row.key, prevented: !kept }, 'the press lands in the app');
