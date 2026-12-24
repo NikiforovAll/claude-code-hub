@@ -40,15 +40,15 @@ function setup(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'cck.js'), FAKE_CCK);
   fs.writeFileSync(path.join(dir, 'scratch.js'), FAKE_SCRATCH);
-  const run = (script, args, { session, pid = '100', input, more } = {}) => {
-    const env = { ...process.env, CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_SESSION_ID: session ?? '', CLAUDE_PID: pid, ...more };
+  const run = (script, args, { session, input, more } = {}) => {
+    const env = { ...process.env, CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_SESSION_ID: session ?? '', ...more };
     env.CCK_CLI = path.join(dir, 'cck.js');
     env.SCRATCH_CLI = path.join(dir, 'scratch.js');
     env.CCK_LOG = path.join(dir, 'calls');
     return spawnSync(process.execPath, [path.join(SCRIPTS, script), ...args], { cwd: dir, env, encoding: 'utf8', input });
   };
-  const hook = (event, extra, pid) => {
-    const r = run('hook.mjs', [], { pid, input: JSON.stringify({ hook_event_name: event, ...extra }) });
+  const hook = (session_id) => {
+    const r = run('hook.mjs', [], { input: JSON.stringify({ session_id }) });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
   };
@@ -57,31 +57,28 @@ function setup(t) {
 
 test('a session that was not promoted gets nothing', (t) => {
   const { cli, hook } = setup(t);
-  assert.equal(hook('SessionStart', { source: 'startup', session_id: 'a' }), '');
+  assert.equal(hook('a'), '');
   cli(['promote', 'Demo'], 'a');
-  for (const source of ['startup', 'clear', 'compact', 'resume']) assert.equal(hook('SessionStart', { source, session_id: 'b' }, '200'), '');
+  assert.equal(hook('b'), '');
 });
 
-test('the lead gets its role on compact and resume', (t) => {
+test('the lead gets its role', (t) => {
   const { cli, hook } = setup(t);
   assert.equal(cli(['promote', 'Demo'], 'a').status, 0);
-  for (const source of ['compact', 'resume']) assert.match(hook('SessionStart', { source, session_id: 'a' }), /lead of the project .*hub-projects:lead-project skill/);
+  assert.match(hook('a'), /lead of the project .*hub-projects:lead-project skill/);
 });
 
-test('/clear moves the lead within its process only', (t) => {
-  const { cli, hook } = setup(t);
-  cli(['promote', 'Demo'], 'a');
-  hook('SessionEnd', { reason: 'clear', session_id: 'a' }, '100');
-  assert.equal(hook('SessionStart', { source: 'clear', session_id: 'x' }, '200'), '');
-  assert.match(hook('SessionStart', { source: 'clear', session_id: 'b' }, '100'), /Demo/);
-  assert.equal(hook('SessionStart', { source: 'resume', session_id: 'a' }), '');
+test('the hook runs on resume and compact only, so /clear starts a session without the role', () => {
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(SCRIPTS, '../hooks/hooks.json'), 'utf8'));
+  assert.deepEqual(Object.keys(hooks), ['SessionStart']);
+  assert.deepEqual(hooks.SessionStart.map((h) => h.matcher), ['resume|compact']);
 });
 
 test('demote ends the role and keeps the notes', (t) => {
   const { dir, cli, hook } = setup(t);
   cli(['promote', 'My Demo'], 'a');
   assert.equal(cli(['demote'], 'a').status, 0);
-  assert.equal(hook('SessionStart', { source: 'resume', session_id: 'a' }), '');
+  assert.equal(hook('a'), '');
   assert.ok(fs.existsSync(path.join(dir, '_scratchpads/my-demo/project.md')));
 });
 
@@ -93,17 +90,16 @@ test('a second session needs --take-over, and existing notes stay', (t) => {
   assert.equal(cli(['promote', 'Demo'], 'b').status, 1);
   assert.equal(cli(['promote', 'Demo', '--take-over'], 'b').status, 0);
   assert.equal(fs.readFileSync(notes, 'utf8'), 'kept');
-  assert.equal(hook('SessionStart', { source: 'resume', session_id: 'a' }), '');
+  assert.equal(hook('a'), '');
 });
 
-test('board moves the workers to the new lead after /clear, and the hook asks until then', (t) => {
+test('board moves the workers to a lead that took over, and the hook asks until then', (t) => {
   const { dir, cli, hook } = setup(t);
   cli(['promote', 'Demo'], 'a');
   assert.equal(cli(['board'], 'a').status, 0);
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'calls'), 'utf8'), /session group/, 'a new lead stays where it is');
-  hook('SessionEnd', { reason: 'clear', session_id: 'a' });
-  assert.match(hook('SessionStart', { source: 'clear', session_id: 'b' }), /run `board`/);
-  assert.match(hook('SessionStart', { source: 'compact', session_id: 'b' }), /run `board`/);
+  cli(['promote', 'Demo', '--take-over'], 'b');
+  assert.match(hook('b'), /run `board`/);
   fs.rmSync(path.join(dir, 'calls'));
   const r = cli(['board'], 'b');
   assert.equal(r.status, 0, r.stderr);
@@ -112,16 +108,13 @@ test('board moves the workers to the new lead after /clear, and the hook asks un
   assert.match(calls, /session group b g1$/m, 'takes the place of the earlier lead');
   const nested = calls.match(/session group \S+ --parent b/g);
   assert.deepEqual(nested, ['session group w1 --parent b', 'session group w2 --parent b']);
-  assert.doesNotMatch(hook('SessionStart', { source: 'compact', session_id: 'b' }), /run `board`/);
+  assert.doesNotMatch(hook('b'), /run `board`/);
 });
 
 test('leads that never ran board are cleared away by a later one', (t) => {
-  const { cli, hook } = setup(t);
+  const { cli } = setup(t);
   cli(['promote', 'Demo'], 'a');
-  for (const [from, to] of [['a', 'b'], ['b', 'c']]) {
-    hook('SessionEnd', { reason: 'clear', session_id: from });
-    assert.match(hook('SessionStart', { source: 'clear', session_id: to }), /run `board`/);
-  }
+  for (const id of ['b', 'c']) cli(['promote', 'Demo', '--take-over'], id);
   assert.deepEqual(JSON.parse(cli(['list'], 'c').stdout)[0].earlier, ['a', 'b']);
   assert.equal(cli(['board'], 'c').status, 0);
   assert.deepEqual(JSON.parse(cli(['list'], 'c').stdout)[0].earlier, []);
@@ -153,11 +146,10 @@ test('an earlier lead that now leads another project keeps its pin and workers',
   assert.match(calls, /doc unlink .*project\.md --session a/);
 });
 
-test('demote right after /clear also unmarks the session before it', (t) => {
-  const { dir, cli, hook } = setup(t);
+test('demote right after a take-over also unmarks the session before it', (t) => {
+  const { dir, cli } = setup(t);
   cli(['promote', 'Demo'], 'a');
-  hook('SessionEnd', { reason: 'clear', session_id: 'a' });
-  hook('SessionStart', { source: 'clear', session_id: 'b' });
+  cli(['promote', 'Demo', '--take-over'], 'b');
   assert.equal(cli(['demote'], 'b').status, 0);
   assert.match(fs.readFileSync(path.join(dir, 'calls'), 'utf8'), /session pin a --unpin/);
 });

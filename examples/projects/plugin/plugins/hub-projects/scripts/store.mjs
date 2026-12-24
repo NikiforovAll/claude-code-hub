@@ -75,7 +75,6 @@ export function folderOf(session) {
 export function setLead(p, session) {
   p.earlier = [...new Set([...(p.earlier ?? []), p.lead])].filter((id) => id && id !== session);
   p.lead = session;
-  delete p.clearedBy;
 }
 
 export const slugOf = (name) =>

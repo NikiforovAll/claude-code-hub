@@ -15,7 +15,7 @@ The project's knowledge lives in one scratchpad. Load the `scratchpad:scratch` s
 
 - **Fit the layout to the project.** Choose the files and groups from what this project keeps coming back to. A daily meeting routine may want a file per topic and a list of commitments; a migration may want a file per component and a cut-over plan. Start with the index and add a file when there is something to put in it.
 - **Write knowledge down when it appears**, in the file that already covers it, and register new files with `--desc` and `--group`. A session that starts from the pad alone must be able to go on.
-- **Restructure when the layout stops fitting**: the index no longer leads to an answer in one step, a file covers several topics, two files cover the same one, or the project enters a new phase. Check this each time you read the index after `/clear`, `/compact` or a resume. Split, merge, rename and regroup files, remove what is out of date, then fix the links and the registered entries. Keep what still holds and its reasons, and tell the user in one line what moved.
+- **Restructure when the layout stops fitting**: the index no longer leads to an answer in one step, a file covers several topics, two files cover the same one, or the project enters a new phase. Check this each time you read the index after `/compact` or a resume. Split, merge, rename and regroup files, remove what is out of date, then fix the links and the registered entries. Keep what still holds and its reasons, and tell the user in one line what moved.
 - Only you write in the pad. Workers send you their findings; give a worker the paths it needs to read.
 
 ## Work
@@ -28,7 +28,7 @@ The project's knowledge lives in one scratchpad. Load the `scratchpad:scratch` s
 
 ## Board
 
-`/clear` gives this session a new id. When the hook says the board still shows an earlier session, move the project to this one:
+When the hook says the board still shows an earlier session as the lead, move the project to this one:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/projects.mjs" board

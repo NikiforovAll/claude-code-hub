@@ -6,7 +6,7 @@ description: Promote a Claude Code session to a project lead. It plans, keeps wh
 import Shot from '../../../kit/Shot.astro';
 import Lightbox from '../../../kit/Lightbox.astro';
 
-A project often outlives one session. With the [Projects extension](/claude-code-hub/extensions/projects/), one session leads: it plans with you, writes down what the project knows and starts other sessions for the work. It stays the lead after `/clear`, `/compact` and a resume.
+A project often outlives one session. With the [Projects extension](/claude-code-hub/extensions/projects/), one session leads: it plans with you, writes down what the project knows and starts other sessions for the work. It stays the lead after `/compact` and a resume.
 
 <Shot src="shots/extensions/projects-board.webp" alt="Kanban with the Checkout redesign project open: a crown on the lead, two worker sessions under it, its tasks on the board and its scratchpad in a pane beside them" width={3600} height={2160} />
 
@@ -59,9 +59,9 @@ The scratchpad is a folder with a `scratchpad.json` that names and groups its fi
 
 The **Projects** tab lists every project of the config dir with its index. **Open lead** shows the session in Kanban, and **Open scratchpad** opens the files when the Scratchpads extension is on.
 
-## After /clear
+## Start fresh
 
-`/clear` starts the session again under a new id. The new session stays the lead: it reads the index and takes over the crown, the pin and the group, if the old one was in a group.
+`/clear` starts a new session, and a new session is not the lead. The old session keeps the role, the crown and the workers. Resume it to go on.
 
 To lead the project from the new session, promote it with the same name and let it take over. It gets the scratchpad with everything the project knows, the crown and the pin. Workers move under it only when it is in a group, or when the old lead was in one. Without a group they still show under the old session, and go on as before.
 

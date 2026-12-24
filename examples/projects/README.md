@@ -21,8 +21,8 @@ The system rests on a few principles. The skills apply them, and the rest is lef
 | Skill `promote-to-project` | `plugin/plugins/hub-projects/skills/` | Promotes the session, or ends the role with `--demote` |
 | Skill `lead-project` | `plugin/plugins/hub-projects/skills/` | The instructions of a lead. Works without the hook too |
 | Script | `plugin/plugins/hub-projects/scripts/projects.mjs` | `promote`, `board`, `demote`, `list` |
-| Hook | `plugin/plugins/hub-projects/scripts/hook.mjs` | Tells a lead its role after `/clear`, `/compact` and a resume |
-| Mod `projects-mark` | `mod/` | Draws the crown in Kanban's session list. A click opens the scratchpad as a pane |
+| Hook | `plugin/plugins/hub-projects/scripts/hook.mjs` | Tells a lead its role after `/compact` and a resume |
+| Mod | `mod/` | Draws the crown in Kanban's session list. A click opens the scratchpad as a pane |
 | App | `server.js`, `public/` | The Projects tab |
 
 The plugin depends on `scratchpad@scratchpad`. Claude Code does not load it without that plugin.
@@ -44,9 +44,8 @@ sequenceDiagram
   L->>S: promote: record the lead, make the scratchpad
   L->>K: board: pin, link project.md and scratchpad.json
   Note over K: both links on one session = crown
-  U->>L: /clear
-  L->>S: SessionEnd hook: this process cleared the lead
-  L->>S: SessionStart hook, same process: new session id is the lead
+  U->>L: /compact or resume
+  L->>S: SessionStart hook: is this session a lead?
   Note over L: the hook adds one line that names the lead-project skill
   U->>L: promote-to-project --demote
   L->>S: demote: no lead
@@ -56,6 +55,7 @@ sequenceDiagram
 ## How the parts keep to it
 
 - **Nothing for other sessions.** The hook prints only for a session that `projects.json` names as a lead. It does not run on a normal start.
+- **A new session is not the lead.** `/clear` starts a new session, so the role, the crown and the workers stay with the old one. The user resumes that one, or promotes the new one with the same name and lets it take over the scratchpad and the workers.
 - **The hook adds a pointer, not the instructions.** The skill holds them, so they have one source.
 - **A project is not a group.** `board` puts a new lead in a group only when it takes the place of a lead that was in one.
 - **The marker is data.** The mod reads the linked documents of each session. It writes only on a click on the crown, which adds the scratchpad pane to that session. Any session that links both files of one scratchpad gets the crown.
@@ -63,12 +63,11 @@ sequenceDiagram
 ## Limits
 
 - The pane shows the scratchpad only when the Scratchpads extension is on. Without it, the pane has a button that opens the scratchpad in its own window, which needs only the scratch CLI.
-- Kanban can change the parent of a session only inside a group. After `/clear`, the workers of a lead that is in no group still show under the old session.
-- When the `SessionEnd` hook does not finish, `/clear` drops the role. Promote the new session with the same name and let it take over.
+- Kanban can change the parent of a session only inside a group. When a session that is in no group takes over, the workers still show under the earlier lead.
 
 ## Cost
 
-- The hook runs only on a resume, `/clear` and `/compact`, about 65 ms each time.
+- The hook runs only on a resume and `/compact`, about 65 ms each time.
 - The mod asks Kanban for the linked documents at most every 15 seconds, and only when the session list is drawn again.
 
 ## Develop
