@@ -1,0 +1,1 @@
+{ "name": "hub-projects", "version": "0.1.0", "description": "Promote a session to a project lead that plans, keeps a scratchpad and delegates", "author": { "name": "NikiforovAll" }, "dependencies": ["scratchpad@scratchpad"] }

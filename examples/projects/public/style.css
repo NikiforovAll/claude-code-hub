@@ -1,0 +1,11 @@
+body { --line: var(--border, #d8d8d2); --page: var(--bg-deep, #f4f3ef); --card: var(--bg-elevated, #fff); --ink: var(--text-primary, #1c1c1a); --soft: var(--text-tertiary, #62625c); --mark: var(--accent-text, #a8502a); margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+body.dark { --line: var(--border, #3a3a36); --page: var(--bg-deep, #191917); --card: var(--bg-elevated, #232320); --ink: var(--text-primary, #ecebe6); --soft: var(--text-tertiary, #a5a59d); --mark: var(--accent-text, #e08a5f); }
+main { max-width: 860px; margin: 0 auto; padding: 32px 24px; }
+h1 { font-size: 22px; margin: 0 0 16px; }
+h2 { font-size: 17px; margin: 0; }
+article { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin-bottom: 16px; }
+header { display: flex; align-items: center; gap: 12px; }
+header h2 { flex: 1; }
+.meta, #message { color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
+button { font: inherit; font-size: 13px; color: var(--mark); background: none; border: 1px solid currentColor; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+pre { font: 13px/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px solid var(--line); margin: 12px 0 0; padding-top: 12px; }

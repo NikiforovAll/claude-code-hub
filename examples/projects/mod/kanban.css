@@ -1,0 +1,3 @@
+.projects-mark-crown { position: absolute; top: 6px; right: 26px; padding: 2px; line-height: 0; color: var(--warning); cursor: pointer; }
+.projects-mark-crown:hover { color: var(--accent); }
+.projects-mark-lead .session-name { padding-right: 42px; }

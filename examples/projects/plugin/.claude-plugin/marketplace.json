@@ -1,0 +1,1 @@
+{ "name": "claude-code-hub-projects", "allowCrossMarketplaceDependenciesOn": ["scratchpad"], "description": "Project lead sessions for Claude Code Hub", "owner": { "name": "NikiforovAll" }, "plugins": [{ "name": "hub-projects", "source": "./plugins/hub-projects", "description": "Promote a session to a project lead" }] }

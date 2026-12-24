@@ -1,0 +1,77 @@
+---
+title: Lead a project from one session
+description: Promote a Claude Code session to a project lead. It plans, keeps what the project knows in a scratchpad and gives the work to other sessions.
+---
+
+import Shot from '../../../kit/Shot.astro';
+import Lightbox from '../../../kit/Lightbox.astro';
+
+A project often outlives one session. With the [Projects extension](/claude-code-hub/extensions/projects/), one session leads: it plans with you, writes down what the project knows and starts other sessions for the work. It stays the lead after `/clear`, `/compact` and a resume.
+
+<Shot src="shots/extensions/projects-board.webp" alt="Kanban with the Checkout redesign project open: a crown on the lead, two worker sessions under it, its tasks on the board and its scratchpad in a pane beside them" width={3600} height={2160} />
+
+## Before you start
+
+You need the scratch CLI and the scratchpad plugin, because the lead keeps the project's knowledge in a [scratchpad](https://github.com/NikiforovAll/scratchpad):
+
+```bash
+npm install -g @nikiforovall/scratchpad
+claude plugin marketplace add NikiforovAll/scratchpad
+```
+
+Claude Code installs the scratchpad plugin together with the Projects plugin when it knows this marketplace. Without the marketplace, the Projects plugin does not load.
+
+## Install it
+
+```bash
+claude-code-hub ext install projects
+claude-code-hub ext install projects-mark
+```
+
+The first command adds the Projects tab and the Claude Code plugin. The second adds a small mod that puts a crown on the lead in Kanban. It is optional. Then restart the hub and start a new Claude Code session, or resume the one you want to promote.
+
+To read the scratchpad inside the hub, also install the [Scratchpads extension](/claude-code-hub/extensions/scratchpads/). Without it, the pane has a button that opens the scratchpad in its own window.
+
+## Promote a session
+
+In the session that should lead, type:
+
+```text
+/hub-projects:promote-to-project Checkout redesign
+```
+
+The session makes a scratchpad in `_scratchpads/checkout-redesign` of its folder, writes down what the conversation settled so far, and gets a crown and a sticky pin in Kanban. It asks you which running sessions already belong to the project.
+
+A session leads one project at a time. When the project has a lead already, the command says so, and you can let the new session take over.
+
+## Work with the lead
+
+Talk to the lead about plans, decisions and results. It gives code changes, long research and test runs to other sessions, checks what they report, and tells you what changed.
+
+A project is not a group. A worker can show under the lead, on its own in its folder, or in another group. You and the lead choose, and a project can mix them.
+
+## What the project knows
+
+Click the crown. The lead's session opens with the project's scratchpad in a pane. To see the tasks beside it, split the pane with the button at its top right.
+
+<Shot src="shots/extensions/projects-pad.webp" alt="The scratchpad of the project as a Kanban pane: files grouped as Page, Behind the page and Launch, and the Speed file with load test numbers, decisions and an open question" width={3600} height={2160} />
+
+The scratchpad is a folder with a `scratchpad.json` that names and groups its files. It has one fixed file, `project.md`: the index, with where the project stands and a link to each file. The lead chooses the other files to fit the project, and reorganizes them when they stop fitting. Only the lead writes there. Workers send it what they find.
+
+The **Projects** tab lists every project of the config dir with its index. **Open lead** shows the session in Kanban, and **Open scratchpad** opens the files when the Scratchpads extension is on.
+
+## After /clear
+
+`/clear` starts the session again under a new id. The new session stays the lead: it reads the index and takes over the crown, the pin and the group, if the old one was in a group.
+
+Workers move under the new session only when the lead is in a group. Without a group they still show under the old session. They go on as before.
+
+## Undo it
+
+```text
+/hub-projects:promote-to-project --demote
+```
+
+The session is a normal one again, without the crown and the pin. The scratchpad and the workers stay. Promote a session with the same name to go on with the project.
+
+<Lightbox />
