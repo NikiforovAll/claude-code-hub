@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { APPS, HUB_ROOT, appRoot, readApp } = require('../lib/apps');
+const { APPS, HUB_ROOT, appRoot } = require('../lib/apps');
 const { BUNDLED, readMod, resolveMods, modAssets, hubModScript } = require('../lib/mods');
 const { coreVars } = require('../lib/themes');
 
@@ -82,13 +82,11 @@ describe('the mods of this repo keep to the mod surface', () => {
   };
   const themeVars = new Set(Object.keys(coreVars({ sidebar: 1, sidebarItem: 1 }, 'dark')));
   const all = (text, re) => [...text.matchAll(re)].map((m) => m[1]);
-  const examples = path.join(HUB_ROOT, 'examples');
-  const roots = [
-    ...fs.readdirSync(BUNDLED).map((id) => [id, path.join(BUNDLED, id)]),
-    ...fs.readdirSync(examples).filter((id) => fs.existsSync(path.join(examples, id, 'hub-app.json'))).map((id) => [id, readApp(path.join(examples, id)).modRoot]),
-  ].filter(([, root]) => root && fs.existsSync(path.join(root, 'mod.json')));
+  const roots = [BUNDLED, path.join(HUB_ROOT, 'examples')]
+    .flatMap((dir) => fs.readdirSync(dir).map((id) => [id, path.join(dir, id)]))
+    .filter(([, root]) => fs.existsSync(path.join(root, 'mod.json')));
 
-  it('ships at least one mod', () => assert.ok(roots.length));
+  it('finds the bundled mods and the Projects example', () => assert.ok(['xmas', 'projects'].every((id) => roots.some(([r]) => r === id))));
 
   for (const [id, root] of roots) {
     const { manifest } = readMod(root, id);

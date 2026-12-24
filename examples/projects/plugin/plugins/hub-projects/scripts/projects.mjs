@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { folderOf, leadText, manifestOf, notesOf, readProjects, setLead, slugOf, updateProject } from './store.mjs';
+import { folderOf, leadText, manifestOf, notesOf, readProjects, setLead, slugOf, titleOf, updateProject } from './store.mjs';
 
 const fail = (message) => {
   console.error(message);
@@ -39,7 +39,11 @@ const scratch = (...args) => run('scratch', process.env.SCRATCH_CLI, args);
 
 function ensurePad(p) {
   try {
-    if (!fs.existsSync(manifestOf(p))) scratch('new', p.id, '--dir', path.dirname(p.pad), '--id', session);
+    if (!fs.existsSync(manifestOf(p))) {
+      scratch('new', path.basename(p.pad), '--dir', path.dirname(p.pad), '--id', session);
+      const manifest = JSON.parse(fs.readFileSync(manifestOf(p), 'utf8'));
+      fs.writeFileSync(manifestOf(p), `${JSON.stringify({ ...manifest, name: p.name }, null, 2)}\n`);
+    }
     if (!fs.existsSync(notesOf(p))) fs.writeFileSync(notesOf(p), `# ${p.name}\n`);
     const { files = [] } = JSON.parse(fs.readFileSync(manifestOf(p), 'utf8'));
     if (!files.some((f) => f.path === 'project.md')) scratch('add', p.pad, 'project.md', '--title', p.name, '--desc', 'Index of the project: start here');
@@ -48,12 +52,16 @@ function ensurePad(p) {
   }
 }
 
-function promote(name, takeOver) {
+const titleName = () => titleOf(session).replace(/["%\s]+/g, ' ').trim().slice(0, 60).trim();
+
+function promote(given, takeOver) {
   if (!session) fail('Run this in a Claude Code session.');
+  const name = given || led?.name || titleName();
   const id = slugOf(name);
+  if (!given && !id) fail('This session has no title to use as the project name. Pick a short name from the conversation, run promote "<name>", and tell the user the name.');
   if (!id || name.length > 60 || /["%\r\n]/.test(name)) fail('Give a name of 1 to 60 characters with Latin letters or digits, without " or %: promote <name>');
   if (led && led.id !== id) fail(`This session already leads "${led.name}". End that first: demote`);
-  const pad = path.join(folderOf(session), '_scratchpads', id);
+  const pad = path.join(folderOf(session), '_scratchpads', id, 'knowledge');
   const known = projects.find((x) => x.id === id);
   if (known && !led && !takeOver) {
     if (known.lead) fail(`"${known.name}" already has a lead, session ${known.lead}. Its scratchpad is ${known.pad}. Ask the user, then add --take-over or give another name.`);
@@ -163,4 +171,4 @@ if (cmd === 'promote') promote(rest.filter((a) => a !== '--take-over').join(' ')
 else if (cmd === 'demote') demote();
 else if (cmd === 'board') board();
 else if (cmd === 'list') console.log(JSON.stringify(projects, null, 2));
-else fail('Usage: projects.mjs promote <name> [--take-over] | board | demote | list');
+else fail('Usage: projects.mjs promote [name] [--take-over] | board | demote | list');

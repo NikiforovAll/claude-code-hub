@@ -54,12 +54,7 @@ const ld = {
   <section class="head">
     <h1>
       {x.name}
-      {x.official && <span class="badge">Official</span>}
-      {addon && <span class="badge">Add-on</span>}
-      {feature && <span class="badge">Feature</span>}
-      {mod && <span class="badge">Mod</span>}
-      {skill && <span class="badge">Skill</span>}
-      {x.theme && <span class="badge">Theme</span>}
+      {x.badges.map((b) => <span class="badge">{b}</span>)}
     </h1>
     <p class="lede">{x.tagline}</p>
     {x.description && <p class="description">{x.description}</p>}
@@ -90,12 +85,12 @@ const ld = {
           </>
         ) : mod ? (
           <>
-            <p class="next">Restart the hub after the install{x.theme && <>, then pick the theme in the theme picker of any tool</>}.</p>
+            <p class="next">Restart the hub after the install{x.theme && <>, then pick the theme in the theme picker of any tool</>}{x.plugin && <>, then start a new Claude Code session</>}.</p>
             <details>
               <summary>How the install works</summary>
               <p>
-                <code>ext install</code> finds {x.id} in the mods the hub ships, else in this registry, and adds it to the hub's <code>config.json</code>.
-                A mod the hub ships does not ask. A mod from GitHub with JS says where its JS runs and asks <code>y/N</code> first.
+                <code>ext install</code> finds {x.id} in the mods the hub ships, else in this registry, and adds it to the hub's <code>config.json</code>.{x.plugin && <> It installs the {x.plugin} plugin in your Claude config dir.</>}
+                A mod the hub ships does not ask. A mod from GitHub with JS{x.plugin && <> or a plugin</>} says what runs and asks <code>y/N</code> first.
                 To open the hub once without mods, add <code>/?nomods</code> to its URL.{' '}
                 <a href={url('extensibility/mods/')}>Read how mods work</a>.
               </p>
@@ -201,7 +196,7 @@ const ld = {
           : feature
           ? <>This turns {x.name.toLowerCase()} off in the hub's <code>config.json</code>. Restart the hub.</>
           : mod
-            ? <>This takes {x.id} out of the hub's <code>config.json</code> and deletes its clone, if it has one. Restart the hub.</>
+            ? <>This {x.plugin && <>removes the {x.plugin} plugin, </>}takes {x.id} out of the hub's <code>config.json</code> and deletes its clone, if it has one. Restart the hub.</>
             : addon
               ? <>This takes {x.id} off the Kanban dock and deletes its clone. No restart is needed.</>
               : <>This removes {x.plugin ? <>the {x.plugin} plugin, </> : ''}the app's entry and its clone. Restart the hub, and the tab is gone.</>

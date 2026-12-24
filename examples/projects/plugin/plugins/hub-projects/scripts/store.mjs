@@ -57,11 +57,32 @@ export const updateProject = (id, change) =>
     return p;
   });
 
-// The folder the session started in. The Bash tool's own folder moves with each `cd`.
-export function folderOf(session) {
+function transcriptOf(session) {
   const root = path.join(CONFIG_DIR, 'projects');
   const dirs = fs.existsSync(root) ? fs.readdirSync(root) : [];
-  const file = dirs.map((d) => path.join(root, d, `${session}.jsonl`)).find((f) => fs.existsSync(f));
+  return dirs.map((d) => path.join(root, d, `${session}.jsonl`)).find((f) => fs.existsSync(f));
+}
+
+// The title Kanban shows. It stays a buffer, because a long session's transcript can pass Node's string limit.
+export function titleOf(session) {
+  const file = transcriptOf(session);
+  if (!file) return '';
+  const text = fs.readFileSync(file);
+  for (const [type, key] of [['custom-title', 'customTitle'], ['ai-title', 'aiTitle'], ['agent-name', 'agentName']]) {
+    const at = text.lastIndexOf(`{"type":"${type}"`);
+    if (at < 0) continue;
+    const end = text.indexOf('\n', at);
+    try {
+      const title = JSON.parse(text.toString('utf8', at, end < 0 ? text.length : end))[key];
+      if (title && !title.startsWith('<')) return title;
+    } catch {}
+  }
+  return '';
+}
+
+// The folder the session started in. The Bash tool's own folder moves with each `cd`.
+export function folderOf(session) {
+  const file = transcriptOf(session);
   if (!file) return process.cwd();
   const head = Buffer.alloc(262_144);
   const fd = fs.openSync(file);

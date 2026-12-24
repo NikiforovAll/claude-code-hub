@@ -24,8 +24,11 @@
   async function openPad(card) {
     const id = card.dataset.sessionId;
     await openSession(card);
+    const target = pads.get(id);
+    // The pad's folder is always `knowledge`, so the folder above it names the pane.
+    const title = target.split(/[\\/]/).at(-3);
     const panes = `/api/panes/${encodeURIComponent(id)}`;
-    const r = await fetch(panes, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'scratchpad', target: pads.get(id) }) });
+    const r = await fetch(panes, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'scratchpad', target, title }) });
     const { pane, error } = await r.json();
     if (!pane) throw new Error(error);
     await fetch(`${panes}/${pane.id}/show`, { method: 'POST' });

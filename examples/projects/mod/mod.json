@@ -1,7 +1,0 @@
-{
-  "manifest": 1,
-  "kind": "mod",
-  "id": "projects",
-  "title": "Project leads",
-  "targets": { "kanban": { "surface": 1, "css": ["kanban.css"], "js": ["kanban.js"] } }
-}

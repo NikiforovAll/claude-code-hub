@@ -27,7 +27,7 @@ Claude Code installs the scratchpad plugin together with the Projects plugin whe
 claude-code-hub ext install projects
 ```
 
-The command adds the Projects tab, the Claude Code plugin and a small mod that puts a crown on the lead in Kanban. It says what code runs and asks you first. Then restart the hub and start a new Claude Code session, or resume the one you want to promote.
+The command adds a Claude Code plugin with the skills, and a small mod that puts a crown on the lead in Kanban. It says what code runs and asks you first. Then restart the hub and start a new Claude Code session, or resume the one you want to promote.
 
 To read the scratchpad inside the hub, also install the [Scratchpads extension](/claude-code-hub/extensions/scratchpads/). Without it, the pane has a button that opens the scratchpad in its own window.
 
@@ -36,10 +36,12 @@ To read the scratchpad inside the hub, also install the [Scratchpads extension](
 In the session that should lead, type:
 
 ```text
-/hub-projects:promote-to-project Checkout redesign
+/hub-projects:promote-to-project
 ```
 
-The session makes a scratchpad in `_scratchpads/checkout-redesign` of its folder, writes down what the conversation settled so far, and gets a crown and a sticky pin in Kanban. It asks you which running sessions already belong to the project.
+The project gets the title of the session. To choose another name, add it: `/hub-projects:promote-to-project Checkout redesign`.
+
+The session makes a scratchpad in `_scratchpads/<project>/knowledge` of its folder, for example `_scratchpads/checkout-redesign/knowledge`, writes down what the conversation settled so far, and gets a crown and a sticky pin in Kanban. It asks you which running sessions already belong to the project.
 
 A session leads one project at a time. When the project has a lead already, the command says so, and you can let the new session take over.
 
@@ -57,13 +59,13 @@ Click the crown. The lead's session opens with the project's scratchpad in a pan
 
 The scratchpad is a folder with a `scratchpad.json` that names and groups its files. It has one fixed file, `project.md`: the index, with where the project stands and a link to each file. The lead chooses the other files to fit the project, and reorganizes them when they stop fitting. Only the lead writes there. Workers send it what they find.
 
-The **Projects** tab lists every project of the config dir with its index. **Open lead** shows the session in Kanban, and **Open scratchpad** opens the files when the Scratchpads extension is on.
+Working files, such as specs, drafts and reports, go next to the `knowledge` folder. To clean up, delete everything in the project's folder except `knowledge`.
 
 ## Start fresh
 
 `/clear` starts a new session, and a new session is not the lead. The old session keeps the role, the crown and the workers. Resume it to go on.
 
-To lead the project from the new session, promote it with the same name and let it take over. It gets the scratchpad with everything the project knows, the crown and the pin. Workers move under it only when it is in a group, or when the old lead was in one. Without a group they still show under the old session, and go on as before.
+To lead the project from the new session, promote it with the name of the project and let it take over. It gets the scratchpad with everything the project knows, the crown and the pin. Workers move under it only when it is in a group, or when the old lead was in one. Without a group they still show under the old session, and go on as before.
 
 ## Undo it
 
@@ -71,6 +73,6 @@ To lead the project from the new session, promote it with the same name and let 
 /hub-projects:promote-to-project --demote
 ```
 
-The session is a normal one again, without the crown and the pin. The scratchpad and the workers stay. Promote a session with the same name to go on with the project.
+The session is a normal one again, without the crown and the pin. The scratchpad and the workers stay. Promote a session with the name of the project to go on with it.
 
 <Lightbox />

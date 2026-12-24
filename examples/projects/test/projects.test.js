@@ -32,7 +32,7 @@ if (cmd === 'new') {
   fs.mkdirSync(parent + '/' + name, { recursive: true });
   fs.writeFileSync(parent + '/' + name + '/scratchpad.json', '{}');
 } else if (process.env.SCRATCH_DOWN) process.exit(1);
-else fs.writeFileSync(name + '/scratchpad.json', JSON.stringify({ files: [{ path: flag }] }));
+else fs.writeFileSync(name + '/scratchpad.json', JSON.stringify({ ...JSON.parse(fs.readFileSync(name + '/scratchpad.json')), files: [{ path: flag }] }));
 `;
 
 function setup(t) {
@@ -79,13 +79,13 @@ test('demote ends the role and keeps the notes', (t) => {
   cli(['promote', 'My Demo'], 'a');
   assert.equal(cli(['demote'], 'a').status, 0);
   assert.equal(hook('a'), '');
-  assert.ok(fs.existsSync(path.join(dir, '_scratchpads/my-demo/project.md')));
+  assert.ok(fs.existsSync(path.join(dir, '_scratchpads/my-demo/knowledge/project.md')));
 });
 
 test('a second session needs --take-over, and existing notes stay', (t) => {
   const { dir, cli, hook } = setup(t);
   cli(['promote', 'Demo'], 'a');
-  const notes = path.join(dir, '_scratchpads/demo/project.md');
+  const notes = path.join(dir, '_scratchpads/demo/knowledge/project.md');
   fs.writeFileSync(notes, 'kept');
   assert.equal(cli(['promote', 'Demo'], 'b').status, 1);
   assert.equal(cli(['promote', 'Demo', '--take-over'], 'b').status, 0);
@@ -126,7 +126,7 @@ test('the same name in another folder is refused, and a deleted pad is made agai
   cli(['demote'], 'a');
   fs.rmSync(path.join(dir, '_scratchpads'), { recursive: true });
   assert.equal(cli(['promote', 'Demo'], 'b').status, 0);
-  assert.ok(fs.existsSync(path.join(dir, '_scratchpads/demo/project.md')));
+  assert.ok(fs.existsSync(path.join(dir, '_scratchpads/demo/knowledge/project.md')));
   cli(['demote'], 'b');
   const store = path.join(dir, 'hub-projects/projects.json');
   fs.writeFileSync(store, fs.readFileSync(store, 'utf8').replace('_scratchpads', 'elsewhere'));
@@ -168,7 +168,7 @@ test('a promote after a failed registration registers the index', (t) => {
   const { dir, cli } = setup(t);
   assert.equal(cli(['promote', 'Demo'], 'a', { SCRATCH_DOWN: '1' }).status, 1);
   assert.equal(cli(['promote', 'Demo'], 'a').status, 0);
-  assert.match(fs.readFileSync(path.join(dir, '_scratchpads/demo/scratchpad.json'), 'utf8'), /project\.md/);
+  assert.match(fs.readFileSync(path.join(dir, '_scratchpads/demo/knowledge/scratchpad.json'), 'utf8'), /project\.md/);
 });
 
 test('the pad goes in the folder the session started in', (t) => {
@@ -177,7 +177,28 @@ test('the pad goes in the folder the session started in', (t) => {
   fs.mkdirSync(path.join(dir, 'projects/x'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'projects/x/a.jsonl'), `{"type":"mode"}\n${JSON.stringify({ cwd: start })}\n${JSON.stringify({ cwd: dir })}\n`);
   assert.equal(cli(['promote', 'Demo'], 'a').status, 0);
-  assert.ok(fs.existsSync(path.join(start, '_scratchpads/demo/project.md')));
+  const pad = path.join(start, '_scratchpads/demo/knowledge');
+  assert.ok(fs.existsSync(path.join(pad, 'project.md')));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(pad, 'scratchpad.json'), 'utf8')).name, 'Demo', 'not the name of the folder');
+});
+
+test('without a name, the project gets the title of the session', (t) => {
+  const { dir, cli } = setup(t);
+  assert.match(cli(['promote'], 'a').stderr, /no title .*Pick a short name/);
+  fs.mkdirSync(path.join(dir, 'projects/x'), { recursive: true });
+  const lines = [
+    { type: 'custom-title', customTitle: 'old' },
+    { type: 'custom-title', customTitle: 'Daily "sync" notes' },
+    { type: 'user', message: 'a "customTitle" in {"type":"custom-title"} text' },
+    { type: 'ai-title', aiTitle: 'Generated' },
+  ];
+  const write = (session, l) => fs.writeFileSync(path.join(dir, `projects/x/${session}.jsonl`), l.map((x) => JSON.stringify(x)).join('\n'));
+  write('a', lines);
+  write('b', lines.slice(2));
+  assert.match(cli(['promote'], 'a').stdout, /project "Daily sync notes"/);
+  assert.match(cli(['promote'], 'b').stdout, /project "Generated"/);
+  write('a', [{ type: 'custom-title', customTitle: 'Renamed' }]);
+  assert.match(cli(['promote'], 'a').stdout, /project "Daily sync notes"/, 'a lead keeps its project');
 });
 
 test('changes from many sessions at once are all kept', async (t) => {

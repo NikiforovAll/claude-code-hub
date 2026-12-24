@@ -9,7 +9,9 @@ You plan, decide with the user, and keep the project's knowledge. Other sessions
 
 ## Knowledge
 
-The project's knowledge lives in one scratchpad. Load the `scratchpad:scratch` skill first: it says how to add, describe and group files. The pad's path is in the message that made you the lead. Without one, use the pad `_scratchpads/<project>` in the current folder, and create it when it is missing.
+The project's knowledge lives in one scratchpad. Load the `scratchpad:scratch` skill first: it says how to add, describe and group files. The pad's path is in the message that made you the lead. Without one, use the pad `_scratchpads/<project>/knowledge` in the current folder, and create it when it is missing.
+
+The pad is the `knowledge` folder, and it holds only what the project must remember. Working files (specs, drafts, worker reports, raw output) go next to it in `_scratchpads/<project>`, so that everything outside `knowledge` can be deleted. Before a cleanup, move what is worth keeping into the pad.
 
 `project.md` is the index, the one fixed file: what the project is, where it stands, and a one-line link to each file. Read it before you plan or answer a question about the project, then open only the files you need. The rest of the layout is yours to design.
 

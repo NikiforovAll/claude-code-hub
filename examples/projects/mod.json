@@ -1,16 +1,38 @@
 {
   "manifest": 1,
+  "kind": "mod",
   "id": "projects",
-  "name": "Projects",
-  "icon": "folder-kanban",
-  "run": { "entry": "server.js", "defaultPort": 3548 },
-  "loading": { "verbs": ["Reading the project notes…", "Finding the leads…"] },
-  "plugin": { "marketplace": "plugin", "name": "hub-projects" },
-  "mod": "mod",
-  "requires": { "apps": ["kanban"], "tools": [{ "name": "scratch CLI", "url": "https://github.com/NikiforovAll/scratchpad" }] },
+  "title": "Projects",
+  "targets": {
+    "kanban": {
+      "surface": 1,
+      "css": [
+        "kanban.css"
+      ],
+      "js": [
+        "kanban.js"
+      ]
+    }
+  },
+  "plugin": {
+    "marketplace": "plugin",
+    "name": "hub-projects"
+  },
+  "requires": {
+    "hub": "1.45.0",
+    "apps": [
+      "kanban"
+    ],
+    "tools": [
+      {
+        "name": "scratch CLI",
+        "url": "https://github.com/NikiforovAll/scratchpad"
+      }
+    ]
+  },
   "listing": {
     "tagline": "Turn a session into the lead of a long-running project",
-    "description": "Promote a session with /hub-projects:promote-to-project. It then plans, keeps the project's knowledge in a scratchpad and delegates the work to other sessions. The role stays through /compact and resume. Needs the scratch CLI and the scratchpad plugin.",
+    "description": "Promote a session with /hub-projects:promote-to-project. It then plans, keeps the project's knowledge in a scratchpad and delegates the work to other sessions. A crown marks it in Kanban. The role stays through /compact and resume. Needs the scratch CLI and the scratchpad plugin.",
     "tags": [
       "sessions",
       "projects"

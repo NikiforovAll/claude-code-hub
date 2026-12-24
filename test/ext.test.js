@@ -679,6 +679,35 @@ describe('ext', () => {
       assert.deepEqual(config().mods, [{ id: 'probe', path: root.replaceAll('\\', '/'), source: 'local' }]);
     });
 
+    it('installs the plugin a mod brings, in each config dir, and removes both', () => {
+      manifest({ plugin: PLUGIN });
+      modManifest(root, { plugin: PLUGIN });
+      assert.equal(modExt('install', root), true);
+      assert.match(out.join('\n'), /with your rights:\n {4}Claude Code plugin probe@probe-market, in your sessions\n {4}JS in kanban/);
+      assert.ok(commands.some((c) => c.includes('plugin install probe@probe-market')), commands.join('\n'));
+      assert.deepEqual(config().mods.map((m) => m.id), ['probe']);
+      commands = [];
+      assert.equal(modExt('install', 'probe'), true);
+      assert.ok(commands.some((c) => c.includes('plugin install probe@probe-market')), 'the id alone installs the plugin again');
+      out = [];
+      assert.equal(modExt('list'), true);
+      assert.match(out.join('\n'), /probe@probe-market missing/);
+      assert.equal(modExt('update', 'probe'), true);
+      assert.match(out.join('\n'), /Start a new Claude Code session/);
+      commands = [];
+      assert.equal(modExt('remove', 'probe'), true);
+      assert.ok(commands.some((c) => c.includes('plugin uninstall probe@probe-market')), commands.join('\n'));
+      assert.deepEqual(config().mods, []);
+    });
+
+    it('refuses a mod whose plugin is not in the folder, and writes nothing', () => {
+      modManifest(root, { plugin: { marketplace: '../x', name: 'probe' } });
+      assert.equal(modExt('install', root), false);
+      assert.match(out.join('\n'), /plugin\.marketplace is outside/);
+      assert.deepEqual(commands, []);
+      assert.equal(rawConfig(), null);
+    });
+
     it('takes JS for the hub page', () => {
       modManifest(root, { targets: { hub: { surface: 1, css: ['hub.css'], js: ['kanban.js'] } } });
       assert.equal(modExt('install', root), true);

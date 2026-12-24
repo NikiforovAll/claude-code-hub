@@ -69,7 +69,7 @@ Mod JS runs in the page of the hub or the app, with the same access as the page'
     Install it? [y/N]
   ```
 
-  `ext update` asks again when the update moves to a new commit. With no terminal to ask on, the command stops, unless you pass `--yes`. A mod with only CSS, and a mod the hub ships, never asks.
+  `ext update` asks again when the update moves to a new commit. With no terminal to ask on, the command stops, unless you pass `--yes`. A mod that brings a plugin names it too. A mod with only CSS, and a mod the hub ships, never asks.
 - A page that loads mod JS gets a content security policy of `connect-src 'self'`. It blocks `fetch`, XHR, WebSocket and beacons to other hosts. It does not block image or script loads or navigation, so it stops a careless mod, not a hostile one.
 
 Install only a mod whose source you trust.
@@ -98,9 +98,21 @@ A mod is a folder with a `mod.json`:
 | `targets` | The pages to change: `hub` for the hub page, or an app id. An app target loads in the app's tab, not in pages nested inside it, such as Kanban's terminal or a pane. `css` and `js` list files in the mod folder |
 | `targets.<id>.surface` | The version of that page's mod surface that the files are written for. The hub skips a target whose surface does not match, and logs it |
 | `themes` | New color themes, in the same form as a [custom color theme](/claude-code-hub/guides/themes/). A mod adds themes only: the hub skips one whose id a built-in or another mod's theme already has, and logs it |
-| `listing` | As in an [app manifest](/claude-code-hub/extensibility/reference/manifest/) |
+| `plugin` | A Claude Code plugin that the mod brings. See [Bring a plugin](#bring-a-plugin) |
+| `requires`, `listing` | As in an [app manifest](/claude-code-hub/extensibility/reference/manifest/) |
 
 Install a mod you are writing from its folder: `claude-code-hub ext install <dir>`. Restart the hub after a change. To ship a mod with an app, put it in the app's folder and name it in [`mod`](/claude-code-hub/extensibility/reference/manifest/#mod) of `hub-app.json`.
+
+### Bring a plugin
+
+A mod can come with skills and hooks for Claude Code. Put a plugin marketplace in the mod's folder and name the plugin, as in an [app manifest](/claude-code-hub/extensibility/reference/manifest/#plugin):
+
+```json
+"plugin": { "marketplace": "plugin", "name": "hub-projects" },
+"requires": { "hub": "1.45.0" }
+```
+
+`ext install`, `ext update` and `ext remove` handle the plugin with the mod, in one config dir (`--dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`). The mod shows in every config dir of the hub. For the plugin in another one, run `ext install <id> --dir <config dir>`. `--no-mods` and `/?nomods` turn off the mod, not the plugin. An older hub ignores `plugin`, so ask for 1.45.0 in `requires`.
 
 ### The mod surface
 

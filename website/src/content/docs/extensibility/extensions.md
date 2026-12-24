@@ -133,7 +133,7 @@ claude-code-hub ext <command> [--hub-dir <path>] [--dir <config dir>]
 | `ext install <name>` | Find the extension in the registry, then install it as from GitHub |
 | `ext install github:<owner>/<repo>[/<folder>][@<ref>]` | Clone the extension into the hub dir, add it to the hub and install its plugin. When the hub already has it from that source, install only the plugin |
 | `ext install <dir>` | Add the extension in `<dir>` to the hub and install its plugin. When the hub already runs `<dir>`, install only the plugin |
-| `ext install <id>` | Install or update the plugin of an app the hub runs, built-in or extension |
+| `ext install <id>` | Install or update the plugin of an app the hub runs, built-in or extension, or of a mod you installed |
 | `ext list` | List the extensions with their source or folder and the state of their plugin in the config dir |
 | `ext update <id>` | Get the latest code of an extension from GitHub, and install the plugin of an extension again |
 | `ext remove <id>` | Remove the plugin and its marketplace from the config dir, and the entry from `config.json`. The clone of an extension from GitHub is deleted; a linked folder stays |
@@ -243,7 +243,10 @@ Only the hub's own repository has features today: [Voice control](/claude-code-h
 
 A mod adds CSS and JS to the hub page and the apps, and can bring color themes. Its folder holds a `mod.json`. `ext install` takes a mod in the same forms as an app. The hub ships two mods, `xmas` and `parchment-ink`. Read [Mods](/claude-code-hub/extensibility/mods/).
 
-An app can bring a mod too, with [`mod`](/claude-code-hub/extensibility/reference/manifest/#mod) in its `hub-app.json`. One `ext install` then adds the tab, the plugin and the mod. The [Projects](/claude-code-hub/guides/project-leads/) extension does this.
+One extension can hold several of these, and one `ext install` adds them together:
+
+- A mod brings a Claude Code plugin with [`plugin`](/claude-code-hub/extensibility/mods/#bring-a-plugin) in its `mod.json`. The [Projects](/claude-code-hub/guides/project-leads/) extension does this: it has skills and a mod, and no tab.
+- An app brings a mod with [`mod`](/claude-code-hub/extensibility/reference/manifest/#mod) in its `hub-app.json`, beside its tab and its plugin.
 
 ## Trust
 
@@ -265,7 +268,7 @@ An extension runs as you, with no sandbox. It can read the hub token and every f
 | --- | --- |
 | App | Its server, its Claude Code plugin when it has one, and the pages the JS of its mod runs in |
 | Add-on | Its server, when it has one |
-| Mod | The pages its JS runs in. A mod with only CSS does not ask |
+| Mod | Its Claude Code plugin when it has one, and the pages its JS runs in. A mod with only CSS does not ask |
 
 - **Install** from GitHub, the registry or a folder asks. An extension the hub ships (`xmas`) and a feature (`voice`) do not: their code is part of the hub you installed.
 - **Update** asks when it moves to a new commit, with the commit count. A "no" keeps the commit you had.

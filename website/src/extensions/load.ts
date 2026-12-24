@@ -22,6 +22,8 @@ export interface Extension {
   kind: 'app' | 'addon' | 'feature' | 'mod' | 'skill';
   official: boolean;
   theme: boolean;
+  // What the extension is made of: it can bring a skill and a mod.
+  badges: string[];
   order: number;
   tagline: string;
   description?: string;
@@ -33,7 +35,7 @@ export interface Extension {
   license?: string;
   requires: { hub?: string; node?: string; apps?: string[]; os?: string[]; tools?: { name: string; url?: string; optional?: boolean }[] };
   plugin?: string;
-  // The pages that the mod of an app changes.
+  // The pages that the mod changes.
   mod?: string[];
   // Set for a skill, to name the plugin in the uninstall command.
   pluginId?: string;
@@ -144,7 +146,7 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     if (json === null) throw new Error(`${file}: no ${rel} at ${entry.source}@${sha}`);
     return JSON.parse(json);
   };
-  let mod: string[] | undefined;
+  let mod = kind === 'mod' ? Object.keys(manifest.targets) : undefined;
   if (kind === 'app' && manifest.mod) {
     const modManifest = await readJson(`${manifest.mod}/mod.json`);
     const invalid = modError(modManifest, id);
@@ -158,13 +160,23 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     const marketFile = `${manifest.plugin.marketplace}/.claude-plugin/marketplace.json`;
     pluginId = listedPlugin(await readJson(marketFile), manifest.plugin, `${file}: ${marketFile}`).id;
   }
+  const theme = kind === 'mod' && Array.isArray(manifest.themes) && manifest.themes.length > 0;
+  const badges = [
+    entry.official === true && 'Official',
+    kind === 'addon' && 'Add-on',
+    kind === 'feature' && 'Feature',
+    manifest.plugin && 'Skill',
+    mod && 'Mod',
+    theme && 'Theme',
+  ].filter(Boolean) as string[];
   return {
     id,
     pluginId,
     name,
     kind,
     official: entry.official === true,
-    theme: kind === 'mod' && Array.isArray(manifest.themes) && manifest.themes.length > 0,
+    theme,
+    badges,
     order: typeof entry.order === 'number' ? entry.order : Number.MAX_SAFE_INTEGER,
     tagline: listing.tagline,
     description: listing.description,

@@ -1,8 +1,0 @@
-{
-  "name": "claude-code-hub-projects",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Projects for Claude Code Hub: a lead session that plans, keeps notes and delegates",
-  "scripts": { "start": "node server.js", "test": "node --test" },
-  "dependencies": { "express": "^4.21.0" }
-}

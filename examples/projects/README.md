@@ -22,15 +22,16 @@ The system rests on a few principles. The skills apply them, and the rest is lef
 | Skill `lead-project` | `plugin/plugins/hub-projects/skills/` | The instructions of a lead. Works without the hook too |
 | Script | `plugin/plugins/hub-projects/scripts/projects.mjs` | `promote`, `board`, `demote`, `list` |
 | Hook | `plugin/plugins/hub-projects/scripts/hook.mjs` | Tells a lead its role after `/compact` and a resume |
-| Mod | `mod/` | Draws the crown in Kanban's session list. A click opens the scratchpad as a pane |
-| App | `server.js`, `public/` | The Projects tab |
+| Mod | `mod.json`, `kanban.css`, `kanban.js` | Draws the crown in Kanban's session list. A click opens the scratchpad as a pane |
 
-The plugin depends on `scratchpad@scratchpad`. Claude Code does not load it without that plugin.
+The extension is a mod that brings a Claude Code plugin, so it has no server and no tab. The plugin depends on `scratchpad@scratchpad`. Claude Code does not load it without that plugin.
 
 ## Data
 
 - `<config dir>/hub-projects/projects.json`: per project the name, the lead's session id and the scratchpad's path. `earlier` holds the leads that `board` still has to clear away.
-- `<folder>/_scratchpads/<project>/`: the scratchpad. `scratchpad.json` is its manifest and `project.md` is the index. The lead chooses the rest.
+- The name of a project is the title of the session, unless the user gives one. The first title stays, also when the session gets a new one.
+- `<folder>/_scratchpads/<project>/knowledge/`: the scratchpad. `scratchpad.json` is its manifest and `project.md` is the index. The lead chooses the rest.
+- `<folder>/_scratchpads/<project>/`: next to `knowledge/`, the working files: specs, drafts, worker reports. They can be deleted, and the project loses no knowledge. Nothing deletes them on its own.
 
 ## From promote to demote
 
@@ -40,7 +41,7 @@ sequenceDiagram
   participant L as Lead session
   participant S as projects.json
   participant K as Kanban
-  U->>L: promote-to-project <name>
+  U->>L: promote-to-project [name]
   L->>S: promote: record the lead, make the scratchpad
   L->>K: board: pin, link project.md and scratchpad.json
   Note over K: both links on one session = crown
@@ -55,7 +56,7 @@ sequenceDiagram
 ## How the parts keep to it
 
 - **Nothing for other sessions.** The hook prints only for a session that `projects.json` names as a lead. It does not run on a normal start.
-- **A new session is not the lead.** `/clear` starts a new session, so the role, the crown and the workers stay with the old one. The user resumes that one, or promotes the new one with the same name and lets it take over the scratchpad and the workers.
+- **A new session is not the lead.** `/clear` starts a new session, so the role, the crown and the workers stay with the old one. The user resumes that one, or promotes the new one with the name of the project and lets it take over the scratchpad and the workers.
 - **The hook adds a pointer, not the instructions.** The skill holds them, so they have one source.
 - **A project is not a group.** `board` puts a new lead in a group only when it takes the place of a lead that was in one.
 - **The marker is data.** The mod reads the linked documents of each session. It writes only on a click on the crown, which adds the scratchpad pane to that session. Any session that links both files of one scratchpad gets the crown.
