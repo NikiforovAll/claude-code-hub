@@ -399,18 +399,28 @@ describe('ext', () => {
         assert.deepEqual(config().apps[0], { id: 'probe', path: 'extensions/probe/ext', source: 'github:o/r/ext', ref: first, sha: first });
       });
 
-      it('installs a folder of that name, not the registry entry', () => {
+      it('installs the registry entry when a folder has that name, and the folder with ./ or when the registry does not list it', () => {
         commit('one');
-        listing({ id: 'probe', source: 'github:o/r/ext', pinned: false });
+        const listed = { id: 'probe', source: 'github:o/r/ext', pinned: false };
+        const local = { id: 'probe', path: path.join(remote, 'probe').replaceAll('\\', '/'), source: 'local' };
         fs.cpSync(root, path.join(remote, 'probe'), { recursive: true });
         const cwd = process.cwd();
         process.chdir(remote);
         try {
+          assert.equal(gh('install', 'probe'), false);
+          assert.match(out.join('\n'), /Cannot read the registry[^]*ext install \.\/probe/);
+          listing(listed);
           assert.equal(gh('install', 'probe'), true);
+          assert.equal(config().apps[0].source, 'github:o/r/ext');
+          for (const [target, ...list] of [['./probe', listed], ['probe']]) {
+            assert.equal(gh('remove', 'probe'), true);
+            listing(...list);
+            assert.equal(gh('install', target), true);
+            assert.deepEqual(config().apps, [local]);
+          }
         } finally {
           process.chdir(cwd);
         }
-        assert.deepEqual(config().apps, [{ id: 'probe', path: path.join(remote, 'probe').replaceAll('\\', '/'), source: 'local' }]);
       });
 
       for (const [why, list, reason] of [

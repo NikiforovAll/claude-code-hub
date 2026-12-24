@@ -57,7 +57,7 @@ claude-code-hub ext install <name>
 
 For example, `claude-code-hub ext install swarm`. The command finds `<name>` in the [registry](/claude-code-hub/extensions/) and installs the GitHub source that it lists, as in [Add an extension from GitHub](#add-an-extension-from-github). A reviewed extension installs at the commit that was reviewed.
 
-The entry in `config.json` keeps the GitHub source, not the name. So `ext update` follows that repository, and a later change to the registry does not move an installed extension. When the current folder has a folder named `<name>`, the command adds that folder instead. To use another registry, set `CLAUDE_HUB_REGISTRY` to the URL of its `extensions.json`.
+The entry in `config.json` keeps the GitHub source, not the name. So `ext update` follows that repository, and a later change to the registry does not move an installed extension. When the current folder also has a folder named `<name>`, the registry wins. Write `./<name>` to add the folder. To use another registry, set `CLAUDE_HUB_REGISTRY` to the URL of its `extensions.json`.
 
 ## Add an extension from GitHub
 

@@ -2,7 +2,7 @@
 
 An extension is a hub app that the hub does not ship: a folder with a `hub-app.json`, often with a Claude Code plugin. Page: `extensibility/extensions/`.
 
-- `ext install <name>` finds the extension in the registry and installs the GitHub source it lists, as below. A folder named `<name>` in the current dir wins.
+- `ext install <name>` finds the extension in the registry and installs the GitHub source it lists, as below. For a folder in the current dir, use `./<name>`.
 - `ext install github:<owner>/<repo>[/<folder>][@<commit or branch>]` clones it into `<hub dir>/extensions/<id>` (needs `git`), installs its npm dependencies with install scripts off, and installs its plugin.
 - `ext install <dir>` makes it a *linked* extension: the hub runs it from that folder in place and copies nothing.
 

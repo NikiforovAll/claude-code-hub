@@ -9,7 +9,7 @@
 - `ext install <dir>` links an extension and installs its plugin.
 - `ext install github:<owner>/<repo>[/<folder>][@<ref>]` clones one into `<hub-dir>/extensions/<id>` (a partial sparse clone with `npm install --ignore-scripts`) and installs its plugin. The tests use a local repo as `githubBase`.
 - With an id the hub runs, it installs only the plugin.
-- Any other id-shaped name that is not a folder is looked up in the site's `extensions.json` (`CLAUDE_HUB_REGISTRY` overrides it, `ctx.registry` can be a file), and `ext` installs the `github:` source it lists, which the entry keeps.
+- Any other id-shaped name is looked up in the site's `extensions.json` (`CLAUDE_HUB_REGISTRY` overrides it, `ctx.registry` can be a file), and `ext` installs the `github:` source it lists, which the entry keeps. A folder of that name in the current dir is used only when the registry does not list the name; `./<name>` always means the folder.
 - `ext` runs a manifest's own `install` command, with an app `bin` run through node because it is not on PATH under the hub.
 
 ## Kinds (`KINDS` in `lib/ext.js`)
