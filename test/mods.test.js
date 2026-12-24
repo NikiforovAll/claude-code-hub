@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { APPS, HUB_ROOT, appRoot } = require('../lib/apps');
+const { APPS, HUB_ROOT, appRoot, readApp } = require('../lib/apps');
 const { BUNDLED, readMod, resolveMods, modAssets, hubModScript } = require('../lib/mods');
 const { coreVars } = require('../lib/themes');
 
@@ -40,6 +40,15 @@ describe('resolveMods', () => {
     assert.deepEqual(logs, []);
   });
 
+  it('loads the mod of an enabled app, unless mods are off', () => {
+    const apps = [{ id: 'cost' }, { id: 'probe', modRoot: path.join(bundled, 'probe') }];
+    const ids = (off) => resolveMods({}, os.tmpdir(), { warn: (l) => logs.push(l), surfaces: { hub: 1 }, apps, off }).map((m) => m.id);
+    assert.deepEqual(ids(false), ['probe']);
+    assert.deepEqual(logs, []);
+    assert.deepEqual(ids(true), []);
+    assert.match(logs.join(), /mods are off/);
+  });
+
   it('loads no mod when mods are off', () => {
     const mods = resolveMods({ mods: [{ id: 'probe', source: 'bundled' }] }, os.tmpdir(), { warn: (l) => logs.push(l), surfaces: { hub: 1 }, bundled, off: true });
     assert.deepEqual(mods, []);
@@ -64,8 +73,8 @@ it('the hub page holds the mod tags server.js strips', () => {
   assert.ok(page.includes('<script src="/mods/hub.js"></script>'));
 });
 
-// A bundled mod may use only the names its targets' surfaces list. A rename on either side fails here.
-describe('bundled mods keep to the mod surface', () => {
+// A bundled mod, or the mod of an example, may use only the names its targets' surfaces list. A rename on either side fails here.
+describe('the mods of this repo keep to the mod surface', () => {
   const surfaceOf = (target) => {
     const app = APPS.find((a) => a.id === target);
     const root = target === 'hub' ? HUB_ROOT : appRoot(app, HUB_ROOT, require.resolve);
@@ -73,12 +82,15 @@ describe('bundled mods keep to the mod surface', () => {
   };
   const themeVars = new Set(Object.keys(coreVars({ sidebar: 1, sidebarItem: 1 }, 'dark')));
   const all = (text, re) => [...text.matchAll(re)].map((m) => m[1]);
-  const ids = fs.readdirSync(BUNDLED).filter((id) => fs.existsSync(path.join(BUNDLED, id, 'mod.json')));
+  const examples = path.join(HUB_ROOT, 'examples');
+  const roots = [
+    ...fs.readdirSync(BUNDLED).map((id) => [id, path.join(BUNDLED, id)]),
+    ...fs.readdirSync(examples).filter((id) => fs.existsSync(path.join(examples, id, 'hub-app.json'))).map((id) => [id, readApp(path.join(examples, id)).modRoot]),
+  ].filter(([, root]) => root && fs.existsSync(path.join(root, 'mod.json')));
 
-  it('ships at least one mod', () => assert.ok(ids.length));
+  it('ships at least one mod', () => assert.ok(roots.length));
 
-  for (const id of ids) {
-    const root = path.join(BUNDLED, id);
+  for (const [id, root] of roots) {
     const { manifest } = readMod(root, id);
     for (const [target, parts] of Object.entries(manifest.targets)) {
       it(`${id} for ${target}`, () => {

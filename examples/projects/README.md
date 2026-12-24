@@ -48,7 +48,6 @@ sequenceDiagram
   L->>S: SessionEnd hook: this process cleared the lead
   L->>S: SessionStart hook, same process: new session id is the lead
   Note over L: the hook adds one line that names the lead-project skill
-  L->>K: board: move crown, pin, group and workers
   U->>L: promote-to-project --demote
   L->>S: demote: no lead
   L->>K: remove links and pin
@@ -75,11 +74,10 @@ sequenceDiagram
 ## Develop
 
 ```bash
-node --test test/projects.test.js
-claude-code-hub ext install examples/projects
-claude-code-hub ext install examples/projects/mod
+node --test examples/projects/test/projects.test.js
+claude-code-hub ext install ./examples/projects
 ```
 
-Run the install commands from the root of the repository. Add the scratchpad marketplace first: `claude plugin marketplace add NikiforovAll/scratchpad`.
+Run the commands from the root of the repository. Add the scratchpad marketplace first: `claude plugin marketplace add NikiforovAll/scratchpad`.
 
-`CCK_CLI` and `SCRATCH_CLI` name a script to run in place of the commands on `PATH`. The tests use them.
+The script runs `claude-code-kanban` from `PATH`, else through `npx`. `CCK_CLI` and `SCRATCH_CLI` name a script to run in place of the commands on `PATH`. The tests use them.

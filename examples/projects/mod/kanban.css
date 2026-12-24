@@ -1,3 +1,5 @@
-.projects-mark-crown { position: absolute; top: 6px; right: 26px; padding: 2px; line-height: 0; color: var(--warning); cursor: pointer; }
-.projects-mark-crown:hover { color: var(--accent); }
-.projects-mark-lead .session-name { padding-right: 42px; }
+[data-hub-mode="dark"] { --projects-crown: #f0b429; }
+[data-hub-mode="light"] { --projects-crown: #b07d0a; }
+.projects-crown { position: absolute; top: 6px; right: 26px; padding: 2px; line-height: 0; color: var(--projects-crown); cursor: pointer; }
+.projects-crown:hover { color: var(--accent); }
+.projects-name { padding-right: 42px !important; }

@@ -53,6 +53,7 @@ When a mod breaks a page, turn it off in one of these ways:
 | --- | --- |
 | Open the hub at `/?nomods` | This page load. The hub page and every app frame load no mod |
 | `"enabled": false` on the mod's entry in `mods` of `config.json` | That mod, from the next start |
+| `"enabled": false` on the app's entry in `apps` | That app and the mod it brings, from the next start |
 | `"modsEnabled": false` in `config.json`, or `--no-mods` | Every mod, from the next start |
 
 ## Trust
@@ -99,7 +100,7 @@ A mod is a folder with a `mod.json`:
 | `themes` | New color themes, in the same form as a [custom color theme](/claude-code-hub/guides/themes/). A mod adds themes only: the hub skips one whose id a built-in or another mod's theme already has, and logs it |
 | `listing` | As in an [app manifest](/claude-code-hub/extensibility/reference/manifest/) |
 
-Install a mod you are writing from its folder: `claude-code-hub ext install <dir>`. Restart the hub after a change.
+Install a mod you are writing from its folder: `claude-code-hub ext install <dir>`. Restart the hub after a change. To ship a mod with an app, put it in the app's folder and name it in [`mod`](/claude-code-hub/extensibility/reference/manifest/#mod) of `hub-app.json`.
 
 ### The mod surface
 

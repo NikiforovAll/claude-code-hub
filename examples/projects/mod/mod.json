@@ -1,26 +1,7 @@
 {
   "manifest": 1,
   "kind": "mod",
-  "id": "projects-mark",
+  "id": "projects",
   "title": "Project leads",
-  "targets": { "kanban": { "surface": 1, "css": ["kanban.css"], "js": ["kanban.js"] } },
-  "listing": {
-    "tagline": "Marks project leads in the Kanban session list",
-    "description": "Puts a crown next to the pin of each session that leads a project. Click the crown to open the project scratchpad. Use it with the Projects extension. It runs a little JS, so the install asks you first.",
-    "tags": [
-      "sessions",
-      "projects",
-      "mod"
-    ],
-    "screenshots": [
-      {
-        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensions/projects-board.webp",
-        "alt": "Kanban with the Checkout redesign project open: a crown on the lead, two worker sessions under it, its tasks on the board and its scratchpad in a pane beside them",
-        "title": "Tasks and knowledge side by side",
-        "caption": "A crown marks the lead. Click it to open the project scratchpad beside the tasks."
-      }
-    ],
-    "author": "NikiforovAll",
-    "license": "MIT"
-  }
+  "targets": { "kanban": { "surface": 1, "css": ["kanban.css"], "js": ["kanban.js"] } }
 }

@@ -31,6 +31,7 @@ const facts = [
   ['Requires', needs.join(', ')],
   ['Works better with', optionalTools.length > 0 && ' '],
   ['Claude Code plugin', x.plugin],
+  ['Mod for', x.mod?.join(', ')],
 ].filter(([, v]) => v);
 const ld = {
   '@context': 'https://schema.org',
@@ -126,12 +127,12 @@ const ld = {
           </>
         ) : (
           <>
-            <p class="next">Restart the hub after the install. The app gets the next tab.</p>
+            <p class="next">Restart the hub after the install. The app gets the next tab{x.mod && <>, and its mod changes {x.mod.join(', ')}</>}.</p>
             <details>
               <summary>How the install works</summary>
               <p>
                 <code>ext install</code> finds {x.id} in this registry and clones it into the hub dir with git{x.plugin && <> and installs the {x.plugin} plugin in your Claude config dir</>}.
-                It says what runs (the app's server{x.plugin && <> and the plugin's hooks in your sessions</>}) and asks <code>y/N</code> first.
+                It says what runs (the app's server{x.plugin && <> and the plugin's hooks in your sessions</>}{x.mod && <> and its mod's JS in {x.mod.join(', ')}</>}) and asks <code>y/N</code> first.
               </p>
             </details>
           </>

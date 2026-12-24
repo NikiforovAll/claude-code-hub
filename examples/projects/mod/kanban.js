@@ -32,7 +32,7 @@
   }
 
   function makeCrown(card) {
-    const crown = Object.assign(document.createElement('span'), { className: 'projects-mark-crown', title: 'Open the project scratchpad', innerHTML: CROWN });
+    const crown = Object.assign(document.createElement('span'), { className: 'projects-crown', title: 'Open the project scratchpad', innerHTML: CROWN });
     crown.onclick = (e) => {
       e.stopPropagation();
       openPad(card).catch((err) => (crown.title = `Could not open the scratchpad: ${err.message}`));
@@ -43,8 +43,9 @@
   function paint() {
     for (const card of document.querySelectorAll('[data-hub-part="session-card"]')) {
       const lead = pads.has(card.dataset.sessionId);
-      card.classList.toggle('projects-mark-lead', lead);
-      const crown = card.querySelector('.projects-mark-crown');
+      // The mod surface does not list the name. Without it, a long name runs under the crown.
+      card.querySelector('.session-name')?.classList.toggle('projects-name', lead);
+      const crown = card.querySelector('.projects-crown');
       if (!lead) crown?.remove();
       else if (!crown) card.prepend(makeCrown(card));
     }

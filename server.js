@@ -263,10 +263,10 @@ const SURFACES = {
   ...Object.fromEntries(ENABLED_APPS.map((a) => [a.id, readSurface(a.root)])),
 };
 const MODS_OFF = process.argv.includes('--no-mods') || hubConfig.modsEnabled === false;
-if (MODS_OFF && hubConfig.mods?.length) console.log('mods are off (--no-mods or modsEnabled: false): no mod loads');
 const MODS = resolveMods(hubConfig, path.dirname(HUB_CONFIG_FILE), {
   warn: console.log,
   surfaces: SURFACES,
+  apps: ENABLED_APPS,
   off: MODS_OFF,
 });
 for (const m of MODS) console.log(`mod ${m.id} changes ${Object.keys(m.targets).join(', ')}`);

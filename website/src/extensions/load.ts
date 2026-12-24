@@ -33,6 +33,8 @@ export interface Extension {
   license?: string;
   requires: { hub?: string; node?: string; apps?: string[]; os?: string[]; tools?: { name: string; url?: string; optional?: boolean }[] };
   plugin?: string;
+  // The pages that the mod of an app changes.
+  mod?: string[];
   // Set for a skill, to name the plugin in the uninstall command.
   pluginId?: string;
   source: string;
@@ -137,14 +139,24 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     }),
   );
   const name = (kind === 'app' ? manifest.name : manifest.title) ?? id;
+  const readJson = async (rel: string) => {
+    const json = await readAt(src, sha, rel, dir);
+    if (json === null) throw new Error(`${file}: no ${rel} at ${entry.source}@${sha}`);
+    return JSON.parse(json);
+  };
+  let mod: string[] | undefined;
+  if (kind === 'app' && manifest.mod) {
+    const modManifest = await readJson(`${manifest.mod}/mod.json`);
+    const invalid = modError(modManifest, id);
+    if (invalid) throw new Error(`${file}: ${invalid}`);
+    mod = Object.keys(modManifest.targets);
+  }
   let pluginId: string | undefined;
   if (kind === 'app' && APPS.some((a: { id: string }) => a.id === id)) {
     kind = 'skill';
     if (!manifest.plugin) throw new Error(`${file}: a built-in app is listed for its plugin, and hub-app.json has none`);
     const marketFile = `${manifest.plugin.marketplace}/.claude-plugin/marketplace.json`;
-    const market = await readAt(src, sha, marketFile, dir);
-    if (market === null) throw new Error(`${file}: no ${marketFile} at ${entry.source}@${sha}`);
-    pluginId = listedPlugin(JSON.parse(market), manifest.plugin, `${file}: ${marketFile}`).id;
+    pluginId = listedPlugin(await readJson(marketFile), manifest.plugin, `${file}: ${marketFile}`).id;
   }
   return {
     id,
@@ -164,6 +176,7 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     license: listing.license,
     requires: manifest.requires ?? {},
     plugin: manifest.plugin?.name,
+    mod,
     source: entry.source,
     sha,
     pinned,

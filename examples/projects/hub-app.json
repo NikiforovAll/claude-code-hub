@@ -6,6 +6,7 @@
   "run": { "entry": "server.js", "defaultPort": 3548 },
   "loading": { "verbs": ["Reading the project notes…", "Finding the leads…"] },
   "plugin": { "marketplace": "plugin", "name": "hub-projects" },
+  "mod": "mod",
   "requires": { "apps": ["kanban"], "tools": [{ "name": "scratch CLI", "url": "https://github.com/NikiforovAll/scratchpad" }] },
   "listing": {
     "tagline": "Turn a session into the lead of a long-running project",

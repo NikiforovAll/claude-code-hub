@@ -25,10 +25,9 @@ Claude Code installs the scratchpad plugin together with the Projects plugin whe
 
 ```bash
 claude-code-hub ext install projects
-claude-code-hub ext install projects-mark
 ```
 
-The first command adds the Projects tab and the Claude Code plugin. The second adds a small mod that puts a crown on the lead in Kanban. It is optional. Then restart the hub and start a new Claude Code session, or resume the one you want to promote.
+The command adds the Projects tab, the Claude Code plugin and a small mod that puts a crown on the lead in Kanban. It says what code runs and asks you first. Then restart the hub and start a new Claude Code session, or resume the one you want to promote.
 
 To read the scratchpad inside the hub, also install the [Scratchpads extension](/claude-code-hub/extensions/scratchpads/). Without it, the pane has a button that opens the scratchpad in its own window.
 
@@ -64,7 +63,7 @@ The **Projects** tab lists every project of the config dir with its index. **Ope
 
 `/clear` starts the session again under a new id. The new session stays the lead: it reads the index and takes over the crown, the pin and the group, if the old one was in a group.
 
-Workers move under the new session only when the lead is in a group. Without a group they still show under the old session. They go on as before.
+To lead the project from the new session, promote it with the same name and let it take over. It gets the scratchpad with everything the project knows, the crown and the pin. Workers move under it only when it is in a group, or when the old lead was in one. Without a group they still show under the old session, and go on as before.
 
 ## Undo it
 

@@ -39,6 +39,7 @@ description: Every field of hub-app.json and the validation rules.
 | `provides` | No | The capabilities the app provides. See [Capabilities](#capabilities) |
 | `keys.keeps` | No | The combos the app uses for its own commands. See [Kept keys](#kept-keys) |
 | `plugin` | No | The Claude Code plugin the app ships. See [Plugin](#plugin) |
+| `mod` | No | The folder of a mod the app brings, relative to the app folder. See [Mod](#mod) |
 | `requires` | No | The lowest hub and Node versions, and the apps that must be on. See [Requires](#requires) |
 | `listing` | No | What the Extensions page shows. See [Listing](#listing) |
 | `settings` | No | The user settings the hub shows and stores for the app. See [Settings](#settings) |
@@ -97,6 +98,16 @@ The hub does not bind a kept combo. Kanban keeps <kbd>Ctrl+Alt+N</kbd>, <kbd>Ctr
 `claude-code-hub ext install <id>` installs the plugin in a config dir (`--dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`). With no `install`, it registers the marketplace folder and installs the plugin with the claude CLI.
 
 The launcher shows the installed version. When the plugin is not installed, is disabled, or is not the version the app ships, it shows a ⚠, and a click copies the `ext install` command for the active config dir.
+
+## Mod
+
+`mod` names a folder with a `mod.json`, so one extension can bring a tab, a plugin and a change to the hub page or to another app:
+
+```json
+"mod": "mod"
+```
+
+The `id` in `mod.json` must be the app's id. The rest is as in [Write a mod](/claude-code-hub/extensibility/mods/#write-a-mod). The mod has no entry of its own: it loads while the app is enabled, and `ext install`, `ext update` and `ext remove` handle it with the app. `--no-mods` and `/?nomods` turn it off, and the app keeps running. A hub without support for this field ignores it.
 
 ## Requires
 

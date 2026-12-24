@@ -595,20 +595,50 @@ describe('ext', () => {
     });
   });
 
+  const modManifest = (dir, fields) => {
+    fs.rmSync(path.join(dir, 'hub-app.json'), { force: true });
+    fs.writeFileSync(path.join(dir, 'hub.css'), 'body{}');
+    fs.writeFileSync(path.join(dir, 'kanban.js'), '');
+    writeJson(path.join(dir, 'mod.json'), {
+      manifest: 1,
+      kind: 'mod',
+      id: 'probe',
+      targets: { hub: { surface: 1, css: ['hub.css'] }, kanban: { surface: 1, js: ['kanban.js'] } },
+      ...fields,
+    });
+  };
+
+  describe('an app with a mod', () => {
+    const files = (fields) => {
+      manifest({ plugin: PLUGIN, mod: 'mod' });
+      fs.mkdirSync(path.join(root, 'mod'), { recursive: true });
+      modManifest(path.join(root, 'mod'), fields);
+    };
+
+    it('installs and removes as one entry, and names all its code in one question', () => {
+      files();
+      const asked = [];
+      assert.equal(runExt(['install', root], ctx({ ask: (q) => (asked.push(q), 'y') })), true);
+      assert.equal(asked.length, 1);
+      assert.match(out.join('\n'), /a server the hub starts\n {4}Claude Code plugin probe@probe-market, in your sessions\n {4}JS in kanban/);
+      assert.deepEqual(config(), { apps: [{ id: 'probe', path: root.replaceAll('\\', '/'), source: 'local' }] });
+      assert.equal(ext('update', 'probe'), true);
+      assert.match(out.join('\n'), /Restart the hub to load changes of its mod/);
+      assert.equal(ext('remove', 'probe'), true);
+      assert.deepEqual(config(), { apps: [] });
+    });
+
+    it('refuses a mod that is not valid before it installs the plugin', () => {
+      files({ id: 'other' });
+      assert.equal(ext('install', root), false);
+      assert.match(out.join('\n'), /its id is other, not probe/);
+      assert.deepEqual(commands, []);
+      assert.equal(rawConfig(), null);
+    });
+  });
+
   describe('a mod', () => {
     let bundled;
-    const modManifest = (dir, fields) => {
-      fs.rmSync(path.join(dir, 'hub-app.json'), { force: true });
-      fs.writeFileSync(path.join(dir, 'hub.css'), 'body{}');
-      fs.writeFileSync(path.join(dir, 'kanban.js'), '');
-      writeJson(path.join(dir, 'mod.json'), {
-        manifest: 1,
-        kind: 'mod',
-        id: 'probe',
-        targets: { hub: { surface: 1, css: ['hub.css'] }, kanban: { surface: 1, js: ['kanban.js'] } },
-        ...fields,
-      });
-    };
     let answer;
     let asked;
     const ask = (q) => {

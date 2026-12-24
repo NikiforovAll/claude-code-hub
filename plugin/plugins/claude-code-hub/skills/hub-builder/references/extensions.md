@@ -1,6 +1,6 @@
 # Extensions
 
-An extension is a hub app that the hub does not ship: a folder with a `hub-app.json`, often with a Claude Code plugin. Page: `extensibility/extensions/`.
+An extension is a hub app that the hub does not ship: a folder with a `hub-app.json`, often with a Claude Code plugin, and with a mod when `mod` names its folder (`extensibility/reference/manifest/#mod`). Page: `extensibility/extensions/`.
 
 - `ext install <name>` finds the extension in the registry and installs the GitHub source it lists, as below. For a folder in the current dir, use `./<name>`.
 - `ext install github:<owner>/<repo>[/<folder>][@<commit or branch>]` clones it into `<hub dir>/extensions/<id>` (needs `git`), installs its npm dependencies with install scripts off, and installs its plugin.
@@ -32,7 +32,7 @@ A linked extension is the dev loop: the hub runs the code where the user edits i
 |---|---|
 | App code | Restart the app: `Ctrl+Alt+A`, select it, `Ctrl+R` |
 | Plugin | `claude-code-hub ext update <id>`, then a new Claude Code session. Claude Code runs a copy from its cache, and `update` reinstalls even at the same version |
-| `hub-app.json` | Restart the hub |
+| `hub-app.json` or the app's mod | Restart the hub |
 
 The registry lists an extension whose manifest has `listing.tagline`. Page: `extensibility/reference/manifest/#listing`.
 

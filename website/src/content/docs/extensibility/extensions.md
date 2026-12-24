@@ -243,6 +243,8 @@ Only the hub's own repository has features today: [Voice control](/claude-code-h
 
 A mod adds CSS and JS to the hub page and the apps, and can bring color themes. Its folder holds a `mod.json`. `ext install` takes a mod in the same forms as an app. The hub ships two mods, `xmas` and `parchment-ink`. Read [Mods](/claude-code-hub/extensibility/mods/).
 
+An app can bring a mod too, with [`mod`](/claude-code-hub/extensibility/reference/manifest/#mod) in its `hub-app.json`. One `ext install` then adds the tab, the plugin and the mod. The [Projects](/claude-code-hub/guides/project-leads/) extension does this.
+
 ## Trust
 
 An extension runs as you, with no sandbox. It can read the hub token and every file you can read, and its plugin can run hooks in each Claude Code session. Add only an extension whose source you trust, the same as a Claude Code plugin.
@@ -261,7 +263,7 @@ An extension runs as you, with no sandbox. It can read the hub token and every f
 
 | Extension | What it lists |
 | --- | --- |
-| App | Its server, and its Claude Code plugin when it has one |
+| App | Its server, its Claude Code plugin when it has one, and the pages the JS of its mod runs in |
 | Add-on | Its server, when it has one |
 | Mod | The pages its JS runs in. A mod with only CSS does not ask |
 

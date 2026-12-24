@@ -226,6 +226,13 @@ describe('manifestError', () => {
     assert.match(manifestError({ ...ok, publishes: ['hub.trace'] }, 'cost', root), /the hub's/);
   });
 
+  it('takes a mod folder inside the app only', () => {
+    const err = (mod) => manifestError({ ...ok, mod }, 'cost', root);
+    assert.equal(err('mod'), null);
+    assert.match(err('../mod'), /mod is outside/);
+    assert.match(err(5), /mod is not a path/);
+  });
+
   it('accepts a plugin named by marketplace and name, and rejects a bad one', () => {
     const err = (p) => manifestError({ ...ok, plugin: { marketplace: 'plugin', name: 'x', ...p } }, 'cost', root);
     assert.equal(err({}), null);
