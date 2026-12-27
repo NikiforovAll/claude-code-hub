@@ -8,9 +8,9 @@ The system rests on a few principles. The skills apply them, and the rest is lef
 
 1. **One session keeps the whole picture.** The lead plans, decides with the user and checks results. It hands out the real work, so its context stays free for the project.
 2. **Knowledge lives in files, not in the conversation.** A conversation gets cleared, compacted or lost. The scratchpad must be enough for a new session to go on.
-3. **The layout follows the project.** Only the index is fixed. A daily meeting routine and a migration need different files, and the lead reorganizes them when they stop fitting.
+3. **The layout follows the project.** Only the index is fixed. A daily meeting routine and a migration need different files. The lead tidies them as work finishes, and proposes a new layout when the scope changes or the index no longer leads to an answer.
 4. **One writer.** Only the lead writes in the scratchpad. Workers report to it, so the knowledge stays consistent.
-5. **Continue before you start.** A worker that knows the topic gets the follow-up. A new worker gets a task that it can do without the earlier conversation.
+5. **Continue recent work, start the rest new.** A worker that ran within the last hour gets the follow-up on its work. A late resume pays again for the whole old conversation, so other work goes to a new worker, with a task that it can do without the earlier conversation.
 6. **The user decides who leads.** A session becomes a lead only when the user promotes it, and the user can undo it. No other session gets extra instructions.
 7. **Keep the structure loose.** A project is a lead and a scratchpad. Groups, folders and the number of workers are choices, not rules.
 
@@ -31,7 +31,7 @@ The extension is a mod that brings a Claude Code plugin, so it has no server and
 - `<config dir>/hub-projects/projects.json`: per project the name, the lead's session id and the scratchpad's path. `earlier` holds the leads that `board` still has to clear away.
 - The name of a project is the title of the session, unless the user gives one. The first title stays, also when the session gets a new one.
 - `<folder>/_scratchpads/<project>/knowledge/`: the scratchpad. `scratchpad.json` is its manifest and `project.md` is the index. The lead chooses the rest.
-- `<folder>/_scratchpads/<project>/`: next to `knowledge/`, the working files: specs, drafts, worker reports. They can be deleted, and the project loses no knowledge. Nothing deletes them on its own.
+- `<folder>/_scratchpads/<project>/`: next to `knowledge/`, the working files: specs, drafts, worker reports. They can be deleted, and the project loses no knowledge. The exception is `archive/`: text the lead was not sure about, deleted only when the user agrees. Nothing deletes these files on its own.
 
 ## From promote to demote
 
