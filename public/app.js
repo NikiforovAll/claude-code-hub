@@ -340,9 +340,7 @@ async function init() {
   actions = config.actions ?? {};
   applyHubTheme();
   buildIframes();
-  const saved = storedTab();
-  const tabs = tabIds();
-  switchTab(tabs.includes(saved) ? saved : (tabs[0] ?? Object.keys(apps)[0]));
+  switchTab(storedTab() ?? tabIds()[0] ?? Object.keys(apps)[0]);
   listenMessages();
   listenKeys();
   window.addEventListener('keydown', onShortcutKey, true);
@@ -1277,14 +1275,27 @@ function buildIframes() {
   for (const id of tabIds()) if (!apps[id].deferredStart) addIframe(id);
 }
 
-const TAB_KEY = 'hub-tab';
+// {<configDir>: '<app id>'}, the tab last open in each config dir.
+const TABS_KEY = 'hub-tabs';
 
-function storedTab() {
+function storedTabs() {
   try {
-    return localStorage.getItem(TAB_KEY);
+    return JSON.parse(localStorage.getItem(TABS_KEY)) ?? {};
   } catch {
-    return null;
+    return {};
   }
+}
+
+// Undefined when the dir has no saved tab, or the app is now off or hidden.
+function storedTab() {
+  const id = storedTabs()[activeConfigDir];
+  return tabIds().find((tab) => tab === id);
+}
+
+function rememberTab() {
+  try {
+    localStorage.setItem(TABS_KEY, JSON.stringify({ ...storedTabs(), [activeConfigDir]: activeApp }));
+  } catch {}
 }
 
 function switchTab(appId) {
@@ -1293,9 +1304,7 @@ function switchTab(appId) {
   if (appId !== activeApp) previousApp = activeApp;
   activeApp = appId;
   if (document.getElementById('attention-toast').dataset.app === appId) hideAttentionToast();
-  try {
-    localStorage.setItem(TAB_KEY, appId);
-  } catch {}
+  rememberTab();
 
   for (const [id, iframe] of Object.entries(iframes)) {
     iframe.classList.toggle('hidden', id !== appId);
@@ -3400,6 +3409,9 @@ async function switchConfigDir(request) {
     // Each iframe gets the new dir's color theme from its load handler; this repaints the palette.
     applyHubTheme();
     reloadIframes();
+    const tab = storedTab() ?? activeApp;
+    if (tab === activeApp) rememberTab();
+    else switchTab(tab);
   } catch (err) {
     hideLoading();
     if (err.status === 409) openPalette('configDir');

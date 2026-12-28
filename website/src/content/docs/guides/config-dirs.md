@@ -22,7 +22,7 @@ To make <kbd>Ctrl+Alt+W</kbd> switch to the previous dir at once, with no palett
 | <kbd>Ctrl+D</kbd> | Remove the selected dir from the list |
 | <kbd>Esc</kbd> or <kbd>Ctrl+Alt+W</kbd> | Close the palette |
 
-When you switch, every tool reloads with the data of the new dir. The window title shows the name of the active dir, for example `work` for `.claude-work`. For the default dir, it shows Claude Code Hub.
+When you switch, every tool reloads with the data of the new dir. The hub opens the tool you used last in that dir. In a dir you have not used yet, it stays on the current tool. The window title shows the name of the active dir, for example `work` for `.claude-work`. For the default dir, it shows Claude Code Hub.
 
 ## One dir per window
 

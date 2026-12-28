@@ -284,3 +284,51 @@ describe('app launcher', () => {
     assert.equal(await page.locator('#palette').isHidden(), true);
   });
 });
+
+describe('tab of each config dir', () => {
+  let context;
+  let first;
+  let second;
+  const press2 = () => press({ key: '2', code: 'Digit2', mods: ['alt'] });
+  const press3 = () => press({ key: '3', code: 'Digit3', mods: ['alt'] });
+  const goTo = async (dir) => {
+    await page.evaluate((path) => commitConfigDir({ kind: 'dir', path }), dir);
+    await waitFor(() => page.evaluate((path) => activeConfigDir === path, dir), `the switch to ${dir}`);
+    return (await hubState()).active;
+  };
+  const visible = () =>
+    page.evaluate(() => Object.keys(iframes).filter((id) => !iframes[id].classList.contains('hidden')));
+
+  before(async () => {
+    context = await openHub('win');
+    first = await page.evaluate(() => activeConfigDir);
+    fs.mkdirSync(path.join(hubDir, 'claude2'));
+    await focusApp('e2e1');
+    await press2();
+    await page.evaluate((dir) => commitConfigDir({ kind: 'literal', path: dir }), path.join(hubDir, 'claude2'));
+    second = await waitFor(() => page.evaluate((dir) => activeConfigDir !== dir && activeConfigDir, first), 'the second dir');
+  });
+  after(() => context?.close());
+
+  it('keeps the tab on screen in a dir with no saved tab', async () => {
+    assert.equal((await hubState()).active, 'e2e2');
+  });
+
+  it('gives each dir its own tab', async () => {
+    await waitFor(() => page.evaluate(() => liveApps.has(activeApp)), 'the app of the second dir to connect');
+    await press3();
+    assert.equal((await hubState()).active, 'e2e3');
+    assert.equal(await goTo(first), 'e2e2');
+    assert.deepEqual(await visible(), ['e2e2']);
+    assert.equal(await goTo(second), 'e2e3');
+    assert.deepEqual(await visible(), ['e2e3']);
+  });
+
+  it('opens the tab of its dir after a reload', async () => {
+    await goTo(first);
+    await page.reload();
+    await waitFor(() => page.evaluate(() => activeApp), 'the hub to load');
+    assert.equal((await hubState()).active, 'e2e2');
+    assert.equal(await goTo(second), 'e2e3');
+  });
+});
