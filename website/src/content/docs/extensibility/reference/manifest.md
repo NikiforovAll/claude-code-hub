@@ -43,6 +43,7 @@ description: Every field of hub-app.json and the validation rules.
 | `requires` | No | The lowest hub and Node versions, and the apps that must be on. See [Requires](#requires) |
 | `listing` | No | What the Extensions page shows. See [Listing](#listing) |
 | `settings` | No | The user settings the hub shows and stores for the app. See [Settings](#settings) |
+| `dirSettings` | No | The user settings the hub shows and the app stores, one value per config dir. See [Settings per config dir](#settings-per-config-dir) |
 
 ## Actions
 
@@ -182,6 +183,32 @@ Text fields must not contain `<` or `>`.
 
 Up to 20 settings. Text fields must not contain `<` or `>`. A value is the same in every config dir. When the app runs alone, it uses its own defaults.
 
+### Settings per config dir
+
+`dirSettings` lists settings that your app stores itself, one value per config dir. The hub shows them with the app's other settings and keeps no copy. A hub older than this field ignores it.
+
+```json
+"dirSettings": [
+  { "key": "topBar", "type": "boolean", "label": "Top bar", "path": "/api/config/top-bar", "after": "sidebarSide" }
+]
+```
+
+An entry has the fields of a `settings` entry except `default`, which stays in your app, with the same rules, and:
+
+| Field | Rule |
+| --- | --- |
+| `path` | A path on the app's own server, such as `/api/top-bar`: letters, digits, `_`, `.` and `-` between single slashes. No host and no query |
+| `after` | Optional. The `key` of the setting this one follows in the modal. Without it, the setting goes last |
+
+`settings` and `dirSettings` have up to 20 entries together, and no two share a key.
+
+The app answers two requests at `path`:
+
+- `GET` answers `{"value": …}`. The hub sends it each time the modal opens, and waits 1 second. With no valid answer, the setting is disabled in the modal.
+- `POST` gets `{"value": …}` and saves it. For an error, answer a 4xx or 5xx status with `{"error": "…"}`; the modal shows the text.
+
+The values are not in `hub.settings` or `HUB_APP_SETTINGS`. The app tells its own open pages about a change. The hub does not start a stopped app to read a value.
+
 ## Validation
 
 The hub skips the app, with a log line, when:
@@ -217,6 +244,7 @@ The hub skips the app, with a log line, when:
 | `listing.license is not an SPDX id` | `license` has characters other than letters, digits, `.`, `+` and `-` |
 | `settings is not a list of up to 20` | `settings` is not a list, or it has more than 20 entries |
 | `settings ...` | An entry breaks a [settings rule](#settings), or two entries share a key |
+| `dirSettings ...` | An entry breaks a [rule for settings per config dir](#settings-per-config-dir) |
 
 The hub skips one action, and keeps the app, when the name starts with `hub.`, `url` has a `#` or is not a string, `mode` is not `url` or `message`, or a param type is not `string` or `string?`.
 

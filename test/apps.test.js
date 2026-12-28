@@ -195,6 +195,23 @@ describe('manifestError', () => {
     assert.match(err([{ ...pick, default: 'tight' }]), /not one of the option values/);
   });
 
+  it('accepts dirSettings on a plain path of the app and rejects any other', () => {
+    const bar = { key: 'topBar', type: 'boolean', label: 'Top bar', path: '/api/config/top-bar', after: 'side' };
+    const err = (dirSettings, settings) => manifestError({ ...ok, settings, dirSettings }, 'cost', root);
+    assert.equal(err([bar]), null);
+    assert.equal(err([{ ...bar, after: undefined }]), null);
+    assert.match(err({}), /dirSettings is not a list/);
+    assert.match(err([{ ...bar, type: 'number' }]), /dirSettings: .*type/);
+    assert.match(err([bar], [{ ...bar, path: undefined, default: true }]), /share a key/);
+    assert.match(err([{ ...bar, after: 1 }]), /after/);
+    for (const p of [undefined, '', '/', 'x', '//evil.test/x', '/a//b', '/\\evil.test', 'http://evil.test/x', '@evil.test/x', '/x?y=1', '/x#y', '/a b'])
+      assert.match(err([{ ...bar, path: p }]), /plain path/, String(p));
+  });
+
+  it('ignores a field it does not know, so an older hub keeps a newer app', () => {
+    assert.equal(manifestError({ ...ok, laterField: [{ any: 1 }] }, 'cost', root), null);
+  });
+
   it('accepts capability paths and rejects ones that are not paths', () => {
     const provides = { projects: { path: '/api/projects' }, terminal: { liveWork: '/api/terminals' } };
     assert.equal(manifestError({ ...ok, provides }, 'cost', root), null);
@@ -392,6 +409,7 @@ describe('loadApp', () => {
       publishes: [],
       keeps: [],
       settings: [],
+      dirSettings: [],
     });
     assert.deepEqual(logs, []);
   });

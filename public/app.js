@@ -2319,7 +2319,8 @@ const PALETTE_MODES = {
 };
 
 // The hub settings modal (Ctrl+,). Each change is saved at once; data is the last /api/settings answer.
-const settingsModal = { open: false, data: null, error: null, busy: false, section: 'general' };
+// `dirValues` holds the values the apps store per config dir, by app and key; null until they are read.
+const settingsModal = { open: false, data: null, dirValues: null, error: null, busy: false, section: 'general' };
 
 const SWITCH_CHOICES = [
   ['palette', 'Open the list', 'Opens the config-dir list. Pick a dir, or type a path to add one.'],
@@ -2347,14 +2348,18 @@ function toggleSettings() {
 async function openSettings() {
   settingsModal.open = true;
   settingsModal.error = null;
+  settingsModal.dirValues = null;
   showOverlay('settings', closeSettings);
   renderSettings();
   document.querySelector('#settings .settings-box').focus();
+  const dirValues = sendJson('GET', '/api/settings/dir').catch(() => ({}));
   try {
     settingsModal.data = await sendJson('GET', '/api/settings');
   } catch (err) {
     settingsModal.error = err.message;
   }
+  if (settingsModal.open) renderSettings();
+  settingsModal.dirValues = await dirValues;
   if (settingsModal.open) renderSettings();
 }
 
@@ -2363,15 +2368,29 @@ function closeSettings() {
   hideOverlay('settings');
 }
 
-async function saveSetting(patch) {
-  if (settingsModal.busy) return;
-  settingsModal.busy = true;
-  try {
+function saveSetting(patch) {
+  return saveInModal(async () => {
     settingsModal.data = await sendJson('POST', '/api/settings', patch);
-    settingsModal.error = null;
     configDirSwitch = settingsModal.data.configDirSwitch;
     const appId = patch.app?.settings && patch.app.id;
     if (appId) sendSettings(appId, settingsModal.data.apps.find((a) => a.id === appId)?.settings ?? []);
+  });
+}
+
+function saveDirSetting(appId, key, value) {
+  return saveInModal(async () => {
+    const saved = await sendJson('POST', '/api/settings/dir', { app: appId, key, value });
+    const values = settingsModal.dirValues?.[appId];
+    if (values) values[key] = saved.value;
+  });
+}
+
+async function saveInModal(save) {
+  if (settingsModal.busy) return;
+  settingsModal.busy = true;
+  try {
+    await save();
+    settingsModal.error = null;
   } catch (err) {
     settingsModal.error = err.message;
   } finally {
@@ -2531,7 +2550,7 @@ function renderSettings() {
     ['general', 'General', [dirs, hubSec]],
     ['apps', 'Apps', [appsSec]],
     ['keys', 'Keyboard', [keysSec]],
-    ...s.apps.filter((a) => a.settings?.length).map((a) => [`app:${a.id}`, a.name, [appSettingsSection(a)]]),
+    ...s.apps.filter((a) => a.settings || a.dirSettings).map((a) => [`app:${a.id}`, a.name, [appSettingsSection(a)]]),
   ];
   const current = pages.find(([id]) => id === settingsModal.section) ?? pages[0];
   settingsModal.section = current[0];
@@ -2589,15 +2608,30 @@ const BOOLEAN_CHOICES = [
 function appSettingsSection(a) {
   const sec = el('section', 'set-sec');
   sec.append(el('h4', '', a.name));
-  for (const setting of a.settings) {
+  for (const setting of withDirSettings(a)) {
+    const inDir = !!setting.path;
+    const value = inDir ? settingsModal.dirValues?.[a.id]?.[setting.key] : setting.value;
+    const save = (v) =>
+      inDir ? saveDirSetting(a.id, setting.key, v) : saveSetting({ app: { id: a.id, settings: { [setting.key]: v } } });
+    let unavailable = null;
+    if (value === undefined)
+      unavailable = settingsModal.dirValues ? `${a.name} is not running or did not answer` : 'Loading…';
     const choices = setting.type === 'boolean' ? BOOLEAN_CHOICES : setting.options.map((o) => [o.value, o.label]);
-    const seg = segmented(setting.label, choices, setting.value, (v) =>
-      saveSetting({ app: { id: a.id, settings: { [setting.key]: v } } }),
-    );
+    const seg = segmented(setting.label, choices, value, save, () => unavailable);
     seg.dataset.focus = `app:${a.id}:${setting.key}`;
     sec.append(settingRow(setting.label, seg, setting.help));
   }
   return sec;
+}
+
+// A dir setting goes right after the setting its `after` names, else at the end.
+function withDirSettings({ settings = [], dirSettings = [] }) {
+  const list = [...settings];
+  for (const s of dirSettings) {
+    const i = list.findIndex((x) => x.key === s.after);
+    list.splice(i < 0 ? list.length : i + 1, 0, s);
+  }
+  return list;
 }
 
 const ACTION_NAMES = {

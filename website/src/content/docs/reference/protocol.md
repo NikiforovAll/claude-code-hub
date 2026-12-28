@@ -330,6 +330,7 @@ An element that handles keys before the document sees them, such as a terminal, 
 | `launcher.items` | The app's own rows in the app launcher, for example `"/api/hub/launcher-items"` (rule 5). Optional |
 | `keys.keeps` | The combos the app keeps for its own commands, by combo name ([Keys](#8-keys)), for example `["ctrl+alt+n"]`. The hub does not bind them. Optional |
 | `settings` | The user settings the app reads from the hub ([Settings](#122-settings)). Optional |
+| `dirSettings` | The user settings the app stores itself, one value per config dir ([Settings](#122-settings)). Optional |
 
 ### Rules
 
@@ -429,6 +430,7 @@ An app lists its user settings in the manifest's `settings` ([Manifest](/claude-
 2. **Scope.** One value per app for every config dir. The hub writes only a value that differs from the default, to `settings` of the app's entry in `config.json`. A change applies at once, with no restart.
 3. **Delivery.** Only the app that lists the setting gets it. The hub sends `hub:settings` after each change the user saves.
 4. **No hub.** Standalone or with no `welcome`, the app uses its own defaults. The SDK's `settings` is `null` then.
+5. **Per config dir.** The app stores the values of `dirSettings` itself. The hub reads and writes them over HTTP on the app of the window's config dir ([Manifest](/claude-code-hub/extensibility/reference/manifest/#settings-per-config-dir)); no message carries them.
 
 ## Planned
 

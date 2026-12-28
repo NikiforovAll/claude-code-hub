@@ -19,7 +19,7 @@ const tcp = require('net');
 const os = require('os');
 const path = require('path');
 const { actionTable } = require('./lib/actions');
-const { HUB_ROOT, selectApps, appRoot, loadApp, conflicts, readApp } = require('./lib/apps');
+const { HUB_ROOT, selectApps, appRoot, loadApp, conflicts, readApp, validSettingValue } = require('./lib/apps');
 const { userKeys } = require('./lib/keymap');
 const { ITEM_OPS, cleanLauncherItems } = require('./lib/launcher-items');
 const { stripCookie } = require('./lib/cookies');
@@ -46,6 +46,7 @@ const {
   MAX_POOL_SIZE,
   settingValues,
 } = require('./lib/settings');
+const { readDirSettings, writeDirSetting } = require('./lib/dir-settings');
 
 function getArg(name) {
   const idx = process.argv.findIndex((a) => a.startsWith(`--${name}`));
@@ -652,6 +653,8 @@ function isNavigation(req) {
   if (req.headers['sec-fetch-mode']) return req.headers['sec-fetch-mode'] === 'navigate';
   return (req.headers.accept || '').includes('text/html');
 }
+
+const runningPort = (pool, name) => (pool?.stopped.has(name) ? undefined : pool?.ports[name]);
 
 // Races the child's own ready promise rather than polling it, so a restarted app starts serving the
 // moment it prints its port instead of on the next tick.
@@ -1294,6 +1297,9 @@ function appName(a) {
 const SETTING_SCHEMAS = Object.fromEntries(
   ENABLED_APPS.filter((a) => a.settings.length).map((a) => [a.id, a.settings]),
 );
+const DIR_SETTINGS = Object.fromEntries(
+  ENABLED_APPS.filter((a) => a.dirSettings.length).map((a) => [a.id, a.dirSettings]),
+);
 const savedEntry = (saved, id) => (Array.isArray(saved.apps) ? saved.apps.find((e) => e?.id === id) : undefined);
 // App settings apply at once, so the hub keeps their values here and in each page's welcome.
 const appValues = new Map();
@@ -1317,6 +1323,7 @@ function settingsView(saved) {
       deferredStart: a.deferredStart,
       name: appName(a),
       ...(SETTING_SCHEMAS[a.id] && { settings: settingsOf(a.id) }),
+      ...(DIR_SETTINGS[a.id] && { dirSettings: DIR_SETTINGS[a.id] }),
     })),
     restartNeeded: appsShape(apps) !== RUNNING_APPS,
     keys: userKeyMap,
@@ -1359,6 +1366,38 @@ app.post('/api/settings', (req, res) => {
   if (req.body.keys !== undefined) ({ keys: userKeyMap, lines: keyLines } = userKeys(r.config.keys, ENABLED_APPS));
   loadAppValues(r.config);
   res.json(settingsView(r.config));
+});
+
+// Apart from GET /api/settings, so the modal opens without waiting for an app.
+app.get('/api/settings/dir', async (req, res) => {
+  const read = async ([id, settings]) => {
+    const port = runningPort(pools.get(req.dir), id);
+    return [id, port ? await readDirSettings(settings, port) : {}];
+  };
+  const values = await Promise.all(Object.entries(DIR_SETTINGS).map(read));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(Object.fromEntries(values));
+});
+
+app.post('/api/settings/dir', async (req, res) => {
+  const { app: id, key, value } = req.body ?? {};
+  const target = ENABLED_APPS.find((a) => a.id === id);
+  const setting = target?.dirSettings.find((s) => s.key === key);
+  if (!setting || !validSettingValue(setting, value)) {
+    res.status(400).json({ error: setting ? `Not a value of "${setting.label}"` : 'Unknown app or setting' });
+    return;
+  }
+  const port = await waitForPort(req.dir, id, Date.now() + API_PORT_WAIT_MS);
+  if (!port) {
+    res.status(503).json({ error: `${target.name} ${noPortReason(req.dir, id).headline}` });
+    return;
+  }
+  try {
+    await writeDirSetting(setting, port, value);
+    res.json({ value });
+  } catch (err) {
+    res.status(502).json({ error: `${target.name} did not save "${setting.label}": ${err.message}` });
+  }
 });
 
 // The setup checklist runs the same commands a user would type, in a child hub process: --install and
@@ -1514,8 +1553,8 @@ const ITEM_OP_TIMEOUT_MS = 45000;
 // The app's own rows for the launcher (`launcher.items`), or null when it has none or does not answer in time.
 async function launcherItems(pool, a) {
   const itemsPath = a.launcher.items;
-  const port = pool?.ports[a.id];
-  if (!itemsPath || !port || pool.stopped.has(a.id)) return null;
+  const port = runningPort(pool, a.id);
+  if (!itemsPath || !port) return null;
   try {
     const r = await fetch(`http://127.0.0.1:${port}${itemsPath}`, { signal: AbortSignal.timeout(STATS_TIMEOUT_MS) });
     if (!r.ok) return null;

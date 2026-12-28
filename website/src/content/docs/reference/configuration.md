@@ -111,6 +111,7 @@ Press <kbd>Ctrl+,</kbd> to open the hub settings, and <kbd>Esc</kbd> or <kbd>Ctr
 | **Manage…** | Opens the config-dir palette | |
 | **Show**, one row per tool | **Tab**, **Launcher only** (`hidden`) or **Off** | After a hub restart. The footer says when a restart is needed |
 | **Start**, one row per tool | **With hub**, or **On demand** (`deferredStart`) | After a hub restart |
+| **Top bar**, on the **Kanban** page | **Off** or **On**. Each config dir has its own value, the same one that Kanban's **Toggle top bar** command changes | At once |
 
 The hub does not let you turn off every tool.
 
