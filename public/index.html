@@ -413,10 +413,20 @@
     .settings-box {
       max-height: 76vh;
       overflow-y: auto;
+      scroll-padding: 48px 0;
       color: var(--text);
       font-size: 13px;
       outline: none;
     }
+
+    .settings-box > :is(.settings-bar, .settings-foot) {
+      position: sticky;
+      z-index: 2;
+      background: var(--surface);
+    }
+
+    .settings-box > .settings-bar { top: 0; }
+    .settings-box > .settings-foot { bottom: 0; }
 
     .settings-bar {
       display: flex;
@@ -580,6 +590,7 @@
     .setup-ok.good { color: var(--ok); font-weight: 600; }
     .setup-out { grid-column: 2 / -1; max-height: 160px; overflow: auto; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
 
+    .settings-box.setup-box { scroll-padding: 8px 0 72px; }
     .setup-box .settings-foot { padding: 14px 32px; align-items: center; font-size: 13px; }
     .setup-box button { padding: 7px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; }
     .setup-box .setup-item button { padding: 3px 10px; font-size: 12px; }
