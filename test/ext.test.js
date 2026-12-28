@@ -408,7 +408,7 @@ describe('ext', () => {
         process.chdir(remote);
         try {
           assert.equal(gh('install', 'probe'), false);
-          assert.match(out.join('\n'), /Cannot read the registry[^]*ext install \.\/probe/);
+          assert.match(out.join('\n'), /Cannot read the registry[\s\S]*ext install \.\/probe/);
           listing(listed);
           assert.equal(gh('install', 'probe'), true);
           assert.equal(config().apps[0].source, 'github:o/r/ext');

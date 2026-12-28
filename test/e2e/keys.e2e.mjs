@@ -2,6 +2,7 @@
 // CDP key events are trusted and carry any key/code/modifiers, so macOS and AltGr shapes run on any OS.
 // They cannot set AltGraph or go through the OS layout; those cases stay on the manual checklist.
 // Run by hand: npm run test:e2e (needs Chrome installed).
+import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -10,7 +11,6 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
 const require = createRequire(import.meta.url);

@@ -27,7 +27,7 @@
     }
   },
   "files": {
-    "includes": ["public/app.js", "server.js", "packages/claude-hub-sdk/**"]
+    "includes": ["public/app.js", "server.js", "packages/claude-hub-sdk/**", "test/**/*.js", "test/**/*.mjs"]
   },
   "overrides": [
     {
@@ -39,6 +39,18 @@
       },
       "javascript": {
         "globals": ["ClaudeHubKeys"]
+      }
+    },
+    {
+      "includes": ["test/**"],
+      "formatter": {
+        "enabled": false
+      },
+      "linter": {
+        "rules": {
+          "complexity": { "noCommaOperator": "off" },
+          "suspicious": { "noRedundantUseStrict": "off" }
+        }
       }
     }
   ]

@@ -9,7 +9,7 @@ Claude Code Hub — a unified launcher that combines multiple Claude Code tools 
 ```bash
 npm start                # Start hub + all sub-apps (http://localhost:3540)
 npm run dev              # Start with auto-open browser
-npm run lint             # Biome over public/app.js, server.js and packages/claude-hub-sdk, plus the escaping and security-lib checks
+npm run lint             # Biome over public/app.js, server.js, packages/claude-hub-sdk and test (lint-only), plus the escaping and security-lib checks
 npm run test:e2e         # Hub keys in Chrome (needs Chrome); by hand only, not in npm test, the hook or CI
 ```
 
