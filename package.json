@@ -1,6 +1,6 @@
 {
   "name": "claude-code-hub",
-  "version": "1.45.0",
+  "version": "1.46.0",
   "description": "Unified hub for Claude Code tools — Marketplace + Kanban in one PWA",
   "main": "server.js",
   "bin": {
@@ -46,10 +46,10 @@
   },
   "homepage": "https://github.com/NikiforovAll/claude-code-hub#readme",
   "dependencies": {
-    "claude-code-cost": "1.9.1",
-    "claude-code-kanban": "7.43.0",
-    "claude-code-marketplace": "1.8.0",
-    "claude-code-memory-explorer": "1.5.0",
+    "claude-code-cost": "1.9.2",
+    "claude-code-kanban": "7.44.0",
+    "claude-code-marketplace": "1.8.1",
+    "claude-code-memory-explorer": "1.5.1",
     "express": "^4.21.0",
     "open": "^10.1.0"
   },
