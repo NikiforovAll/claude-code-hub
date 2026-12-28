@@ -52,7 +52,7 @@ The shortcuts window (`openShortcuts`, opened from the settings' **Keyboard** pa
 
 `comboOf` (SDK `keys.js`) names a press by the character on the key, US style. A Latin or digit `e.key` is used as typed; a non-ASCII `e.key` (Cyrillic, Greek, macOS Option) falls back to the US character of `e.code`; the digit row always reads as its digit (AZERTY `&` is `1`); AltGraph gets no fallback. cck stringifies `comboOf` into a sandboxed frame, so it must stay self-contained: no outer constants.
 
-An app lists the combos it uses for itself in `keys.keeps` of its `hub-app.json`; the hub must not bind them. cck keeps 21, for example `Ctrl+Alt+N` New session and `Ctrl+Alt+1`…`9`; read `cck/hub-app.json` for the full list before you pick a combo.
+An app lists the combos it uses for itself in `keys.keeps` of its `hub-app.json`; the hub must not bind them. cck keeps 22, for example `Ctrl+Alt+N` New session and `Ctrl+Alt+1`…`9`; read `cck/hub-app.json` for the full list before you pick a combo.
 
 **Known gap (macOS, accepted).** On macOS `hub.appByNumber` defaults to `ctrl+alt+{n}` (Option+digit types a character there), which overlaps cck's kept `ctrl+alt+1`…`9`. `userKeys()` checks `keys.keeps` against user combos only, not the defaults, so under the hub on macOS the hub takes those keys and cck's "Go to tab N" does not fire. Leave it as is unless asked.
 
