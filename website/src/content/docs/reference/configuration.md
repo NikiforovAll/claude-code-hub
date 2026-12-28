@@ -112,7 +112,7 @@ Press <kbd>Ctrl+,</kbd> to open the hub settings, and <kbd>Esc</kbd> or <kbd>Ctr
 | **Show**, one row per tool | **Tab**, **Launcher only** (`hidden`) or **Off** | After a hub restart. The footer says when a restart is needed |
 | **Start**, one row per tool | **With hub**, or **On demand** (`deferredStart`) | After a hub restart |
 | **Top bar**, on the **Kanban** page | **Off** or **On**. Each config dir has its own value, the same one that Kanban's **Toggle top bar** command changes | At once |
-| **Terminal style**, on the **Kanban** page | **Quake style** (default): the terminal covers the whole session view. **Tab**: Terminal is one of the session tabs, which you can move and split. Each config dir has its own value, the same one that Kanban's **Toggle terminal style** command changes | At once |
+| **Terminal style**, on the **Kanban** page | **Tab** (default): Terminal is one of the session tabs, which you can move and split. **Quake style**: the terminal covers the whole session view. Each config dir has its own value, the same one that Kanban's **Toggle terminal style** command changes | At once |
 
 The hub does not let you turn off every tool.
 
