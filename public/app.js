@@ -1123,6 +1123,11 @@ const ATTENTION_ICONS = {
     ['path', { d: 'M10.3 21a1.94 1.94 0 0 0 3.4 0' }],
   ],
 };
+const ATTENTION_NOTICES = {
+  permission: 'Waits for your permission',
+  question: 'Has a question for you',
+  auth: 'Needs you to sign in',
+};
 const ATTENTION_TOAST_MS = 8000;
 const ATTENTION_GAP_MS = 30_000;
 let titleDir = null;
@@ -1131,6 +1136,13 @@ const attentionToasted = new Map();
 let attentionTimer = 0;
 
 const attentionCount = () => [...attention.values()].reduce((n, list) => n + list.length, 0);
+
+function applyAttention() {
+  applyTitle();
+  const total = attentionCount();
+  if (total) navigator.setAppBadge?.(total).catch(() => {});
+  else navigator.clearAppBadge?.().catch(() => {});
+}
 
 function onAttention(appId, payload) {
   const list = Array.isArray(payload?.blocked) ? payload.blocked : [];
@@ -1145,10 +1157,9 @@ function onAttention(appId, payload) {
   const seeded = attention.has(appId);
   const before = new Set(attention.get(appId)?.map((b) => b.id));
   attention.set(appId, blocked);
-  applyTitle();
-  const total = attentionCount();
-  if (total) navigator.setAppBadge?.(total).catch(() => {});
-  else navigator.clearAppBadge?.().catch(() => {});
+  applyAttention();
+  for (const id of before) if (!blocked.some((b) => b.id === id)) closeNotice(id);
+  if (seeded) for (const b of blocked) if (!before.has(b.id)) showNotice(b);
   const now = Date.now();
   for (const [id, at] of attentionToasted) if (now - at > ATTENTION_GAP_MS) attentionToasted.delete(id);
   const fresh = blocked.find((b) => !before.has(b.id) && !attentionToasted.has(b.id));
@@ -1157,6 +1168,43 @@ function onAttention(appId, payload) {
   if (!seeded || !fresh || appId === activeApp) return;
   attentionToasted.set(fresh.id, now);
   showAttentionToast(appId, fresh, blocked.length - 1);
+}
+
+// Per browser, as the permission is, and read on each use, so a change holds in every open window.
+const NOTICES_KEY = 'hub-notifications';
+const notices = new Map();
+
+function noticesOn() {
+  try {
+    return window.Notification?.permission === 'granted' && localStorage.getItem(NOTICES_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+function showNotice({ id, name, kind }) {
+  if (document.hasFocus() || !noticesOn()) return;
+  const notice = new Notification(name, {
+    body: ATTENTION_NOTICES[kind] ?? 'Needs you',
+    icon: '/icons/icon-192.png',
+    tag: `attention-${id}`,
+  });
+  notice.addEventListener('click', () => {
+    window.focus();
+    closeNotice(id);
+    hideAttentionToast();
+    onInvoke({ id: 'attention', action: 'session.open', params: { session: id } }, () => {});
+  });
+  notices.set(id, notice);
+}
+
+function closeNotice(id) {
+  notices.get(id)?.close();
+  notices.delete(id);
+}
+
+function closeNotices() {
+  for (const id of [...notices.keys()]) closeNotice(id);
 }
 
 function hideAttentionToast() {
@@ -1186,6 +1234,8 @@ function showAttentionToast(appId, b, others) {
 }
 
 function bindAttentionToast() {
+  // A click on a notification of a page that is gone does nothing.
+  window.addEventListener('pagehide', closeNotices);
   const toast = document.getElementById('attention-toast');
   toast.style.setProperty('--attention-ms', `${ATTENTION_TOAST_MS}ms`);
   toast.addEventListener('mouseenter', () => clearTimeout(attentionTimer));
@@ -1207,7 +1257,10 @@ function reloadIframes() {
   loadedApps.clear();
   projectState = null;
   published.clear();
-  applyTitle();
+  attention.clear();
+  closeNotices();
+  hideAttentionToast();
+  applyAttention();
   missed.clear();
   nestedApps.clear();
   // A new element, because assigning src is only a fragment navigation when the app's URL
@@ -2934,6 +2987,10 @@ const ANIMATION_CHOICES = [
   ['on', 'On', 'The hub, its apps and mods show their animations, also when your system asks for less motion.'],
   ['off', 'Off', 'The hub, its apps and mods reduce their animations, whatever your system asks for.'],
 ];
+const NOTICE_CHOICES = [
+  ['off', 'Off'],
+  ['on', 'On'],
+];
 const SHOW_CHOICES = [
   ['shown', 'Tab'],
   ['hidden', 'Launcher only'],
@@ -3049,6 +3106,32 @@ function animationsRow(s) {
   return settingRow('Animations', seg, why ?? help ?? followsSystem);
 }
 
+function notificationsRow() {
+  const permission = window.Notification?.permission;
+  const why = !permission
+    ? 'This browser has no notifications.'
+    : permission === 'denied'
+      ? 'The browser blocks notifications for the hub. Allow them in its site settings, then open this page again.'
+      : null;
+  const seg = segmented('Desktop notifications', NOTICE_CHOICES, noticesOn() ? 'on' : 'off', setNotices, () => why);
+  seg.dataset.focus = 'notifications';
+  return settingRow(
+    'Desktop notifications',
+    seg,
+    why ??
+      'Your system notifies you when a session in the terminal starts to wait for you and the hub is not in front. A click opens the session. For this browser only.',
+  );
+}
+
+function setNotices(choice) {
+  return saveInModal(async () => {
+    if (choice === 'on' && Notification.permission !== 'granted') await Notification.requestPermission();
+    if (choice === 'on' && Notification.permission !== 'granted') return;
+    localStorage.setItem(NOTICES_KEY, choice);
+    if (choice === 'off') closeNotices();
+  });
+}
+
 function renderSettings() {
   const body = document.getElementById('settings-body');
   const foot = document.getElementById('settings-foot');
@@ -3099,7 +3182,7 @@ function renderSettings() {
   dirs.append(settingRow('Config dirs', manage));
 
   const hubSec = el('section', 'set-sec');
-  hubSec.append(el('h4', '', 'Hub'), animationsRow(s));
+  hubSec.append(el('h4', '', 'Hub'), animationsRow(s), notificationsRow());
   const setup = el('button', '', 'Open…');
   setup.type = 'button';
   setup.dataset.focus = 'setup';

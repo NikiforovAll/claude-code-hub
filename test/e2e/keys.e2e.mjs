@@ -403,6 +403,77 @@ describe('add-on list of the launcher', () => {
   });
 });
 
+describe('desktop notifications', () => {
+  it('notifies once per new wait while the hub is not in focus, and a click opens the session', async () => {
+    const context = await openHub('win');
+    try {
+      const seen = await page.evaluate(async () => {
+        apps.e2e1.publishes = ['attention.changed'];
+        actions['session.open'] = { app: 'e2e1', mode: 'message', params: { session: 'string' } };
+        const shown = [];
+        const closed = [];
+        window.Notification = class extends EventTarget {
+          static permission = 'default';
+          static requestPermission = async () => (Notification.permission = 'granted');
+          constructor(title, { body, tag }) {
+            super();
+            this.tag = tag;
+            shown.push(`${title}: ${body}`);
+            window.lastNotice = this;
+          }
+          close() {
+            closed.push(this.tag);
+          }
+        };
+        let focus = false;
+        document.hasFocus = () => focus;
+        const wait = (...ids) =>
+          onPublish('e2e1', {
+            topic: 'attention.changed',
+            payload: { blocked: ids.map((id) => ({ id, name: id, kind: 'permission' })) },
+          });
+        const take = () => [shown.splice(0), closed.splice(0)];
+        const out = {};
+        wait('old');
+        wait('old', 'a');
+        out.off = take();
+        await setNotices('on');
+        out.on = noticesOn();
+        wait('old', 'a', 'b', 'c');
+        wait('old', 'a', 'b', 'c');
+        out.fresh = take();
+        wait('old', 'a', 'c');
+        out.answered = take();
+        focus = true;
+        wait('old', 'a', 'c', 'd');
+        out.focused = take();
+        focus = false;
+        wait('old');
+        wait('old', 'e');
+        take();
+        switchTab('e2e2');
+        lastNotice.dispatchEvent(new Event('click'));
+        out.clicked = [activeApp, take()[1]];
+        attention.clear();
+        wait('x');
+        out.firstPayload = take();
+        return out;
+      });
+      assert.deepEqual(seen, {
+        off: [[], []],
+        on: true,
+        fresh: [['b: Waits for your permission', 'c: Waits for your permission'], []],
+        answered: [[], ['attention-b']],
+        focused: [[], []],
+        clicked: ['e2e1', ['attention-e']],
+        firstPayload: [[], []],
+      });
+    } finally {
+      await context.close();
+    }
+  });
+});
+
 describe('window title', () => {
   it('names the open session or the app on screen, the config dir and the waiting count', async () => {
     const context = await openHub('win');

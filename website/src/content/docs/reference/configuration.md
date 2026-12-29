@@ -110,6 +110,7 @@ Press <kbd>Ctrl+,</kbd> to open the hub settings, and <kbd>Esc</kbd> or <kbd>Ctr
 | **Instant switch-back** | 1 to 8 dirs whose tools stay running | At the next switch to a dir that has no running tools. `--pool-size` overrides it, and the setting cannot change then |
 | **Manage…** | Opens the config-dir palette | |
 | **Animations** | **System** (default) follows the reduced-motion setting of your system. **On** shows every animation, also when the system asks for less motion. **Off** reduces them. It covers the hub, its tools and the installed mods | At once, in every open window |
+| **Desktop notifications** | **Off** (default) or **On**. With **On**, your system shows a notification when a session in Kanban's terminal starts to wait for your permission, your answer or a sign-in, and the hub window is not in front. Click it to open the session. The browser asks for permission the first time | At once, in every open window of this browser. It is saved in the browser, not in the config file |
 | **Show**, one row per tool | **Tab**, **Launcher only** (`hidden`) or **Off** | After a hub restart. The footer says when a restart is needed |
 | **Start**, one row per tool | **With hub**, or **On demand** (`deferredStart`) | After a hub restart |
 | **Top bar**, on the **Kanban** page | **Off** or **On**. Each config dir has its own value, the same one that Kanban's **Toggle top bar** command changes | At once |
