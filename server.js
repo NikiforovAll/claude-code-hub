@@ -1767,6 +1767,7 @@ function getPlusList() {
     readConfig,
     started: STARTED_CONFIG,
     modsOff: MODS_OFF,
+    idleMods: new Set(MODS.filter((m) => !Object.keys(m.targets).length && !m.themes.length).map((m) => m.id)),
     catalog,
     run: runExtChild,
     toolPlugins,

@@ -968,6 +968,17 @@ describe('ext', () => {
       assert.deepEqual(config().mods, []);
     });
 
+    it('asks for a new session, not a hub restart, for a mod that brings only skills', () => {
+      manifest({ plugin: PLUGIN });
+      modManifest(root, { plugin: PLUGIN, targets: {} });
+      for (const args of [['install', root], ['update', 'probe'], ['remove', 'probe']]) {
+        out = [];
+        assert.equal(modExt(...args), true);
+        assert.match(out.join('\n'), /Claude Code session/, args[0]);
+        assert.doesNotMatch(out.join('\n'), /Restart the hub/, args[0]);
+      }
+    });
+
     it('refuses a mod whose plugin is not in the folder, and writes nothing', () => {
       modManifest(root, { plugin: { marketplace: '../x', name: 'probe' } });
       assert.equal(modExt('install', root), false);

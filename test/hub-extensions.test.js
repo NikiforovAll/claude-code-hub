@@ -132,6 +132,21 @@ describe('hub extensions of the + list', () => {
     assert.deepEqual(list(make()).restart, ['snow']);
   });
 
+  it('does not wait for a mod that brings only skills, added or removed', () => {
+    write('talk', 'mod.json', { manifest: 1, kind: 'mod', id: 'talk', targets: {}, plugin: { marketplace: '.', name: 'talk' } });
+    fs.mkdirSync(path.join(hubDir, 'talk', '.claude-plugin'));
+    write('talk', '.claude-plugin/marketplace.json', { name: 'm', plugins: [{ name: 'talk', source: './p' }] });
+    config.mods.push({ id: 'talk', path: 'talk', source: 'local' });
+    const added = list(make());
+    assert.deepEqual([added.restart, rowOf(added, 'talk').installed, rowOf(added, 'talk').waits], [[], true, false]);
+
+    started = structuredClone(config);
+    config.mods.pop();
+    fs.rmSync(path.join(hubDir, 'talk'), { recursive: true });
+    assert.deepEqual(list(make({ idleMods: new Set(['talk']) })).restart, []);
+    assert.deepEqual(list(make()).restart, ['talk'], 'the running hub loaded something of it');
+  });
+
   it('installs the commit it showed, only after the confirm', async () => {
     const h = make();
     const body = await refused(h.install({ dir: DIR, id: 'notes' }), 409);

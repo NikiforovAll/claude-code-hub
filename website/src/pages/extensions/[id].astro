@@ -13,6 +13,7 @@ const addon = x.kind === 'addon';
 const feature = x.kind === 'feature';
 const mod = x.kind === 'mod';
 const skill = x.kind === 'skill';
+const onlyPlugin = mod && !!x.plugin && !x.mod?.length && !x.theme;
 const OS = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' } as Record<string, string>;
 const tools = (requires.tools ?? []).filter((t) => !t.optional);
 const optionalTools = (requires.tools ?? []).filter((t) => t.optional);
@@ -85,7 +86,7 @@ const ld = {
           </>
         ) : mod ? (
           <>
-            <p class="next">Restart the hub after the install{x.theme && <>, then pick the theme in the theme picker of any tool</>}{x.plugin && <>, then start a new Claude Code session</>}.</p>
+            <p class="next">{onlyPlugin ? 'Start a new Claude Code session after the install' : 'Restart the hub after the install'}{x.theme && <>, then pick the theme in the theme picker of any tool</>}{x.plugin && !onlyPlugin && <>, then start a new Claude Code session</>}.</p>
             <details>
               <summary>How the install works</summary>
               <p>
@@ -197,7 +198,7 @@ const ld = {
           : feature
           ? <>This turns {x.name.toLowerCase()} off in the hub's <code>config.json</code>. Restart the hub.</>
           : mod
-            ? <>This {x.plugin && <>removes the {x.plugin} plugin, </>}takes {x.id} out of the hub's <code>config.json</code> and deletes its clone, if it has one. Restart the hub.</>
+            ? <>This {x.plugin && <>removes the {x.plugin} plugin, </>}takes {x.id} out of the hub's <code>config.json</code> and deletes its clone, if it has one. {onlyPlugin ? 'No hub restart is needed.' : 'Restart the hub.'}</>
             : addon
               ? <>This takes {x.id} out of Kanban and deletes its clone. No restart is needed.</>
               : <>This removes {x.plugin ? <>the {x.plugin} plugin, </> : ''}the app's entry and its clone. Restart the hub, and the tab is gone.</>
