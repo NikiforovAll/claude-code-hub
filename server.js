@@ -41,6 +41,7 @@ const {
   appSettings,
   appsShape,
   applySettings,
+  animations,
   configDirSwitch,
   poolSize,
   copyLive,
@@ -1141,11 +1142,19 @@ app.get('/api/events', (req, res) => {
   if (!eventClients.has(dir)) eventClients.set(dir, new Set());
   const clients = eventClients.get(dir);
   clients.add(res);
+  // For a window that missed a change while its stream was down.
+  res.write(animationsEvent());
   req.on('close', () => {
     clients.delete(res);
     if (!clients.size && eventClients.get(dir) === clients) eventClients.delete(dir);
   });
 });
+
+const animationsEvent = () => `event: animations\ndata: ${animations(hubConfig)}\n\n`;
+
+function sendToWindows(event) {
+  for (const clients of eventClients.values()) for (const res of clients) res.write(event);
+}
 
 app.get('/api/update', async (_req, res) => {
   res.json({ version: HUB_VERSION, update: await updateCheck.update() });
@@ -1172,6 +1181,7 @@ app.get('/api/config', async (req, res) => {
     dirFallback,
     defaultConfigDir,
     configDirSwitch: configDirSwitch(hubConfig),
+    animations: animations(hubConfig),
     voice: voice && { provider: voice.provider, auto: voice.auto, commands: voice.commands },
     version: HUB_VERSION,
     onboarding: process.env.CLAUDE_HUB_NO_ONBOARDING ? 'skipped' : (hubConfig.onboarding ?? null),
@@ -1323,6 +1333,7 @@ function settingsView(saved) {
   const settingsOf = (id) => SETTING_SCHEMAS[id].map((s) => ({ ...s, value: appValues.get(id)[s.key] }));
   return {
     configDirSwitch: configDirSwitch(hubConfig),
+    animations: animations(hubConfig),
     poolSize: currentPoolSize(),
     poolSizeFlag: POOL_SIZE_FLAG !== null,
     maxPoolSize: MAX_POOL_SIZE,
@@ -1374,6 +1385,7 @@ app.post('/api/settings', (req, res) => {
   copyLive(r.config, hubConfig);
   if (req.body.keys !== undefined) ({ keys: userKeyMap, lines: keyLines } = userKeys(r.config.keys, ENABLED_APPS));
   loadAppValues(r.config);
+  if (req.body.animations !== undefined) sendToWindows(animationsEvent());
   res.json(settingsView(r.config));
 });
 
@@ -1979,8 +1991,9 @@ app.get('/api/resolve-path', (req, res) => {
   else res.json({ path: r.path });
 });
 
-const HUB_KEYS_JS = path.join(__dirname, 'packages', 'claude-hub-sdk', 'src', 'keys.js');
-app.get('/sdk/keys.js', (_req, res) => res.sendFile(HUB_KEYS_JS));
+const SDK_SRC = path.join(__dirname, 'packages', 'claude-hub-sdk', 'src');
+for (const file of ['keys.js', 'motion.js'])
+  app.get(`/sdk/${file}`, (_req, res) => res.sendFile(path.join(SDK_SRC, file)));
 // Public like the rest of the page's styles. Only the files a manifest lists are served.
 const HUB_MOD_ASSETS = modAssets(MODS, 'hub');
 const HUB_MOD_CSS = HUB_MOD_ASSETS.css.map((u) => `@import url("${u}");`).join('\n');

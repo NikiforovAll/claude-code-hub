@@ -64,5 +64,6 @@ chrome-heavy axes.)
   The light theme's muted-gray-on-warm-near-white is the contrast risk to watch.
 - Support both **dark and light** themes (manual toggle + `prefers-color-scheme`); neither is
   an afterthought.
-- Honor **`prefers-reduced-motion`** for every animated transition.
+- Honor **`prefers-reduced-motion`** for every animated transition. The hub's **Animations** setting
+  (System, On, Off) can override the system's value; write only the media query.
 - Keyboard-first navigation is core to the audience, not an add-on.

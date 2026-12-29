@@ -46,6 +46,7 @@ const MAX_EVENT_CHARS = 16 * 1024;
 let defaultConfigDir = null;
 // What Ctrl+Alt+W does: 'palette' opens the config-dir palette, 'swap' switches to the previous dir.
 let configDirSwitch = 'palette';
+let animations = 'system';
 // config.json voice.enabled; hub.voice has no default key without it.
 let voiceOn = false;
 // 'hex' or 'browser', which the hub picked for voice.provider 'auto'.
@@ -333,6 +334,7 @@ async function init() {
   if (windowPrevious === activeConfigDir) windowPrevious = null;
   rememberWindowDir();
   configDirSwitch = config.configDirSwitch ?? 'palette';
+  setAnimations(config.animations);
   voiceOn = !!config.voice;
   voiceProvider = config.voice?.provider ?? null;
   voiceCommands = config.voice?.commands ?? [];
@@ -380,6 +382,7 @@ function listenHubEvents() {
     hubBoot = e.data;
   });
   events.addEventListener('dir-removed', reloadHub);
+  events.addEventListener('animations', (e) => setAnimations(e.data));
   events.addEventListener('error', () => {
     if (events.readyState === EventSource.CLOSED && hubEvents === events) setTimeout(listenHubEvents, 2000);
   });
@@ -1361,6 +1364,7 @@ function welcomeFor(data, appId) {
     actions: [...Object.keys(actions), ...Object.keys(HUB_OWNED).filter((id) => HUB_OWNED[id].available())],
     origins: Object.keys(apps).map(originOf),
     settings: apps[appId]?.settings ?? {},
+    animations,
     voice: voiceOn
       ? voiceCommands.filter((c) => actions[c.action]?.app === appId).map(({ say, help }) => ({ say, help }))
       : [],
@@ -1377,6 +1381,22 @@ function sendSettings(appId, list) {
   for (const [win, nested] of nestedApps) if (nested.appId === appId) postNested(win, message);
 }
 
+// A hub that started before this setting sends no choice and has no hubMotion.
+function setAnimations(choice = 'system') {
+  window.hubMotion?.set(choice);
+  try {
+    localStorage.setItem('hub-animations', choice);
+  } catch {}
+  if (choice === animations) return;
+  animations = choice;
+  postToAll({ type: 'hub:animations', animations });
+}
+
+function postToAll(message) {
+  for (const appId of liveApps.keys()) postTo(appId, message);
+  for (const win of nestedApps.keys()) postNested(win, message);
+}
+
 function keyFields() {
   return { forward: Object.keys(bindings()), keys: actionKeys() };
 }
@@ -1385,9 +1405,7 @@ function keyFields() {
 function setUserKeys(keys) {
   userKeys = keys ?? {};
   keymap = null;
-  const message = { type: 'hub:keys', ...keyFields() };
-  for (const appId of liveApps.keys()) postTo(appId, message);
-  for (const win of nestedApps.keys()) postNested(win, message);
+  postToAll({ type: 'hub:keys', ...keyFields() });
 }
 
 const helloTopics = (data) => new Set(Array.isArray(data.subscribes) ? data.subscribes : []);
@@ -2904,6 +2922,11 @@ const SWITCH_CHOICES = [
     'Switches straight to the dir you used before, with no list. With one dir only, it opens the list.',
   ],
 ];
+const ANIMATION_CHOICES = [
+  ['system', 'System'],
+  ['on', 'On', 'The hub, its apps and mods show their animations, also when your system asks for less motion.'],
+  ['off', 'Off', 'The hub, its apps and mods reduce their animations, whatever your system asks for.'],
+];
 const SHOW_CHOICES = [
   ['shown', 'Tab'],
   ['hidden', 'Launcher only'],
@@ -2946,6 +2969,7 @@ function saveSetting(patch) {
   return saveInModal(async () => {
     settingsModal.data = await sendJson('POST', '/api/settings', patch);
     configDirSwitch = settingsModal.data.configDirSwitch;
+    setAnimations(settingsModal.data.animations);
     const appId = patch.app?.settings && patch.app.id;
     if (appId) sendSettings(appId, settingsModal.data.apps.find((a) => a.id === appId)?.settings ?? []);
   });
@@ -3002,6 +3026,22 @@ function settingRow(label, control, help) {
   return row;
 }
 
+function animationsRow(s) {
+  const value = s.animations ?? 'system';
+  const why = s.animations === undefined ? 'Restart the hub to use this setting.' : null;
+  const seg = segmented(
+    'Animations',
+    ANIMATION_CHOICES,
+    value,
+    (v) => saveSetting({ animations: v }),
+    () => why,
+  );
+  seg.dataset.focus = 'animations';
+  const [, , help] = ANIMATION_CHOICES.find(([v]) => v === value);
+  const followsSystem = `Follows your system's reduced-motion setting ("Animation effects" on Windows, "Reduce motion" on macOS). It asks for ${window.hubMotion?.systemReduces() ? 'less' : 'full'} motion now.`;
+  return settingRow('Animations', seg, why ?? help ?? followsSystem);
+}
+
 function renderSettings() {
   const body = document.getElementById('settings-body');
   const foot = document.getElementById('settings-foot');
@@ -3052,7 +3092,7 @@ function renderSettings() {
   dirs.append(settingRow('Config dirs', manage));
 
   const hubSec = el('section', 'set-sec');
-  hubSec.append(el('h4', '', 'Hub'));
+  hubSec.append(el('h4', '', 'Hub'), animationsRow(s));
   const setup = el('button', '', 'Open…');
   setup.type = 'button';
   setup.dataset.focus = 'setup';

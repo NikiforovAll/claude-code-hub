@@ -40,10 +40,10 @@ function answerHub() {
   process.channel.unref();
 }
 
-// What an app page loads as /vendor/claude-hub-sdk.js: keys.js, then client.js with mods.js ahead of it, or stub.js.
+// What an app page loads as /vendor/claude-hub-sdk.js: keys.js, then client.js with mods.js and motion.js ahead of it, or stub.js.
 function bundle(file) {
   const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
-  const parts = file === 'client.js' ? ['keys.js', 'mods.js', file] : ['keys.js', file];
+  const parts = file === 'client.js' ? ['keys.js', 'mods.js', 'motion.js', file] : ['keys.js', file];
   return parts.map(read).join('\n');
 }
 

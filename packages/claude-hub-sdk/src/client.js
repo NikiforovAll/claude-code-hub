@@ -15,6 +15,8 @@
   // keys.js comes first in the served file. Required as a module, client.js loads it itself.
   const { comboOf, keyParts, keySigs } = typeof ClaudeHubKeys === 'object' ? ClaudeHubKeys : require('./keys');
   const { createMods } = typeof ClaudeHubModKit === 'object' ? ClaudeHubModKit : require('./mods');
+  const { createMotion, cleanChoice } =
+    typeof ClaudeHubMotionKit === 'object' ? ClaudeHubMotionKit : require('./motion');
 
   function isVars(v) {
     return (
@@ -45,6 +47,9 @@
   // The page's light or dark, for mod CSS: [data-hub-mode="light"]. Cached so it is set before the hub answers.
   const MODE_KEY = 'claude-hub:mode';
 
+  // Holds {origin, choice} for the hub's Animations setting when it is on or off, as VARS_KEY does for the vars.
+  const MOTION_KEY = 'claude-hub:animations';
+
   function createClaudeHub(win) {
     const doc = win.document;
     const framed = win.top !== win;
@@ -52,6 +57,8 @@
     let hub = null;
     const mods = createMods(win);
     const { mod } = mods;
+    // Only a page in a frame can have a hub, so any other keeps the browser's own matchMedia.
+    const motion = framed ? createMotion(win) : null;
 
     function setMode(mode) {
       if (mode !== 'light' && mode !== 'dark') return;
@@ -72,19 +79,29 @@
 
     function adoptVars(vars, from) {
       if (!setVars(vars) && vars) return;
-      try {
-        if (vars) win.localStorage.setItem(VARS_KEY, JSON.stringify({ origin: from, vars }));
-        else win.localStorage.removeItem(VARS_KEY);
-      } catch (_) {}
+      writeCache(VARS_KEY, vars && { origin: from, vars });
     }
 
-    function readCache() {
+    function readCache(key) {
       try {
-        const c = JSON.parse(win.localStorage.getItem(VARS_KEY));
-        return c && isVars(c.vars) ? c : null;
+        return JSON.parse(win.localStorage.getItem(key));
       } catch (_) {
         return null;
       }
+    }
+
+    function writeCache(key, entry) {
+      try {
+        if (entry) win.localStorage.setItem(key, JSON.stringify(entry));
+        else win.localStorage.removeItem(key);
+      } catch (_) {}
+    }
+
+    // A hub older than the setting sends none: the page then follows the system.
+    function adoptMotion(value, from) {
+      const choice = cleanChoice(value);
+      motion?.set(choice);
+      writeCache(MOTION_KEY, choice === 'system' ? null : { origin: from, choice });
     }
 
     // The hub is the top window, also for a page framed inside another app's page, such as a cck
@@ -94,8 +111,10 @@
     const hubOnTop = (o) => topOrigin === undefined || topOrigin === o;
 
     if (framed) {
-      const cache = readCache();
-      if (cache && hubOnTop(cache.origin)) setVars(cache.vars);
+      const cache = readCache(VARS_KEY);
+      if (isVars(cache?.vars) && hubOnTop(cache.origin)) setVars(cache.vars);
+      const cachedMotion = readCache(MOTION_KEY);
+      if (cachedMotion && hubOnTop(cachedMotion.origin)) motion.set(cachedMotion.choice);
       try {
         setMode(win.localStorage.getItem(MODE_KEY));
       } catch (_) {}
@@ -215,6 +234,7 @@
         };
         forward = strings(m.forward);
         appOrigins = strings(m.origins);
+        adoptMotion(m.animations, origin);
         setSettings(m.settings);
         setStatus('live');
         if (welcome.themes.length) for (const fn of themesFns) fn(pickerThemes());
@@ -253,6 +273,9 @@
             return;
           case 'hub:settings':
             if (welcome) setSettings(m.settings);
+            return;
+          case 'hub:animations':
+            if (welcome) adoptMotion(m.animations, origin);
             return;
           case 'hub:keys':
             if (!welcome) return;
@@ -378,6 +401,7 @@
           } catch (_) {}
           if (!origin) {
             setVars(null);
+            motion?.set('system');
             setStatus('standalone');
           }
         });
@@ -391,6 +415,7 @@
         win.setTimeout(() => {
           if (welcome) return;
           adoptVars(null);
+          adoptMotion('system');
           setStatus('unanswered');
         }, WELCOME_WAIT_MS);
       });

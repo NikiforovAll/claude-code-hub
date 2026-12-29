@@ -84,8 +84,17 @@ The Christmas mod uses `send`: Kanban's page sends how many sessions work, and t
 A mod runs in every page load and, through `on` and `wrap`, after renders. So:
 
 - Do no work in a render that you do not wrap. A wrap must give the same output for the same input.
-- Run animation on the compositor, or at 30 fps at most. Stop it while the page is hidden, and do not start it when the OS asks for less motion (`prefers-reduced-motion`).
+- Run animation on the compositor, or at 30 fps at most. Stop it while the page is hidden.
 - Call `mod.send` only when the value changes.
+
+### Follow the Animations setting
+
+The user can turn animations on or off for the hub, whatever the system asks for. A mod needs no hub API for it. Write the normal media query, and it answers with the hub's setting:
+
+- In CSS: `@media (prefers-reduced-motion: reduce) { … }`.
+- In JavaScript: `matchMedia('(prefers-reduced-motion: reduce)')`. Check it before you start a canvas loop, `el.animate()` or a smooth scroll. Listen for its `change` event, because the user can change the setting while the page is open.
+
+Put the CSS query in a style sheet or a `<style>` element. A rule added with `insertRule`, or a style sheet from another origin, follows the system instead.
 
 ## Turn mods off
 

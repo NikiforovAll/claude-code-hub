@@ -8,6 +8,7 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'app.js');
 const CLIENT_SRC = path.join(__dirname, '..', 'src', 'client.js');
 const KEYS_SRC = path.join(__dirname, '..', 'src', 'keys.js');
 const MODS_SRC = path.join(__dirname, '..', 'src', 'mods.js');
+const MOTION_SRC = path.join(__dirname, '..', 'src', 'motion.js');
 
 let child;
 afterEach(() => child?.kill());
@@ -68,7 +69,7 @@ describe('server mount', () => {
   it("serves the hub's client over the app's own file", async () => {
     const url = await start();
     const body = await (await fetch(`${url}/vendor/claude-hub-sdk.js`)).text();
-    assert.equal(body, [KEYS_SRC, MODS_SRC, CLIENT_SRC].map((f) => fs.readFileSync(f, 'utf8')).join('\n'));
+    assert.equal(body, [KEYS_SRC, MODS_SRC, MOTION_SRC, CLIENT_SRC].map((f) => fs.readFileSync(f, 'utf8')).join('\n'));
   });
 
   // HUB_MODS comes from the hub's own appModEnv, so a change on either side of the contract fails here.

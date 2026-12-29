@@ -2,6 +2,11 @@
 
 The SDK follows semver. A new function or message is a minor version, a change that breaks an app is a major version. The protocol version is separate ([Versioning](https://nikiforovall.blog/claude-code-hub/reference/protocol/#versioning)).
 
+## 1.14.0
+
+- The page follows the hub's **Animations** setting. `welcome.animations` and the new `hub:animations` message carry `system`, `on` or `off`. With `on` or `off`, the client changes the media queries that name `prefers-reduced-motion` in the page's style sheets, and `matchMedia` answers with the choice and fires `change` when it changes. An app needs no code for it. The choice is kept in `localStorage` for the first paint of the next load. A page with no hub, or under a hub that sends no value, follows the system. The stub is unchanged.
+- The code is `src/motion.js`, which `mount()` and `sdk:sync` put in front of `client.js`. The hub page loads it as `/sdk/motion.js`.
+
 ## 1.13.0
 
 - `connect({ plainHostKeys: ['\\'] })` asks the app page around a nested page for the named keys without Ctrl, Alt or Meta too: `hub:hostReady` carries `plainKeys`, the list of `e.key` values. Kanban then adds its claims for those keys, such as `\` (sidebar), to what it sends that frame. A page names only keys it leaves free.

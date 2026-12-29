@@ -1,6 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { appSettings, appsShape, applySettings, configDirSwitch, poolSize, settingValues } = require('../lib/settings');
+const { animations, appSettings, appsShape, applySettings, configDirSwitch, poolSize, settingValues } = require('../lib/settings');
 
 const ids = (apps) => apps.map((a) => a.id);
 
@@ -9,6 +9,9 @@ describe('settings', () => {
     assert.equal(configDirSwitch({}), 'palette');
     assert.equal(configDirSwitch({ configDirSwitch: 'nope' }), 'palette');
     assert.equal(configDirSwitch({ configDirSwitch: 'swap' }), 'swap');
+    assert.equal(animations({}), 'system');
+    assert.equal(animations({ animations: true }), 'system');
+    assert.equal(animations({ animations: 'on' }), 'on');
     assert.equal(poolSize({}), 3);
     assert.equal(poolSize({ poolSize: 0 }), 3);
     assert.equal(poolSize({ poolSize: 5 }), 5);
@@ -28,6 +31,11 @@ describe('settings', () => {
     assert.deepEqual(config, { configDirs: ['a'], configDirSwitch: 'swap', poolSize: 2 });
     assert.match(applySettings({}, { configDirSwitch: 'x' }).error, /configDirSwitch/);
     assert.match(applySettings({}, { poolSize: 99 }).error, /poolSize/);
+  });
+
+  it('saves the animations choice and refuses a bad one', () => {
+    assert.deepEqual(applySettings({ poolSize: 2 }, { animations: 'on' }).config, { poolSize: 2, animations: 'on' });
+    assert.match(applySettings({}, { animations: 'sometimes' }).error, /animations must be one of system, on, off/);
   });
 
   it('saves the keys, drops an empty map and refuses a bad entry', () => {

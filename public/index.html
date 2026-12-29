@@ -1089,6 +1089,13 @@
   <link rel="stylesheet" href="/mods/hub.css">
 </head>
 <body>
+  <script src="/sdk/motion.js"></script>
+  <script>
+    // First in the body, so the first paint has the saved Animations choice. A hub that started
+    // before this file existed answers 404 for it, and the page then follows the system.
+    window.hubMotion = window.ClaudeHubMotionKit?.createMotion(window);
+    try { window.hubMotion?.set(localStorage.getItem('hub-animations')); } catch {}
+  </script>
   <div class="titlebar">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
     <div class="titlebar-text"><span id="titlebar-name">Claude Code Hub</span><span id="titlebar-detail"></span></div>

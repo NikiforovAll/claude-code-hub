@@ -152,6 +152,47 @@ describe('handshake', () => {
     assert.deepEqual(seen, ['live']);
   });
 
+  // The page's answer to "reduce motion", with a system that has no preference.
+  const withMotion = (options) => {
+    const env = fakeEnv(options);
+    env.win.EventTarget = EventTarget;
+    env.win.document.removeEventListener = () => {};
+    env.win.matchMedia = (media) => Object.assign(new EventTarget(), { media, matches: media === '(min-color: 0)' });
+    const { connect } = createClaudeHub(env.win);
+    return { env, connect, reduces: () => env.win.matchMedia('(prefers-reduced-motion: reduce)').matches };
+  };
+  const MOTION = 'claude-hub:animations';
+
+  it('takes the animations choice from welcome and hub:animations, and caches it for the next load', async () => {
+    const { env, connect, reduces } = withMotion();
+    connect();
+    await settle();
+    env.fromHub({ ...welcome(), animations: 'off' });
+    assert.equal(reduces(), true);
+    assert.deepEqual(JSON.parse(env.storage[MOTION]), { origin: HUB, choice: 'off' });
+    assert.equal(withMotion({ storage: env.storage }).reduces(), true);
+    env.fromHub({ type: 'hub:animations', animations: 'system' });
+    assert.equal(reduces(), false);
+    assert.equal(env.storage[MOTION], undefined);
+  });
+
+  it('follows the system under a hub that sends no animations, and with no hub', async () => {
+    const cached = () => ({ [MOTION]: JSON.stringify({ origin: HUB, choice: 'off' }) });
+    const old = withMotion({ storage: cached() });
+    old.connect();
+    await settle();
+    assert.equal(old.reduces(), true);
+    old.env.fromHub(welcome());
+    assert.equal(old.reduces(), false);
+    assert.equal(old.env.storage[MOTION], undefined);
+    const alone = withMotion({ storage: cached(), config: {} });
+    alone.connect();
+    await settle();
+    assert.equal(alone.reduces(), false);
+    assert.equal(withMotion({ storage: cached(), framed: false }).reduces(), false);
+    assert.equal(withMotion({ storage: cached(), ancestors: ['http://localhost:9999'] }).reduces(), false);
+  });
+
   it('takes the app settings from welcome and from hub:settings', async () => {
     const { env, hub } = await connected();
     const seen = [];
