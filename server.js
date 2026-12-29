@@ -22,6 +22,7 @@ const { actionTable } = require('./lib/actions');
 const { HUB_ROOT, selectApps, appRoot, loadApp, conflicts, readApp, validSettingValue } = require('./lib/apps');
 const { userKeys } = require('./lib/keymap');
 const { ITEM_OPS, cleanLauncherItems } = require('./lib/launcher-items');
+const { httpError } = require('./lib/http-error');
 const { stripCookie } = require('./lib/cookies');
 const { createNetGuard, KEEP_ALIVE_MS } = require('./lib/net-guard');
 const { ping, stats } = require('./lib/ipc');
@@ -31,7 +32,7 @@ const { readRegistry, themeConfig, modThemes } = require('./lib/themes');
 const { resolveMods, modAssets, appModEnv, readSurface, hubModScript } = require('./lib/mods');
 const { createUpdateCheck } = require('./lib/update-check');
 const { liveHub, removeRecord, writeRecord } = require('./lib/hub-record');
-const { HUB_PLUGIN } = require('./lib/install');
+const { HUB_PLUGIN, claudeEnv } = require('./lib/install');
 const { pluginChecker } = require('./lib/plugin-status');
 const { readConfig, serializeConfig, writeConfigFile } = require('./lib/hub-config');
 const { assignPorts, chooseLegacyDir, cleanDirPorts } = require('./lib/dir-ports');
@@ -1409,10 +1410,10 @@ const SETUP_PLUGINS = [
 const SETUP_TIMEOUT_MS = 120_000;
 let setupBusy = false;
 
-function runHub(args) {
+function runHub(args, env = process.env) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [__filename, ...args, '--hub-dir', HUB_DIR], {
-      env: process.env,
+      env,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       timeout: SETUP_TIMEOUT_MS,
@@ -1652,6 +1653,99 @@ app.post(`/api/apps/:id/items/:item/:op(${ITEM_OPS.join('|')})`, async (req, res
     res.status(502).json({ error: `${target.name} unavailable: ${err.message}` });
   }
 });
+
+// The launcher's `+` list (lib/addon-picker.js), loaded on its first use.
+const BOARD_APP = 'kanban';
+const ADDON_SESSION_TIMEOUT_MS = 10_000;
+let addonPicker = null;
+
+async function boardPort(dir) {
+  if (!ENABLED_APPS.some((a) => a.id === BOARD_APP))
+    throw httpError(503, 'Kanban is off in the hub, so there is no board for add-ons');
+  const port = await waitForPort(dir, BOARD_APP, Date.now() + API_PORT_WAIT_MS);
+  if (!port) throw httpError(503, `Kanban ${noPortReason(dir, BOARD_APP).headline}`);
+  return port;
+}
+
+async function callBoard(dir, method, url, body) {
+  const port = await boardPort(dir);
+  let upstream;
+  try {
+    upstream = await fetch(`http://127.0.0.1:${port}${url}`, {
+      method,
+      ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(ADDON_SESSION_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw httpError(502, `Kanban unavailable: ${err.message}`);
+  }
+  const data = await upstream.json().catch(() => null);
+  if (!upstream.ok || !data) {
+    const old = upstream.status === 404 && !data;
+    throw httpError(
+      old ? 501 : upstream.status,
+      old
+        ? 'This Kanban has no add-on picker. Update it, then restart the hub'
+        : (data?.error ?? `Kanban responded ${upstream.status}`),
+    );
+  }
+  return data;
+}
+
+// `ext` prints, asks and blocks, so it runs in a child. A session add goes through the board of this dir.
+async function installAddon(args, { dir, scope }) {
+  const env = claudeEnv(dir);
+  if (scope === 'session') env.CCK_URL = `http://127.0.0.1:${await boardPort(dir)}`;
+  return runHub(args, env);
+}
+
+function getAddonPicker() {
+  const { createAddonPicker } = require('./lib/addon-picker');
+  addonPicker ??= createAddonPicker({
+    hubDir: HUB_DIR,
+    readConfig: readSavedConfig,
+    board: callBoard,
+    install: installAddon,
+    registry: process.env.CLAUDE_HUB_REGISTRY || undefined,
+  });
+  return addonPicker;
+}
+
+async function addonRoute(res, job) {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    res.json(await job(getAddonPicker()));
+  } catch (err) {
+    res.status(err.status ?? 500).json(err.body ?? { error: err.message });
+  }
+}
+
+const queryText = (v) => (typeof v === 'string' && v ? v : null);
+
+app.get('/api/addons', (req, res) =>
+  addonRoute(res, (picker) =>
+    picker.list({ dir: req.dir, session: queryText(req.query.session), wait: req.query.registry === '1' }),
+  ),
+);
+
+app.post('/api/addons', (req, res) =>
+  addonRoute(res, async (picker) => {
+    if (setupBusy) throw httpError(409, 'Another install is running');
+    setupBusy = true;
+    try {
+      const { ref, scope, session, confirm, params } = req.body ?? {};
+      return await picker.add({ dir: req.dir, ref, scope, session, confirm, params });
+    } finally {
+      setupBusy = false;
+    }
+  }),
+);
+
+app.delete('/api/addons/:id', (req, res) =>
+  addonRoute(res, (picker) =>
+    picker.remove({ dir: req.dir, session: queryText(req.query.session), id: req.params.id }),
+  ),
+);
 
 // Project list for the switcher palette, proxied from the app that provides `projects`. The port is
 // read per request because the provider's real port is only known once its banner has been scraped

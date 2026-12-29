@@ -27,8 +27,9 @@ describe('ext', () => {
     if (cmd === 'claude plugin marketplace list --json') return { ok: true, output: JSON.stringify(marketplaces) };
     return results[cmd] ?? { ok: true, idempotent: false, output: '' };
   };
+  const execFile = (file, args) => exec([file, ...args].map((a) => (path.isAbsolute(a) ? `"${a}"` : a)).join(' '));
   const registry = () => path.join(configDir, 'registry.json');
-  const ctx = (more) => ({ hubDir, configDir: () => configDir, hubVersion: '1.11.0', nodeVersion: '22.13.0', exec, registry: registry(), ask: () => 'y', ...more });
+  const ctx = (more) => ({ hubDir, configDir: () => configDir, hubVersion: '1.11.0', nodeVersion: '22.13.0', exec, execFile, registry: registry(), ask: () => 'y', ...more });
   const ext = (...argv) => runExt(argv, ctx());
   const configFile = () => path.join(hubDir, 'config.json');
   const config = () => JSON.parse(fs.readFileSync(configFile(), 'utf8'));
@@ -569,15 +570,137 @@ describe('ext', () => {
       assert.deepEqual(out, [`  probe  local ${root.replaceAll('\\', '/')}  dock add-on`]);
       assert.equal(ext('remove', 'probe'), true);
       assert.deepEqual(commands, [dockAdd(), dockAdd(), dockAdd(), dockAdd(), dockRm()]);
-      assert.match(out.at(-1), /off the Kanban dock/);
+      assert.match(out.at(-1), /no longer in Kanban/);
       assert.deepEqual(config().addons, []);
       assert.ok(fs.existsSync(path.join(root, 'addon.json')));
+    });
+
+    describe('--scope session', () => {
+      const SESSION = '11111111-1111-4111-8111-111111111111';
+      const here = () => kanbanCmd(`addon add --manifest "${root}" --session ${SESSION}`);
+      const env = { PREVIEW_SESSION: process.env.PREVIEW_SESSION, CLAUDE_CODE_SESSION_ID: process.env.CLAUDE_CODE_SESSION_ID };
+      beforeEach(() => {
+        delete process.env.PREVIEW_SESSION;
+        process.env.CLAUDE_CODE_SESSION_ID = SESSION;
+      });
+      afterEach(() => {
+        for (const [k, v] of Object.entries(env)) {
+          if (v === undefined) delete process.env[k];
+          else process.env[k] = v;
+        }
+      });
+
+      it('puts it in the current session only, again by id, and keeps the scope in the entry', () => {
+        assert.equal(ext('install', root, '--scope', 'session'), true);
+        assert.match(out.join('\n'), /on the Kanban dock of this session/);
+        assert.deepEqual(config().addons, [{ id: 'probe', path: root.replaceAll('\\', '/'), source: 'local', scope: 'session' }]);
+        assert.equal(ext('install', 'probe', '--scope', 'session'), true);
+        assert.deepEqual(commands, [here(), here()]);
+        out = [];
+        ext('list');
+        assert.match(out[0], /dock add-on, in single sessions$/);
+      });
+
+      it('updates without touching a dock, and removes it from every session', () => {
+        ext('install', root, '--scope', 'session');
+        commands = [];
+        assert.equal(ext('update', 'probe'), true);
+        assert.deepEqual(commands, []);
+        assert.match(out.at(-1), /ext install probe --scope session in each session/);
+        assert.equal(ext('remove', 'probe'), true);
+        assert.deepEqual(commands, [dockRm()]);
+      });
+
+      it('refuses the other scope for an installed add-on, by id and by folder', () => {
+        ext('install', root, '--scope', 'session');
+        for (const target of ['probe', root]) assert.equal(ext('install', target), false);
+        assert.match(out.at(-1), /installed for single sessions/);
+        ext('remove', 'probe');
+        ext('install', root, '--scope', 'global');
+        commands = [];
+        for (const target of ['probe', root]) assert.equal(ext('install', target, '--scope', 'session'), false);
+        assert.match(out.at(-1), /already in every session/);
+        assert.deepEqual(commands, []);
+      });
+
+      it('takes the session from --session, and refuses a run with none or with a bad flag', () => {
+        delete process.env.CLAUDE_CODE_SESSION_ID;
+        assert.equal(ext('install', root, '--scope', 'session'), false);
+        assert.match(out.at(-1), /needs a session/);
+        for (const flags of [['--scope', 'user'], ['--session', SESSION], ['--scope', 'session', '--session', 'a"b'], ['--scope', 'session', '--session', SESSION, '--dir', configDir]]) {
+          assert.equal(ext('install', root, ...flags), false, flags.join(' '));
+        }
+        assert.equal(ext('update', 'probe', '--scope', 'session', '--session', SESSION), false);
+        assert.deepEqual(commands, []);
+        assert.equal(ext('install', root, '--scope', 'session', '--session', SESSION), true);
+        assert.deepEqual(commands, [here()]);
+      });
+
+      it('is for add-ons only', () => {
+        for (const target of ['kanban', 'voice', 'xmas']) {
+          assert.equal(ext('install', target, '--scope', 'session'), false);
+          assert.match(out.at(-1), /is not a dock add-on/);
+        }
+      });
+    });
+
+    describe('--from-sessions and --param', () => {
+      const SESSION = '11111111-1111-4111-8111-111111111111';
+      const inSession = () => ext('install', root, '--scope', 'session', '--session', SESSION);
+
+      it('moves an add-on of single sessions to every session, by id and by folder', () => {
+        for (const target of ['probe', root]) {
+          inSession();
+          commands = [];
+          assert.equal(ext('install', target, '--from-sessions'), true);
+          assert.deepEqual(commands, [kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)]);
+          assert.equal(config().addons[0].scope, undefined);
+          ext('remove', 'probe');
+        }
+      });
+
+      it('keeps the single-session scope when the move fails', () => {
+        inSession();
+        results[kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)] = { ok: false, error: 'boom' };
+        assert.equal(ext('install', 'probe', '--from-sessions'), false);
+        assert.equal(config().addons[0].scope, 'session');
+      });
+
+      it('passes each value as an argument, with no shell', () => {
+        const runs = [];
+        const execFile = (file, args) => {
+          runs.push([file, ...args]);
+          return { ok: true, output: '' };
+        };
+        assert.equal(runExt(['install', root, '--param', 'root=C:/a b" & c', '--param=x=1'], ctx({ execFile })), true);
+        assert.deepEqual(runs, [
+          [process.execPath, path.join(kanbanDir(), 'server.js'), 'addon', 'add', '--manifest', root, '--global', '--offline', '--param', 'root=C:/a b" & c', '--param', 'x=1'],
+        ]);
+      });
+
+      it('refuses them where they do not apply', () => {
+        assert.equal(ext('install', root, '--param', 'root'), false);
+        assert.equal(ext('remove', 'probe', '--param', 'a=b'), false);
+        assert.equal(ext('install', root, '--scope', 'session', '--session', SESSION, '--from-sessions'), false);
+        for (const flags of [['--from-sessions'], ['--param', 'a=b']]) {
+          assert.equal(ext('install', 'xmas', ...flags), false);
+          assert.match(out.at(-1), /is not a dock add-on/);
+        }
+        assert.deepEqual(commands, []);
+      });
+    });
+
+    it('says that an add-on with "place": "pane" is a tab', () => {
+      addonManifest({ place: 'pane' });
+      assert.equal(ext('install', root), true);
+      assert.match(out.join('\n'), /It is a tab of every session/);
+      assert.doesNotMatch(out.join('\n'), /on the Kanban dock/);
     });
 
     it('writes no entry when the dock step fails, and refuses with Kanban off', () => {
       results[dockAdd()] = { ok: false, error: 'boom' };
       assert.equal(ext('install', root), false);
-      assert.match(out.join('\n'), /boom[\s\S]*Putting it on the dock failed, so probe is not added/);
+      assert.match(out.join('\n'), /boom[\s\S]*Adding it to Kanban failed, so probe is not added/);
       assert.equal(config().addons, undefined);
       writeJson(configFile(), { apps: [{ id: 'kanban', enabled: false }] });
       assert.equal(ext('install', root), false);

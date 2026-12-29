@@ -6,6 +6,8 @@ An extension is a hub app that the hub does not ship: a folder with a `hub-app.j
 - `ext install github:<owner>/<repo>[/<folder>][@<commit or branch>]` clones it into `<hub dir>/extensions/<id>` (needs `git`), installs its npm dependencies with install scripts off, and installs its plugin.
 - `ext install <dir>` makes it a *linked* extension: the hub runs it from that folder in place and copies nothing.
 
+A dock add-on (`"kind": "addon"`) goes in every session. When the user wants it in this session only, add `--scope session`, and run the same command in each other session that needs it. `ext list` shows the add-ons that are already downloaded.
+
 `claude-code-hub ext` prints the commands and their options. In a clone of the hub, run `node server.js ext …` from the clone.
 
 ## Find

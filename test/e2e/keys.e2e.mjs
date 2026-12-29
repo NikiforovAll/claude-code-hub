@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it } from 'node:test';
 import { chromium } from 'playwright-core';
 
 const require = createRequire(import.meta.url);
@@ -282,6 +282,74 @@ describe('app launcher', () => {
     await waitFor(() => page.locator('#setup:not([hidden])').count(), 'the update window');
     assert.equal(await page.locator('#setup-title').textContent(), 'Updates');
     assert.equal(await page.locator('#palette').isHidden(), true);
+  });
+});
+
+describe('add-on list of the launcher', () => {
+  const row = (id, more) => ({ ref: `ext:${id}`, group: 'registry', name: id, tagline: null, icon: null, place: 'pane', needs: [], state: 'none', open: null, sessions: 0, canSession: true, ...more });
+  let context;
+  before(async () => {
+    context = await openHub('win');
+    // The fixture hub has no Kanban, so the page gets its answers and its session here.
+    await page.evaluate((rows) => {
+      window.sent = [];
+      published.set('session.changed', { from: 'e2e1', payload: { sessionId: 's-1', name: 'notes' } });
+      const real = sendJson;
+      sendJson = async (method, url, body) => {
+        if (!url.startsWith('/api/addons')) return real(method, url, body);
+        if (method === 'GET') return { addons: rows, registry: 'ready' };
+        window.sent.push([method, url, body && [body.ref, body.scope, body.confirm, body.params]]);
+        if (method === 'POST' && body.ref === 'ext:review' && !body.confirm.length)
+          throw Object.assign(new Error('confirm'), { status: 409, data: { code: 'confirm', ask: ['first'], needs: [], run: 'node server.js', source: 'github:o/r' } });
+        return { addon: null };
+      };
+    }, [row('review'), row('files', { state: 'session', open: 'a1', canSession: false })]);
+  });
+  beforeEach(async () => {
+    await page.evaluate(() => {
+      window.sent = [];
+      openPalette('app');
+    });
+    await page.keyboard.type('+');
+    await waitFor(() => page.locator('#palette-list .addon').count(), 'the add-ons');
+  });
+  after(() => context?.close());
+  const sent = () => page.evaluate(() => window.sent);
+  const step = () => page.locator('.addon-step').count();
+
+  it('asks before a first install, Escape goes back, and Enter confirms', async () => {
+    assert.equal(await page.locator('#palette-for').textContent(), 'for notes');
+    await page.keyboard.press('Enter');
+    await waitFor(step, 'the confirm step');
+    assert.match(await page.locator('.addon-step').textContent(), /node server\.js.*Source: o\/r/);
+    await page.keyboard.press('Escape');
+    assert.equal(await step(), 0);
+    assert.equal((await hubState()).palette, 'app');
+    await page.keyboard.press('Enter');
+    await waitFor(step, 'the confirm step again');
+    await page.keyboard.press('Enter');
+    await waitFor(async () => (await sent()).length === 3, 'the add');
+    assert.deepEqual((await sent())[2][2], ['ext:review', 'session', ['first'], {}]);
+  });
+
+  it('adds to every session with Ctrl+Enter, in the list and in the confirm step', async () => {
+    await page.keyboard.press('Control+Enter');
+    await waitFor(step, 'the confirm step');
+    await page.keyboard.press('Control+Enter');
+    await waitFor(async () => (await sent()).length === 2, 'the add');
+    assert.deepEqual((await sent()).map((s) => s[2][1]), ['global', 'global']);
+  });
+
+  it('removes with Delete at the end of the text only', async () => {
+    await page.keyboard.type('files');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Delete');
+    assert.deepEqual(await sent(), []);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => openPalette('app', '+files'));
+    await page.keyboard.press('Delete');
+    await waitFor(async () => (await sent()).length === 1, 'the removal');
+    assert.deepEqual((await sent())[0].slice(0, 2), ['DELETE', '/api/addons/a1?session=s-1']);
   });
 });
 

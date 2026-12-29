@@ -213,11 +213,30 @@
       font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
+    .palette-top {
+      display: flex;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .palette-for {
+      flex: none;
+      max-width: 50%;
+      padding-right: 14px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text-dim);
+      font-size: 12px;
+    }
+
+    .palette-for:empty { display: none; }
+
     .palette-input {
-      width: 100%;
+      flex: 1;
+      min-width: 0;
       padding: 12px 14px;
       border: none;
-      border-bottom: 1px solid var(--border);
       background: transparent;
       color: var(--text);
       font: inherit;
@@ -398,7 +417,128 @@
 
     .palette-row .palette-btn svg { width: 14px; height: 14px; }
 
+    .palette-head {
+      padding: 10px 14px 4px;
+      color: var(--text-dim);
+      font-size: 11px;
+    }
+
+    .palette-row.addon { align-items: center; }
+
+    .addon .addon-glyph {
+      flex: none;
+      width: 24px;
+      text-align: center;
+      color: var(--text-dim);
+      font-weight: 700;
+    }
+
+    .addon.selected .addon-glyph { color: var(--accent); }
+
+    .addon .addon-text {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .addon .addon-sub {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+      color: var(--text-dim);
+      font-size: 12px;
+    }
+
+    .addon .addon-note { display: none; }
+
+    .addon.selected .addon-note { display: block; }
+
+    .addon .addon-state { color: var(--text-dim); font-size: 12px; }
+
+    .addon .addon-state.on { color: var(--ok); }
+
+    .addon .addon-more { display: none; }
+
+    .addon:hover .addon-more,
+    .addon.selected .addon-more { display: inline-flex; }
+
+    .addon:hover .addon-rest,
+    .addon.selected .addon-rest { display: none; }
+
+    .addon-btn {
+      padding: 3px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .addon-btn:hover,
+    .addon-btn:focus-visible { border-color: var(--accent); outline: none; }
+
+    .addon-btn.primary { border-color: var(--accent); color: var(--accent); }
+
+    .addon-btn:disabled { opacity: 0.5; cursor: default; }
+
+    .addon-step {
+      margin: 4px 14px 14px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .addon-step > * + * { margin-top: 8px; }
+
+    .addon-step code {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--surface-hover);
+      overflow-wrap: anywhere;
+    }
+
+    .addon-step .addon-source { color: var(--text-dim); overflow-wrap: anywhere; }
+
+    .addon-step label { display: block; }
+
+    .addon-step .addon-param-hint { margin-left: 8px; color: var(--text-dim); font-size: 12px; }
+
+    .addon-step label input {
+      width: 100%;
+      margin-top: 4px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      outline: none;
+    }
+
+    .addon-step label input:focus { border-color: var(--accent); }
+
+    .addon-step .addon-error {
+      max-height: 22vh;
+      overflow: auto;
+      color: var(--warn);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .addon-step .addon-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
     .palette-hint {
+      max-height: 22vh;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
       padding: 8px 14px;
       border-top: 1px solid var(--border);
       color: var(--text-dim);
@@ -918,9 +1058,12 @@
 
   <div class="palette" id="palette" hidden>
     <div class="palette-box" role="dialog" aria-modal="true" aria-label="Switch project">
-      <input class="palette-input" id="palette-input" type="text" spellcheck="false"
-             autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true"
-             placeholder="Search projects or type a path...">
+      <div class="palette-top">
+        <input class="palette-input" id="palette-input" type="text" spellcheck="false"
+               autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true"
+               placeholder="Search projects or type a path...">
+        <span class="palette-for" id="palette-for"></span>
+      </div>
       <ul class="palette-list" id="palette-list" role="listbox"></ul>
       <div class="palette-hint" id="palette-hint"></div>
     </div>

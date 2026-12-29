@@ -5,6 +5,7 @@
   "title": "Changes",
   "icon": "±",
   "url": "http://localhost:4117/?cwd={cwd}",
+  "place": "rail",
   "run": "node server.js",
   "requires": { "node": "20.0.0", "apps": ["kanban"] },
   "listing": {

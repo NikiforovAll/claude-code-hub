@@ -945,6 +945,7 @@ function runVoiceCommand({ text, command = {} }) {
 const DICTATE = 'voice.dictate';
 const HUB_UPDATES = 'hub.updates';
 const HUB_RESTART = 'hub.restart';
+const HUB_ADDONS = 'hub.addons';
 // With the browser provider an app's mic runs its own browser speech, so the hub does not offer it.
 const hubDictates = () => voiceOn && !voiceInBrowser();
 const HUB_OWNED = {
@@ -953,6 +954,14 @@ const HUB_OWNED = {
     available: () => true,
     run: (_params, reply) => {
       openUpdate();
+      reply({ ok: true, handledBy: 'hub' });
+    },
+  },
+  // Kanban's + on the dock rail. The app only opens the list: the user picks and confirms here.
+  [HUB_ADDONS]: {
+    available: () => Object.hasOwn(apps, 'kanban'),
+    run: (_params, reply) => {
+      openPalette('app', '+');
       reply({ ok: true, handledBy: 'hub' });
     },
   },
@@ -1677,7 +1686,7 @@ function listenKeys() {
     if (openOverlay) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        openOverlay.close();
+        openOverlay.back();
       }
       return;
     }
@@ -2145,9 +2154,317 @@ async function restartHub() {
     setPaletteHint('Restarting the hub. The page reloads when it is back.');
 }
 
-// In the app launcher, a query that starts with '>' lists HUB_COMMANDS, matched on the text after it.
+const addonView = () => paletteView().spec === PALETTE_MODES.addon;
+
+// The launcher's `+` list. It loads when the user first types +, and nothing here runs before that.
+// `session` is the one open in Kanban at that moment, and the list stays on it.
+async function loadAddonList() {
+  const open = published.get('session.changed')?.payload;
+  const session = open?.sessionId ?? null;
+  const key = `${activeConfigDir}\n${session}`;
+  const last = palette.addons?.key === key ? palette.addons : null;
+  const view = {
+    key,
+    session,
+    name: session && (open.name || session.slice(0, 8)),
+    rows: last?.rows ?? [],
+    loading: true,
+  };
+  palette.addons = view;
+  if (palette.open && addonView()) renderPalette();
+  try {
+    // The first answer does not wait for the registry, so installed add-ons show at once.
+    for (const registry of ['', '1']) {
+      const q = new URLSearchParams({ ...(session && { session }), ...(registry && { registry }) });
+      const data = await sendJson('GET', `/api/addons?${q}`);
+      if (palette.addons !== view) return;
+      view.loading = data.registry === 'pending';
+      view.error = data.registryError;
+      showAddonRows(view, data.addons);
+      if (!view.loading) return;
+    }
+  } catch (err) {
+    if (palette.addons !== view) return;
+    view.loading = false;
+    view.error = err.status === 404 ? 'This hub needs a restart before it can list add-ons.' : err.message;
+    showAddonRows(view, err.status === 404 ? [] : view.rows);
+  }
+}
+
+// The selection stays on its add-on when the registry's rows come in above it.
+function showAddonRows(view, rows) {
+  const shown = palette.open && addonView();
+  const ref = shown && palette.sel ? palette.rows[palette.sel]?.ref : null;
+  view.rows = rows;
+  if (!shown) return;
+  if (ref) {
+    const at = addonRows(addonQuery()).findIndex((r) => r.ref === ref);
+    if (at >= 0) palette.sel = at;
+  }
+  renderPalette();
+}
+
+const addonNote = () => palette.addons?.error ?? (palette.addons?.loading ? 'Loading the registry…' : null);
+
+const addonQuery = () => paletteView().typed.toLowerCase();
+
+const ADDON_GROUPS = { registry: 'Registry', installed: 'Installed', sessions: 'Used in your sessions' };
+
+// In each group, a match in the name or id comes before one in the tagline only.
+function addonRows(q) {
+  const rows = palette.addons?.rows ?? [];
+  const byName = (r) => subseq(r.name.toLowerCase(), q) || r.ref.includes(q);
+  return Object.keys(ADDON_GROUPS).flatMap((group) => {
+    const own = rows.filter((r) => r.group === group);
+    return [...own.filter(byName), ...own.filter((r) => !byName(r) && r.tagline?.toLowerCase().includes(q))];
+  });
+}
+
+const ADDON_PLACES = { pane: 'Opens as a tab', rail: 'Opens on the rail' };
+
+function addonButton(text, primary, run) {
+  const btn = el('button', `addon-btn${primary ? ' primary' : ''}`, text);
+  btn.type = 'button';
+  if (typeof run === 'string') btn.dataset.rowKey = run;
+  else btn.addEventListener('click', run);
+  return btn;
+}
+
+function addonHead(li, row, q) {
+  const text = el('span', 'addon-text');
+  const asks = row.needs.map((n) => (row.hints?.[n] ? `${n} (${row.hints[n]})` : n)).join(', ');
+  const needs = asks && row.state === 'none' ? `Asks for ${asks}` : null;
+  const sub = el('span', 'addon-sub', [ADDON_PLACES[row.place], needs, row.tagline].filter(Boolean).join(' · '));
+  text.append(markedSpan('name', row.name, q), sub);
+  if (row.place === 'pane' && row.state !== 'global')
+    text.append(el('span', 'addon-sub addon-note', 'Every session: each one gets the tab'));
+  li.classList.add('addon');
+  li.append(el('span', 'addon-glyph', [...(row.icon || row.name)].slice(0, row.icon ? 2 : 1).join('')), text);
+}
+
+function fillAddonRow(li, row, q) {
+  addonHead(li, row, q);
+  if (row.state !== 'none') {
+    li.append(el('span', 'addon-state on', row.state === 'global' ? 'In every session' : 'In this session'));
+  } else li.append(el('span', 'addon-state addon-rest', 'Add'));
+  const more = [
+    row.canSession && addonButton('This session', true, 'this'),
+    row.state !== 'global' && addonButton('Every session', !row.canSession && row.state === 'none', 'every'),
+  ].filter(Boolean);
+  for (const btn of more) btn.classList.add('addon-more');
+  li.append(...more);
+  if (row.state === 'session') {
+    li.append(
+      rowButton(
+        'palette-remove',
+        '×',
+        'del',
+        'Remove from this session (Delete)',
+        `Remove ${row.name} from this session`,
+      ),
+    );
+  }
+}
+
+function openAddon(row, session) {
+  if (!session) return setPaletteHint('Open a session in Kanban first, then open the add-on there.');
+  closePalette();
+  onInvoke({ id: 'launcher', action: 'session.open', params: { session, addon: row.open } }, () => {});
+}
+
+function addonToSession(row) {
+  const { session } = palette.addons;
+  if (row.state !== 'none') return openAddon(row, session);
+  if (row.canSession) return addAddon(row, 'session');
+  setPaletteHint(
+    session
+      ? `${row.name} is installed for every session, so it cannot go to a single one. Ctrl+Enter adds it to every session here.`
+      : 'No session is open in Kanban. Ctrl+Enter adds it to every session.',
+  );
+}
+
+function addonToAll(row) {
+  if (row.state !== 'global') return addAddon(row, 'global');
+  setPaletteHint(`${row.name} is already in every session.`);
+}
+
+// The hub answers 409 with the questions to ask first: a first install, a value, a move to every session.
+// `step` is the open step that sent this add, null when it comes from the list.
+async function addAddon(row, scope, step = null) {
+  const view = palette.addons;
+  if (view.busy) return;
+  const params = step?.params ?? {};
+  view.busy = true;
+  if (step) step.error = null;
+  setPaletteHint(`Adding ${row.name}…`);
+  if (step) renderAddonStep();
+  let failed = null;
+  let added = null;
+  try {
+    const body = { ref: row.ref, scope, session: view.session, confirm: step?.ask ?? [], params };
+    added = await withPaletteBusy(() => sendJson('POST', '/api/addons', body));
+  } catch (err) {
+    failed = err;
+  }
+  view.busy = false;
+  const here = palette.open && palette.addons === view && palette.addonStep === step && addonView();
+  if (!here) {
+    if (failed && failed.data?.code !== 'confirm') showErrorToast(`Could not add ${row.name}`, failed);
+    return;
+  }
+  palette.message = null;
+  if (failed?.data?.code === 'confirm') {
+    const missing = step?.ask.includes('values') && failed.data.ask.includes('values');
+    palette.addonStep = { row, scope, params, ...failed.data, error: missing ? 'Fill in each value.' : null };
+    renderAddonStep(true);
+  } else if (failed) {
+    if (!step) return setPaletteHint(`Could not add ${row.name}: ${failed.message}`);
+    step.error = failed.message;
+    drawPaletteHint();
+    renderAddonStep(true);
+  } else {
+    palette.addonStep = null;
+    if (scope === 'session' && added.addon) return openAddon({ open: added.addon }, view.session);
+    setPaletteHint(`${row.name} is in every session.`);
+    renderPalette();
+    loadAddonList();
+  }
+}
+
+function addonStepButtons(step) {
+  const { row, scope } = step;
+  const add = (to) => () => addAddon(row, to, step);
+  const move = step.ask.includes('move');
+  const buttons = move
+    ? [addonButton('Move to every session', true, add('global'))]
+    : [
+        row.canSession && addonButton('Add to this session', scope === 'session', add('session')),
+        addonButton('Add to every session', scope === 'global', add('global')),
+      ].filter(Boolean);
+  buttons.push(addonButton('Cancel', false, closeAddonStep));
+  for (const b of buttons) b.disabled = palette.addons.busy === true;
+  return buttons;
+}
+
+function renderAddonStep(focus = false) {
+  const step = palette.addonStep;
+  const { row } = step;
+  const head = el('li', 'palette-row selected');
+  addonHead(head, row, '');
+  head.append(el('span', 'addon-state', step.ask.includes('first') ? 'Not installed' : ''));
+  const box = el('li', 'addon-step');
+  if (step.ask.includes('first')) {
+    box.append(
+      el(
+        'div',
+        '',
+        step.run
+          ? 'First install. It runs a server with your rights:'
+          : 'First install. It opens a page and runs no server.',
+      ),
+    );
+    if (step.run) box.append(el('code', '', step.run));
+    box.append(el('div', 'addon-source', `Source: ${step.source.replace(/^github:/, '')}`));
+  }
+  if (step.ask.includes('move')) {
+    const n = step.sessions;
+    const from = n === 1 ? 'one session' : `${n} sessions`;
+    box.append(
+      el(
+        'div',
+        '',
+        `${row.name} is in ${from} now. This moves it to every session${step.place === 'pane' ? ', and each one gets the tab' : ''}.`,
+      ),
+    );
+  }
+  for (const name of step.needs) {
+    const label = el('label', '', name);
+    const input = el('input', '');
+    input.type = 'text';
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    input.value = step.params[name] ?? '';
+    input.disabled = palette.addons.busy === true;
+    input.addEventListener('input', () => {
+      step.params[name] = input.value;
+    });
+    label.append(
+      el('span', 'addon-param-hint', step.hints?.[name] ?? `${row.name} does not describe this value.`),
+      input,
+    );
+    box.append(label);
+  }
+  if (step.error) box.append(el('div', 'addon-error', step.error));
+  const buttons = el('div', 'addon-buttons');
+  buttons.append(...addonStepButtons(step));
+  box.append(buttons);
+  document.getElementById('palette-list').replaceChildren(head, box);
+  drawPaletteHint();
+  if (!focus) return;
+  const fields = [...box.querySelectorAll('label input')];
+  (fields.find((f) => !f.value.trim()) ?? fields[0] ?? document.getElementById('palette-input')).focus();
+}
+
+function closeAddonStep() {
+  palette.addonStep = null;
+  palette.message = null;
+  document.getElementById('palette-input').focus();
+  renderPalette();
+}
+
+function escapePalette() {
+  if (palette.addonStep && !palette.addons.busy) closeAddonStep();
+  else closePalette();
+}
+
+// Tab stays in the step, because Chrome would take it out of the page.
+function onAddonStepKey(e) {
+  const step = palette.addonStep;
+  const onButton = e.target.tagName === 'BUTTON';
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !onButton)) {
+    e.preventDefault();
+    addAddon(step.row, e.ctrlKey || e.metaKey ? 'global' : step.scope, step);
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    const stops = [...document.querySelectorAll('#palette input, #palette-list button')].filter((n) => !n.disabled);
+    const at = stops.indexOf(document.activeElement);
+    stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+  }
+}
+
+// Takes the add-on off the open session only. The hub keeps it installed.
+async function removeAddon(row) {
+  const view = palette.addons;
+  if (view.busy || row.state === 'none') return;
+  if (row.state === 'global')
+    return setPaletteHint(`${row.name} is in every session. Delete takes an add-on off one session only.`);
+  // Nothing else keeps an add-on that no extension installed, so its last session asks twice.
+  const confirm = `addon\n${row.ref}`;
+  if (row.group === 'sessions' && row.sessions <= 1 && palette.confirmOp !== confirm) {
+    palette.confirmOp = confirm;
+    return setPaletteHint(`No other session has ${row.name}, so this deletes it. Press Delete again to remove it.`);
+  }
+  palette.confirmOp = null;
+  view.busy = true;
+  setPaletteHint(`Removing ${row.name}…`);
+  const url = `/api/addons/${encodeURIComponent(row.open)}?session=${encodeURIComponent(view.session)}`;
+  try {
+    await withPaletteBusy(() => sendJson('DELETE', url));
+    setPaletteHint(`Removed ${row.name} from this session.`);
+    loadAddonList();
+  } catch (err) {
+    setPaletteHint(`Could not remove ${row.name}: ${err.message}`);
+  } finally {
+    view.busy = false;
+  }
+}
+
+// In the app launcher, a query that starts with '>' lists HUB_COMMANDS and one with '+' the add-ons, matched on
+// the text after it.
 function paletteView() {
   const typed = palette.query.trim();
+  if (palette.mode === 'app' && typed.startsWith('+'))
+    return { spec: PALETTE_MODES.addon, typed: typed.slice(1).trimStart() };
   if (palette.mode === 'app' && typed.startsWith('>'))
     return { spec: PALETTE_MODES.command, typed: typed.slice(1).trimStart() };
   return { spec: PALETTE_MODES[palette.mode], typed };
@@ -2222,14 +2539,14 @@ const PALETTE_MODES = {
     commit: commitConfigDir,
   },
   app: {
-    placeholder: 'Search apps, or type > for commands...',
+    placeholder: 'Search apps, > for commands, + for add-ons...',
     label: 'Switch app',
     get hint() {
       const row = palette.rows?.[palette.sel];
       const keys =
         row?.kind === 'item'
           ? itemKeys(row)
-          : 'Enter switch · Ctrl+C copy URL · Ctrl+R restart · Ctrl+S start/stop · > commands';
+          : 'Enter switch · Ctrl+C copy URL · Ctrl+R restart · Ctrl+S start/stop · > commands · + add-ons';
       if (!hubInfo.version) return keys;
       const plugin = hubInfo.plugin ? [pluginNode(hubInfo.plugin), ' · '] : [];
       return [`Hub ${hubInfo.version} · `, ...plugin, keys];
@@ -2295,6 +2612,39 @@ const PALETTE_MODES = {
       li.append(icon, markedSpan('name', row.name, q), el('span', 'url', row.detail));
     },
     commit: (row) => row.run(),
+  },
+  addon: {
+    get hint() {
+      if (palette.addonStep) {
+        const { scope, ask, row } = palette.addonStep;
+        if (scope === 'global') return `Enter ${ask.includes('move') ? 'move to ' : ''}every session · Esc back`;
+        return 'Enter this session · Ctrl+Enter every session · Esc back';
+      }
+      const row = palette.rows?.[palette.sel];
+      if (!row) return '';
+      return [
+        palette.addons.session && (row.state !== 'none' ? 'Enter open' : row.canSession && 'Enter add to this session'),
+        row.state !== 'global' && 'Ctrl+Enter every session',
+        row.state === 'session' && 'Delete remove',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    },
+    get about() {
+      const view = palette.addons;
+      if (!view) return '';
+      return view.session ? `for ${view.name}` : 'no session open: every session only';
+    },
+    get empty() {
+      return addonNote() ?? 'No matching add-on';
+    },
+    note: addonNote,
+    head: (row, before) => (row.group === before?.group ? null : ADDON_GROUPS[row.group]),
+    load: loadAddonList,
+    rows: (_typed, q) => addonRows(q),
+    fillRow: fillAddonRow,
+    rowKeys: { this: addonToSession, every: addonToAll, del: removeAddon },
+    commit: addonToSession,
   },
   theme: {
     placeholder: 'Search color themes...',
@@ -3207,14 +3557,17 @@ function renderPalette() {
   // sel is null until the first render that has rows: the cached list may be empty until load() lands.
   if (palette.sel === null && rows.length > 0) palette.sel = spec.initialSel?.(rows) ?? 0;
   palette.sel = Math.min(palette.sel, Math.max(0, rows.length - 1));
+  document.getElementById('palette-for').textContent = spec.about ?? '';
+  if (palette.addonStep) return;
   spec.preview?.(rows[palette.sel]);
   drawPaletteHint();
   if (rows.length === 0) {
     list.replaceChildren(el('li', 'palette-empty', spec.empty));
     return;
   }
+  const note = spec.note?.();
   list.replaceChildren(
-    ...rows.map((row, i) => {
+    ...rows.flatMap((row, i) => {
       const li = el(
         'li',
         `palette-row${row.kind === 'literal' ? ' literal' : ''}${i === palette.sel ? ' selected' : ''}`,
@@ -3222,8 +3575,10 @@ function renderPalette() {
       li.dataset.idx = String(i);
       if (row.kind === 'literal') li.textContent = `${spec.literalLabel} -- ${row.path}`;
       else spec.fillRow(li, row, q);
-      return li;
+      const head = spec.head?.(row, rows[i - 1]);
+      return head ? [el('li', 'palette-head', head), li] : [li];
     }),
+    ...(note ? [el('li', 'palette-empty', note)] : []),
   );
   list.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
 }
@@ -3252,12 +3607,18 @@ function openPalette(mode, query = '') {
   palette.sel = null;
   palette.confirmOp = null;
   palette.message = null;
+  palette.addonStep = null;
   input.value = query;
   input.placeholder = spec.placeholder;
   document.querySelector('#palette .palette-box').setAttribute('aria-label', spec.label);
-  showOverlay('palette', closePalette);
+  showOverlay('palette', closePalette, escapePalette);
   renderPalette();
   input.focus();
+  loadPalette();
+}
+
+function loadPalette() {
+  const { mode } = palette;
   // Stale-while-revalidate: the cached list renders instantly, recency refreshes when this lands.
   Promise.resolve(paletteView().spec.load?.())
     .then(() => {
@@ -3273,15 +3634,16 @@ function openPalette(mode, query = '') {
 function closePalette() {
   paletteView().spec.leave?.();
   palette.open = false;
+  palette.addonStep = null;
   hideOverlay('palette');
 }
 
 // The palette and the settings modal: one is open at a time, and Escape closes it.
 let openOverlay = null;
 
-function showOverlay(id, close) {
+function showOverlay(id, close, back = close) {
   if (openOverlay && openOverlay.id !== id) openOverlay.close();
-  openOverlay = { id, close };
+  openOverlay = { id, close, back };
   document.getElementById(id).hidden = false;
   // Hub keys usually arrive forwarded from a focused iframe. Without inert the sub-app can keep
   // or take focus back, and then Escape is handled inside it — the overlay stays open and only the
@@ -3303,8 +3665,18 @@ function setIframesInert(on) {
 function movePaletteSel(delta) {
   const n = palette.rows.length;
   if (n === 0) return;
-  palette.sel = (palette.sel + delta + n) % n;
+  selectPaletteRow((palette.sel + delta + n) % n);
+}
+
+function selectPaletteRow(i) {
+  palette.sel = i;
+  if (addonView()) clearPaletteAsk();
   renderPalette();
+}
+
+function clearPaletteAsk() {
+  palette.message = null;
+  palette.confirmOp = null;
 }
 
 function pagePaletteSel(dir) {
@@ -3312,13 +3684,13 @@ function pagePaletteSel(dir) {
   const rowHeight = list.querySelector('.palette-row')?.offsetHeight;
   if (!rowHeight) return;
   const page = Math.max(1, Math.floor(list.clientHeight / rowHeight) - 1);
-  palette.sel = Math.max(0, palette.sel + dir * page);
-  renderPalette();
+  selectPaletteRow(Math.max(0, palette.sel + dir * page));
 }
 
-async function commitPalette() {
+async function commitPalette(all = false) {
   const row = palette.rows[palette.sel];
-  if (row) await paletteView().spec.commit(row);
+  const { spec } = paletteView();
+  if (row) await ((all && spec.rowKeys?.every) || spec.commit)(row);
 }
 
 async function commitProject(row) {
@@ -3434,18 +3806,34 @@ function resolveTypedPath(typed) {
 function bindPalette() {
   const input = document.getElementById('palette-input');
   input.addEventListener('input', () => {
+    const was = addonView();
     palette.query = input.value;
     palette.sel = 0;
+    palette.addonStep = null;
+    const is = addonView();
+    if (was || is) clearPaletteAsk();
     renderPalette();
+    if (was !== is) loadPalette();
+  });
+  document.getElementById('palette').addEventListener('keydown', (e) => {
+    if (palette.addonStep && e.target !== input) onAddonStepKey(e);
   });
   // Bound to the input rather than the document: the palette always owns focus while open.
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
-      closePalette();
+      // Else the document's Escape handler takes a second step back.
+      e.stopPropagation();
+      escapePalette();
+    } else if (palette.addonStep) {
+      onAddonStepKey(e);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      commitPalette();
+      commitPalette(e.ctrlKey || e.metaKey);
+    } else if (e.key === 'Delete' && paletteView().spec.rowKeys?.del && input.selectionStart === input.value.length) {
+      e.preventDefault();
+      const row = palette.rows[palette.sel];
+      if (row) paletteView().spec.rowKeys.del(row);
     } else if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
       e.preventDefault();
       movePaletteSel(1);
@@ -3477,23 +3865,25 @@ function bindPalette() {
     const li = e.target.closest('.palette-row');
     if (btn) {
       e.stopPropagation();
+      if (addonView() && palette.sel !== Number(li.dataset.idx)) selectPaletteRow(Number(li.dataset.idx));
       paletteView().spec.rowKeys[btn.dataset.rowKey](palette.rows[Number(li.dataset.idx)]);
       document.getElementById('palette-input').focus();
       return;
     }
-    if (!li) return;
+    if (!li || palette.addonStep) return;
     palette.sel = Number(li.dataset.idx);
     commitPalette();
   });
   // Vimium eats Escape inside a text input and only blurs it, so the page never sees the key —
   // losing focus is the one signal left. Busy disables the input and Alt+Tab blurs the window;
   // neither is a dismissal.
-  input.addEventListener('blur', () => {
+  input.addEventListener('blur', (e) => {
+    if (palette.addonStep && e.relatedTarget?.closest?.('#palette')) return;
     if (palette.open && !input.disabled && document.hasFocus()) closePalette();
   });
   document.getElementById('palette').addEventListener('mousedown', (e) => {
     if (e.target.id === 'palette') closePalette();
-    else if (e.target !== input) e.preventDefault();
+    else if (e.target.tagName !== 'INPUT') e.preventDefault();
   });
 }
 

@@ -1,0 +1,268 @@
+const { describe, it, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createAddonPicker, neededParams } = require('../lib/addon-picker');
+const { APPS, HUB_ROOT, appRoot } = require('../lib/apps');
+
+const S1 = '11111111-1111-4111-8111-111111111111';
+const DIR = 'C:/claude';
+const SHA = 'a'.repeat(40);
+
+describe('add-on picker', () => {
+  let hubDir;
+  let config;
+  let rows;
+  let calls;
+  let fetched;
+  let web;
+  let clock;
+  let result;
+
+  const listed = (id, more) => ({ id, name: id, kind: 'addon', source: `github:o/r/${id}`, tagline: `About ${id}`, ...more });
+  const manifest = (id, more) => ({ kind: 'addon', id, title: id, url: 'http://localhost:1/?s={sessionId}', run: 'node server.js', ...more });
+  const boardRow = (id, key, more) => ({ id, key, url: `http://localhost:9/${id}`, title: key ?? id, icon: null, place: 'rail', needs: [], global: null, here: null, sessions: 0, ...more });
+  const REGISTRY = 'https://site.test/extensions.json';
+  const raw = (id, ref = 'HEAD') => `https://raw.test/o/r/${ref}/${id}/addon.json`;
+  const installed = (id, more) => {
+    const root = path.join(hubDir, id);
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, 'addon.json'), JSON.stringify(manifest(id, more?.manifest)));
+    config.addons.push({ id, path: id, source: `github:o/r/${id}`, ...more?.entry });
+  };
+  const picker = () =>
+    createAddonPicker({
+      hubDir,
+      readConfig: () => config,
+      registry: REGISTRY,
+      rawBase: 'https://raw.test',
+      now: () => clock,
+      fetch: async (url) => {
+        fetched.push(url);
+        if (!web[url]) throw Object.assign(new TypeError('fetch failed'), { cause: new Error('ENOTFOUND') });
+        return new Response(JSON.stringify(web[url]));
+      },
+      board: async (_dir, method, url, body) => {
+        if (method === 'GET') return { addons: rows };
+        calls.push([method, url, body]);
+        return { addon: { id: 'a9', place: 'rail' } };
+      },
+      install: async (args, where) => {
+        calls.push([args, where]);
+        return result;
+      },
+    });
+  const add = (p, more) => p.add({ dir: DIR, ref: 'ext:review', scope: 'session', session: S1, ...more });
+  const refused = async (promise, status) => {
+    const err = await promise.then(() => assert.fail('not refused'), (e) => e);
+    assert.equal(err.status, status, err.message);
+    return err.body;
+  };
+
+  beforeEach(() => {
+    hubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-picker-'));
+    config = { addons: [] };
+    rows = [];
+    calls = [];
+    fetched = [];
+    clock = 1000;
+    result = { ok: true, output: '' };
+    web = {
+      [REGISTRY]: { extensions: [listed('review', { place: 'pane' }), listed('daily'), { ...listed('app'), kind: 'app' }] },
+      [raw('review')]: manifest('review', { place: 'pane' }),
+      [raw('daily')]: manifest('daily', { url: 'http://localhost:1/?root={root}' }),
+    };
+  });
+  afterEach(() => fs.rmSync(hubDir, { recursive: true, force: true }));
+
+  it('names the values of a URL that Kanban does not fill', () => {
+    assert.deepEqual(neededParams('http://localhost:1/{cwd}?r={root}&r2={root}&s={sessionId}&p={project}'), ['root']);
+    assert.deepEqual(neededParams(undefined), []);
+    const kanban = require(path.join(appRoot(APPS.find((a) => a.id === 'kanban'), HUB_ROOT, require.resolve), 'lib', 'addons.js'));
+    const url = 'http://localhost:1/{cwd}?r={root}&s={sessionId}&p={project}';
+    assert.deepEqual(neededParams(url), kanban.neededParams(url), 'the copy agrees with Kanban');
+  });
+
+  describe('list', () => {
+    it('answers without the registry, then with it, and asks again only after 10 minutes', async () => {
+      installed('review');
+      const p = picker();
+      const first = await p.list({ dir: DIR, session: S1 });
+      assert.deepEqual([first.registry, first.addons.map((a) => [a.ref, a.group])], ['pending', [['ext:review', 'installed']]]);
+      const [full] = await Promise.all([p.list({ dir: DIR, session: S1, wait: true }), p.list({ dir: DIR, wait: true })]);
+      assert.deepEqual(full.addons.map((a) => [a.ref, a.group]), [['ext:review', 'registry'], ['ext:daily', 'registry']]);
+      clock += 9 * 60_000;
+      assert.equal((await p.list({ dir: DIR })).registry, 'ready');
+      assert.equal(fetched.length, 1);
+      clock += 2 * 60_000;
+      delete web[REGISTRY];
+      const old = await p.list({ dir: DIR });
+      assert.deepEqual([old.registry, old.addons.length], ['pending', 2], 'the old list shows while it is asked again');
+      assert.deepEqual([(await p.list({ dir: DIR, wait: true })).registry, fetched.length > 1], ['failed', true]);
+    });
+
+    it('keeps the installed add-ons when the registry does not answer', async () => {
+      installed('review');
+      delete web[REGISTRY];
+      const r = await picker().list({ dir: DIR, session: S1, wait: true });
+      assert.deepEqual([r.registry, r.registryError, r.addons.length], ['failed', 'Cannot read the registry: ENOTFOUND', 1]);
+    });
+
+    it('gives the state for the session and what it can do next', async () => {
+      installed('review', { entry: { scope: 'session' } });
+      installed('daily');
+      rows = [boardRow('a1', 'review', { here: 'a1', sessions: 2 }), boardRow('a2', 'mine', { sessions: 1 }), boardRow('a3', 'daily', { global: 'a3' })];
+      const state = (r) => r.addons.map((a) => [a.ref, a.group, a.state, a.open, a.canSession]);
+      const p = picker();
+      assert.deepEqual(state(await p.list({ dir: DIR, session: S1, wait: true })), [
+        ['ext:review', 'registry', 'session', 'a1', false],
+        ['ext:daily', 'registry', 'global', 'a3', false],
+        ['board:a2', 'sessions', 'none', null, true],
+      ]);
+      rows = [];
+      assert.deepEqual(state(await p.list({ dir: DIR, session: S1 })).map((r) => r[4]), [true, false], 'one for every session cannot go to a single one');
+      assert.deepEqual(state(await p.list({ dir: DIR })).map((r) => r[4]), [false, false], 'no session is open');
+      await refused(p.list({ dir: DIR, session: 'x&y' }), 400);
+    });
+  });
+
+  it('knows an add-on that is on the board by its URL only, and adds no second one', async () => {
+    rows = [boardRow('a8', null, { title: 'Mine', url: 'http://localhost:1/?s={sessionId}', global: 'a8' }), boardRow('a7', null, { url: 'http://localhost:9/', sessions: 1 })];
+    const p = picker();
+    const seen = async (wait) => {
+      const r = await p.list({ dir: DIR, session: S1, wait });
+      return [r.registry, r.addons.map((a) => [a.ref, a.state, a.open])];
+    };
+    const all = [['ext:review', 'global', 'a8'], ['ext:daily', 'none', null], ['board:a7', 'none', null]];
+    assert.deepEqual(await seen(true), ['ready', all]);
+    assert.deepEqual(await seen(false), ['ready', all]);
+    assert.equal(fetched.length, 3, 'each manifest is read once');
+    assert.match((await refused(add(p, { confirm: ['first'] }), 409)).error, /already in every session/);
+    assert.deepEqual(calls, []);
+  });
+
+  it('does not ask again for a manifest it could not read, until a minute later', async () => {
+    delete web[raw('daily')];
+    rows = [boardRow('a7', null, { url: 'http://localhost:9/', sessions: 1 })];
+    const p = picker();
+    await p.list({ dir: DIR, wait: true });
+    const first = fetched.length;
+    assert.equal((await p.list({ dir: DIR })).registry, 'ready');
+    await p.list({ dir: DIR, wait: true });
+    assert.equal(fetched.length, first);
+    clock += 61_000;
+    await p.list({ dir: DIR, wait: true });
+    assert.equal(fetched.length, first + 1);
+  });
+
+  describe('add', () => {
+    it('refuses a first install without the confirm, with the source and what runs', async () => {
+      const p = picker();
+      const body = await refused(add(p), 409);
+      assert.deepEqual([body.code, body.ask, body.run, body.source, body.place], ['confirm', ['first'], 'node server.js', 'github:o/r/review', 'pane']);
+      await refused(add(p, { confirm: true }), 409);
+      await refused(add(p, { confirm: ['move'] }), 409);
+      assert.deepEqual(calls, []);
+      rows = [];
+      await add(p, { confirm: ['first'] });
+      assert.deepEqual(calls, [[['ext', 'install', 'review', '--yes', '--scope', 'session', '--session', S1], { dir: DIR, scope: 'session' }]]);
+    });
+
+    it('needs no confirm in a later session, and opens what the board then has', async () => {
+      installed('review', { entry: { scope: 'session' } });
+      const p = picker();
+      result = {
+        get ok() {
+          rows = [boardRow('a4', 'review', { here: 'a4', sessions: 2 })];
+          return true;
+        },
+      };
+      assert.deepEqual(await add(p), { addon: 'a4' });
+      assert.deepEqual(fetched, []);
+    });
+
+    it('reads the manifest at the pinned commit', async () => {
+      web[REGISTRY].extensions = [listed('review', { pinned: true, sha: SHA })];
+      web[raw('review', SHA)] = manifest('review', { run: 'node pinned.js' });
+      assert.equal((await refused(add(picker()), 409)).run, 'node pinned.js');
+    });
+
+    it('says what each value is, only for the values it asks for', async () => {
+      web[raw('daily')].paramHints = { root: ' Notes folder ', cwd: 'no', other: 'no' };
+      assert.deepEqual((await refused(add(picker(), { ref: 'ext:daily' }), 409)).hints, { root: 'Notes folder' });
+      web[REGISTRY].extensions = [listed('daily', { needs: ['root'], hints: { root: 'Notes folder' } })];
+      rows = [boardRow('a7', null, { needs: ['root'], hints: { root: 'Log folder', cwd: 'no' }, sessions: 1 })];
+      const { addons } = await picker().list({ dir: DIR, wait: true });
+      assert.deepEqual(addons.map((a) => a.hints), [{ root: 'Notes folder' }, { root: 'Log folder' }]);
+    });
+
+    it('asks for each value, and passes it as one argument', async () => {
+      const p = picker();
+      const daily = (more) => add(p, { ref: 'ext:daily', scope: 'global', ...more });
+      assert.deepEqual((await refused(daily(), 409)).ask, ['first', 'values']);
+      assert.deepEqual((await refused(daily({ confirm: ['first', 'values'], params: { root: ' ' } }), 409)).needs, ['root']);
+      await daily({ confirm: ['first', 'values'], params: { root: 'C:/a b" & c', other: 'x' } });
+      assert.deepEqual(calls[0][0], ['ext', 'install', 'daily', '--yes', '--dir', DIR, '--param=root=C:/a b" & c']);
+    });
+
+    it('moves an add-on of single sessions to every session after its own confirm', async () => {
+      installed('review', { entry: { scope: 'session' } });
+      rows = [boardRow('a1', 'review', { here: 'a1', sessions: 2 })];
+      const p = picker();
+      const body = await refused(add(p, { scope: 'global' }), 409);
+      assert.deepEqual([body.ask, body.sessions, body.run], [['move'], 2, undefined]);
+      await add(p, { scope: 'global', confirm: ['move'] });
+      assert.deepEqual(calls[0][0], ['ext', 'install', 'review', '--yes', '--dir', DIR, '--from-sessions']);
+    });
+
+    it('copies an add-on that no extension installed through the board', async () => {
+      rows = [boardRow('a2', 'mine', { sessions: 1 })];
+      const p = picker();
+      assert.equal((await add(p, { ref: 'board:a2' })).addon, 'a9');
+      await add(p, { ref: 'board:a2', scope: 'global', confirm: ['move'] });
+      assert.deepEqual(calls, [
+        ['POST', '/api/hub/addons/a2/copy', { scope: S1, params: {}, fromSessions: false }],
+        ['POST', '/api/hub/addons/a2/copy', { scope: 'global', params: {}, fromSessions: true }],
+      ]);
+    });
+
+    it('takes only an add-on of the list, never a path or a URL', async () => {
+      const p = picker();
+      for (const ref of ['C:/x', 'github:o/r', 'ext:../x', 'ext:--yes=', undefined]) await refused(add(p, { ref }), 400);
+      await refused(add(p, { ref: 'ext:app' }), 404);
+      await refused(add(p, { ref: 'board:a7' }), 404);
+      await refused(add(p, { session: null }), 400);
+      await refused(add(p, { session: '--global' }), 400);
+      await refused(add(p, { scope: 'user' }), 400);
+      assert.deepEqual(calls, []);
+    });
+
+    it('refuses what is there already, and a single session for one of every session', async () => {
+      installed('review');
+      const p = picker();
+      assert.match((await refused(add(p), 409)).error, /installed for every session/);
+      rows = [boardRow('a1', 'review', { global: 'a1' })];
+      assert.match((await refused(add(p, { scope: 'global' }), 409)).error, /already in every session/);
+      rows = [boardRow('a1', 'review', { here: 'a1' })];
+      assert.match((await refused(add(p), 409)).error, /already in this session/);
+    });
+
+    it("passes on the installer's error, and one of the network", async () => {
+      result = { ok: false, output: 'it needs hub 99' };
+      const p = picker();
+      assert.equal((await refused(add(p, { confirm: ['first'] }), 500)).error, 'it needs hub 99');
+      delete web[raw('daily')];
+      assert.match((await refused(add(p, { ref: 'ext:daily' }), 502)).error, /Cannot read what daily runs .*ENOTFOUND/);
+    });
+  });
+
+  it("removes only the session's own entry", async () => {
+    rows = [boardRow('a1', 'review', { here: 'a1', sessions: 1 }), boardRow('a2', 'daily', { global: 'a2' })];
+    const p = picker();
+    await refused(p.remove({ dir: DIR, session: S1, id: 'a2' }), 409);
+    await refused(p.remove({ dir: DIR, session: null, id: 'a1' }), 400);
+    assert.deepEqual(await p.remove({ dir: DIR, session: S1, id: 'a1' }), {});
+    assert.deepEqual(calls, [['DELETE', `/api/addons/a1?session=${S1}`, undefined]]);
+  });
+});
