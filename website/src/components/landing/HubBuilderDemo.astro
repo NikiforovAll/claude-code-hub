@@ -7,12 +7,13 @@ type Line =
   | { kind: 'prompt'; text: string }
   | { kind: 'tool'; name: string; arg: string; result?: string }
   | { kind: 'text'; text: string }
-  | { kind: 'code'; lang: 'diff' | 'json' | 'js' | 'text'; text: string };
+  | { kind: 'code'; lang: 'json' | 'js' | 'text'; text: string };
 
 type Scene = { id: string; tab: string; cwd?: string; repaint?: string; lines: Line[] };
 
 const kanban = pkg.dependencies['claude-code-kanban'];
 const skill: Line = { kind: 'tool', name: 'Skill', arg: 'hub-builder', result: 'Loaded the skill and its references' };
+const picked = 'The questions that pick a kind';
 
 const deepSea = {
   id: 'deep-sea',
@@ -24,38 +25,33 @@ const nord = themes.find((t) => t.id === deepSea.extends)!;
 
 const scenes: Scene[] = [
   {
-    id: 'compact',
-    tab: 'Compact the sidebar',
+    id: 'addon',
+    tab: 'Add a page beside the terminal',
     lines: [
-      { kind: 'prompt', text: "/hub-builder make the session rows in Kanban's sidebar more compact" },
+      { kind: 'prompt', text: "/hub-builder show the TODO comments of the session's folder beside the terminal" },
       skill,
-      { kind: 'tool', name: 'Read', arg: 'references/extensibility.md', result: 'Patch, fork or new app, and the apps entry' },
+      { kind: 'tool', name: 'Read', arg: 'references/extensibility.md', result: picked },
       {
         kind: 'text',
-        text: 'This changes a few lines in one tool, so a patch fits. I will make a wrapper project that pins claude-code-kanban to the version your hub runs and applies the change with patch-package.',
+        text: "This is a page that follows the session, so an add-on fits. Kanban's addon skill builds it: one page, a short server and an addon.json.",
       },
-      { kind: 'tool', name: 'Write', arg: `kanban-patched/patches/claude-code-kanban+${kanban}.patch` },
-      {
-        kind: 'code',
-        lang: 'diff',
-        text: `-          <div class="session-info">
-+          <span class="srow-dot \${state}"></span>
-+          <div class="srow-line">
-+            <span class="session-name">\${name}</span>
-+            <span class="srow-when">\${when}</span>
-+.session-item:has(> .srow-dot) {
-+  padding: 9px 10px;`,
-      },
-      { kind: 'tool', name: 'Edit', arg: '~/.claude-hub/config.json' },
+      { kind: 'tool', name: 'Skill', arg: 'claude-code-kanban:addon', result: 'Loaded the build guide' },
+      { kind: 'tool', name: 'Write', arg: 'todo-list/addon.json' },
       {
         kind: 'code',
         lang: 'json',
-        text: `"apps": [
-  { "id": "kanban-patched", "path": "C:/dev/kanban-patched" },
-  { "id": "kanban", "enabled": false }
-]`,
+        text: `{
+  "manifest": 1,
+  "kind": "addon",
+  "id": "todo-list",
+  "title": "TODOs",
+  "icon": "T",
+  "url": "http://localhost:4100/?cwd={cwd}",
+  "run": "node server.js"
+}`,
       },
-      { kind: 'text', text: 'Restart the hub. Its log shows "kanban-patched runs from C:\\dev\\kanban-patched", and Kanban opens with the compact rows.' },
+      { kind: 'tool', name: 'Bash', arg: 'claude-code-hub ext install ./todo-list' },
+      { kind: 'text', text: 'TODOs is on the dock rail of every session, with no restart. Click its icon, and it lists the comments of the folder that the session works in.' },
     ],
   },
   {
@@ -81,13 +77,13 @@ const scenes: Scene[] = [
     lines: [
       { kind: 'prompt', text: '/hub-builder give Kanban a new board page, and keep the old Kanban as a second tab' },
       skill,
-      { kind: 'tool', name: 'Read', arg: 'references/extensibility.md', result: 'Patch, fork or new app, and first wins' },
+      { kind: 'tool', name: 'Read', arg: 'references/extensibility.md', result: picked },
       { kind: 'tool', name: 'Fetch', arg: 'nikiforovall.blog/claude-code-hub/extensibility/fork/' },
       {
         kind: 'text',
-        text: 'A new page is more than a patch, so I will fork Kanban at the tag your hub runs. The server stays the same, and the new page reads the same API.',
+        text: 'No add-on, mod or app can give Kanban itself a new page, so I will fork Kanban at the tag your hub runs. The server stays the same, and the new page reads the same API.',
       },
-      { kind: 'tool', name: 'Bash', arg: `git clone --branch v${kanban} github.com/NikiforovAll/claude-task-viewer kanban-fork` },
+      { kind: 'tool', name: 'Bash', arg: `git clone --branch v${kanban} https://github.com/NikiforovAll/claude-code-kanban kanban-fork` },
       {
         kind: 'code',
         lang: 'text',
@@ -118,7 +114,7 @@ const scenes: Scene[] = [
     lines: [
       { kind: 'prompt', text: '/hub-builder how do I write my own app that shows the session I pick in Kanban?' },
       skill,
-      { kind: 'tool', name: 'Read', arg: 'references/extensibility.md', result: 'The launch, the manifest, the SDK, and topics' },
+      { kind: 'tool', name: 'Read', arg: 'references/extensibility.md', result: picked },
       { kind: 'tool', name: 'Fetch', arg: 'nikiforovall.blog/claude-code-hub/extensibility/new-app/' },
       {
         kind: 'text',
@@ -160,8 +156,6 @@ const highlight = (lang: string, text: string) =>
     .split('\n')
     .map((raw) => {
       const esc = raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      if (lang === 'diff' && raw.startsWith('+')) return `<span class="add">${esc}</span>`;
-      if (lang === 'diff' && raw.startsWith('-')) return `<span class="del">${esc}</span>`;
       if (lang === 'js' && raw.trimStart().startsWith('//')) return `<span class="note">${esc}</span>`;
       return esc;
     })
@@ -491,10 +485,6 @@ const highlight = (lang: string, text: string) =>
     overflow-x: auto;
     white-space: pre;
   }
-  .code :global(.add) {
-    color: var(--c-accent-ink);
-  }
-  .code :global(.del),
   .code :global(.note) {
     color: var(--c-muted);
   }

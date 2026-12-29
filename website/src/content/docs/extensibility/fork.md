@@ -1,11 +1,16 @@
 ---
-title: Fork a tool
-description: Run your own copy of a tool's source in place of the built-in tool, or next to it.
+title: Change a built-in tool
+description: Run your own copy of Kanban, Marketplace, Cost or Memory Diagnoser in place of the built-in tool, or next to it. Use it when a mod or an app cannot do the job.
 ---
 
-A fork is your own copy of a tool's source. Use it when the change is too large for a [patch](/claude-code-hub/extensibility/patch/): a new page, a new server route, or changes in many parts of the tool. You keep the tool's server and its API, and change what you need.
+To change what a built-in tool does, you run your own copy of its source: a fork. You then merge each new version yourself, so check first that a smaller way does not work:
 
-The steps below use Kanban. The same steps work for the other tools. For a complete example with screenshots, see [Task board](/claude-code-hub/extensibility/examples/task-board/).
+- A change to how Kanban or the hub page looks, or to its page only: write a [mod](/claude-code-hub/extensibility/mods/). When the part you need has no name in the [mod surface](/claude-code-hub/extensibility/mods/#the-mod-surface), [ask for one](https://github.com/NikiforovAll/claude-code-hub/issues).
+- A tool that does a different job: write an [app](/claude-code-hub/extensibility/new-app/). It can read the same sessions from disk.
+
+A fork is right for a new button in Cost, a new or changed server route, or a new page on the tool's own API.
+
+The steps below use Kanban. The same steps work for the other tools.
 
 | Tool | Repository | Package |
 | --- | --- | --- |
@@ -16,12 +21,12 @@ The steps below use Kanban. The same steps work for the other tools. For a compl
 
 ## 1. Clone the version your hub runs
 
-Clone the repository and check out the tag of the version that your hub runs. Make a branch for your change:
+Clone the repository and check out the tag of the version that your hub runs. The app launcher (<kbd>Ctrl+Alt+A</kbd>) shows the version of each tool. Use it in place of `7.46.0` on this page. Make a branch for your change:
 
 ```bash
 git clone https://github.com/NikiforovAll/claude-code-kanban kanban-fork
 cd kanban-fork
-git checkout -b my-board v4.31.1
+git checkout -b my-board v7.46.0
 npm install
 ```
 
@@ -70,6 +75,23 @@ Each tool is an Express server in `server.js` with a page in `public/`. There is
 
 Do not edit `public/vendor/claude-hub-sdk.js`. Under the hub, the hub serves its own SDK at that path. The file in the repository is used only when the tool runs alone.
 
+### The files of a new page
+
+A fork that replaces only the page changes few files. This is a new board on Kanban's server:
+
+```text
+kanban-fork/
+├── hub-app.json          changed: new id, name, icon and port
+├── server.js             not changed
+├── lib/                  not changed
+└── public/
+    ├── index.html        replaced: the shell of the new page
+    ├── board.js          new: the page (about 820 lines)
+    └── board.css         new: the styles (about 260 lines)
+```
+
+The old `public/app.js` and `public/style.css` stay in the fork, but the new `index.html` does not load them. This keeps a merge of a new version simple.
+
 ## 5. Add it to the hub
 
 Add the fork to the `apps` list in `config.json`. Put it first, so that it is the first tab (<kbd>Alt+1</kbd>):
@@ -95,7 +117,8 @@ kanban and kanban-next both declare capability "terminal"; kanban-next has it. D
 ## 6. Work on the fork
 
 - **A change in `public/`.** Reload the hub page.
-- **A change in the server.** Restart the hub. The hub starts the tool once and does not watch its files.
+- **A change in the server.** Open the app launcher (<kbd>Ctrl+Alt+A</kbd>), select the fork and press <kbd>Ctrl+R</kbd>. The hub does not watch its files.
+- **A change in `hub-app.json`.** Restart the hub.
 - **Logs.** The hub prints the tool's output with the id in front, for example `[kanban-next]`.
 
 ## What the built-in tool gives
@@ -110,10 +133,39 @@ When the fork replaces a built-in tool, the hub and the other tools lose what th
 
 The other built-in tools handle actions: Cost handles `session.cost`, Marketplace handles `project.plugins`, and Memory Diagnoser handles `project.memory`. A fork that replaces one of them must handle the same action, or the buttons that call it in other tools go away. See [The built-in tools](/claude-code-hub/extensibility/reference/built-in/).
 
-A fork next to the original can leave these to the original. Only the first tool in tab order gets a capability. See [One tool per capability](/claude-code-hub/extensibility/overview/#one-tool-per-capability).
+A fork next to the original can leave these to the original. Only the first tool in tab order gets a capability. See [One tool per capability](/claude-code-hub/extensibility/reference/apps-entry/#one-tool-per-capability).
 
 ## Things to know
 
-- **Upgrades.** To get a new version of the tool, merge its tag into your branch, for example `git fetch --tags` and `git merge v4.32.0`. Keep your changes in new files where you can, so the merge has fewer conflicts.
+- **Upgrades.** To get a new version of the tool, merge its tag into your branch, for example `git fetch --tags` and `git merge v<new version>`. Keep your changes in new files where you can, so the merge has fewer conflicts.
 - **The SDK.** Under the hub, the fork always runs the hub's SDK, not the copy in its `public/vendor`. See [The SDK](/claude-code-hub/extensibility/reference/sdk/).
-- **A tool that does a different job.** When the fork keeps little of the original, [write a new app](/claude-code-hub/extensibility/new-app/).
+- **Sharing.** With a new id, a fork is an [app](/claude-code-hub/extensibility/new-app/), and others can install it as one. `ext install` refuses a built-in id.
+
+## A few lines only: patch the package
+
+This is a last resort. A patch applies to one version of the package, so you make it again after an upgrade. Use it when the change is a few lines and you do not want to keep a clone.
+
+1. Make a folder, for example `kanban-patched`, with this `package.json`. Use the exact version that your hub runs:
+
+   ```json
+   {
+     "name": "kanban-patched",
+     "private": true,
+     "bin": { "claude-code-kanban": "node_modules/claude-code-kanban/server.js" },
+     "scripts": { "postinstall": "patch-package --error-on-fail" },
+     "dependencies": { "claude-code-kanban": "7.46.0" },
+     "devDependencies": { "patch-package": "8.0.1" }
+   }
+   ```
+
+   For Kanban, keep `bin`: the hub runs that command to install add-ons and the plugin.
+
+2. Run `npm install`, edit the files in `node_modules/claude-code-kanban`, then save the change with `npx patch-package claude-code-kanban`. Each `npm install` applies it again.
+3. Copy `hub-app.json` and, for Kanban, `mod-surface.json` from `node_modules/claude-code-kanban` to your folder. In `hub-app.json`, put `node_modules/claude-code-kanban/` in front of `run.entry` and `plugin.marketplace`. Keep the `id`.
+4. Point the tool at the folder in the `apps` list, then restart the hub:
+
+   ```json
+   { "id": "kanban", "path": "C:/dev/kanban-patched" }
+   ```
+
+Kanban uses a service worker, so the first load after a change can show the old files. Reload the page.

@@ -1,0 +1,242 @@
+---
+title: Add-ons
+description: Put your own page beside a Claude Code session in Kanban. Make an add-on from an addon.json and a short server, install it, and let it exchange data with the session.
+---
+
+import Shot from '../../../kit/Shot.astro';
+
+An add-on is a web page that sits beside a session in Kanban. Use one for something you want in view while Claude works, such as the git changes of the session's folder or the findings of a review.
+
+An add-on is not a hub app. It has no hub tab, and the hub does not run it: Kanban starts its server the first time you open it and stops it when Kanban stops.
+
+<Shot src="shots/extensibility/git-changes-dock.webp" alt="Kanban with a Claude Code session in the embedded terminal and Changes docked on its right: the working tree is clean, and the recent commits list six not pushed" width={3837} height={2059} />
+
+The hub's registry has three official add-ons:
+
+- [Changes](/claude-code-hub/extensions/git-changes/) shows the session's git changes.
+- [Files](/claude-code-hub/extensions/file-explorer/) shows a tree of the session's folder. It previews a file or opens it as a pane.
+- [Second Opinion](/claude-code-hub/extensibility/examples/second-opinion/) shows the findings of a review beside the code, and sends your decisions to the session.
+
+## Where it shows
+
+An add-on has a place and a scope:
+
+- **Place.** `rail` is a button on the dock rail, the strip of buttons beside the terminal. `pane` is a tab of the session, for a page that needs more width. You can move an add-on, and an update keeps your place.
+- **Scope.** An add-on is in one session or in every session of a config dir. An add-on in one session goes when that session expires.
+
+Kanban fills the page's URL for each session, so one add-on shows each session its own data.
+
+## Make an add-on
+
+The quickest way is to ask Claude. Kanban's plugin has an `addon` skill that writes the page and its server and puts it on the dock:
+
+```text
+/claude-code-kanban:addon build <what the page shows>
+```
+
+To make one yourself, you need three files. This example shows the folder that the session works in.
+
+`addon.json` tells Kanban what to open and how to start it:
+
+```json
+{
+  "manifest": 1,
+  "kind": "addon",
+  "id": "session-folder",
+  "title": "Folder",
+  "icon": "F",
+  "url": "http://localhost:4100/?cwd={cwd}",
+  "run": "node server.js"
+}
+```
+
+`server.js` serves the page. Any stack works. This one is Node with no dependencies:
+
+```js
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const port = Number(process.env.PORT) || 4100;
+const page = fs.readFileSync(path.join(__dirname, 'index.html'));
+
+http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/') return res.writeHead(200, { 'Content-Type': 'text/html' }).end(page);
+  res.writeHead(404).end();
+}).listen(port, '127.0.0.1');
+```
+
+`index.html` reads the folder from its URL and takes the colors of Kanban:
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<title>Folder</title>
+<style>
+  :where(:root) { --color-bg: #fff; --color-text: #222; }
+  body { background: var(--color-bg); color: var(--color-text); font: 14px sans-serif; overflow-wrap: anywhere; }
+</style>
+<p>This session works in <code id="cwd"></code>.</p>
+<script>
+  document.getElementById('cwd').textContent = new URLSearchParams(location.search).get('cwd');
+  addEventListener('message', (e) => {
+    if (e.source !== parent || e.data?.type !== 'cck-show:tokens') return;
+    for (const [name, value] of Object.entries(e.data.tokens)) document.documentElement.style.setProperty(name, value);
+  });
+</script>
+```
+
+In the folder that contains `session-folder`, run this. Then open the add-on from the rail:
+
+```bash
+claude-code-hub ext install ./session-folder
+```
+
+Keep these rules when you add to it:
+
+- Bind the server to `127.0.0.1`, and send no `X-Frame-Options` or `frame-ancestors` header, because Kanban shows the page in a frame.
+- One server answers every session. Send the session or the folder with each request, and keep no "current" one on the server.
+- The dock takes 40% of the terminal area until you drag it, and can be as narrow as 280 px. Let the page wrap at 280 px.
+- While the page has focus, it gets every key press. To give Kanban its keys back, add the script from the [build guide of the `addon` skill](https://github.com/NikiforovAll/claude-code-kanban/blob/main/plugin/plugins/claude-code-kanban/skills/addon/references/build.md).
+
+### The fields of `addon.json`
+
+| Field | Meaning |
+| --- | --- |
+| `url` | The page. Kanban fills `{cwd}`, `{sessionId}` and `{project}` for each session. A `{name}` of your own takes its value from `--param`. The port is fixed: pick one that no other add-on uses |
+| `title`, `icon` | The rail button: the title, and one or two characters |
+| `place` | Where the add-on shows when it is first added: `rail` (the default) or `pane` |
+| `run` | The command that starts the server, run in the add-on's folder with `PORT` set. Kanban runs it only when nothing answers on the port |
+| `agent` | How Claude uses the add-on, in 600 characters or fewer. Kanban's CLI prints it when it adds or lists the add-on |
+| `contract` | The data that the session and the page exchange. See [Exchange data with the session](#exchange-data-with-the-session) |
+| `paramHints` | What each `{name}` of your own is, for example `{"root": "Folder with your meeting notes"}`. The app launcher shows the text when it asks for the value |
+| `requires`, `listing` | As in an [app manifest](/claude-code-hub/extensibility/reference/manifest/#requires) |
+
+## Install an add-on
+
+### From the app launcher
+
+1. Open a session in Kanban, press <kbd>Ctrl+Alt+A</kbd> and type `+`. The **+** at the end of the dock rail opens the same list with add-ons only. The first group shows the add-ons of the registry and the ones that your other sessions use. Text after the `+` filters the list.
+2. Press <kbd>Enter</kbd> to add the selected add-on to the open session. Press <kbd>Ctrl+Enter</kbd> to add it to every session. The **This session** and **Every session** buttons do the same.
+3. The first time, the launcher shows the source and the command that the add-on runs. Confirm it, or press <kbd>Esc</kbd> to go back. If the add-on needs a value, such as a folder, type it in the same step.
+
+The add-on opens after you add it to the session. With no session open, you can add an add-on to every session only.
+
+In the list, these keys work on an add-on that you have:
+
+| Key | Button | Action |
+| --- | --- | --- |
+| <kbd>Enter</kbd> | | Open it |
+| <kbd>Delete</kbd> | **Off this session** | Take it off this session. The hub keeps an add-on that it installed. Any other is deleted with its last session, after a second <kbd>Delete</kbd>. For an add-on in every session, the button is **Off every session** and asks first |
+| <kbd>Ctrl+Enter</kbd> | **Every session** | Move it from single sessions to every session, after a confirm |
+| <kbd>Shift+Delete</kbd> | **Uninstall** | Remove it from the hub and from each session of this config dir that has it, after a confirm |
+
+### From a terminal
+
+`ext install` takes a registry name, a `github:` source or a local folder:
+
+```bash
+claude-code-hub ext install git-changes
+claude-code-hub ext install ./my-addon
+```
+
+This puts the add-on in every session of one config dir: `--dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`. When Kanban runs, it shows the add-on at once. For another config dir, run `ext install <id>` with that `--dir`.
+
+To put it in one session only, run this in that session, with Kanban running:
+
+```bash
+claude-code-hub ext install git-changes --scope session
+```
+
+The first install asks for your consent, and a command that Claude runs has no terminal to ask on. Check the source, then add `--yes`. Or run it in your own terminal with `--session <id>`.
+
+The hub gets the code once. Run the same command in each session that needs the add-on. From another terminal, name the session with `--session <id>`. When a session expires, the add-on leaves it, but `ext list` still shows the add-on.
+
+An add-on has one scope. To move it from single sessions to every session, run `ext install <id> --from-sessions`. For the other way, run `ext remove <id>` and install it again.
+
+If the URL needs a value, give it with `--param <name>=<value>`, once for each value.
+
+### Update or remove it
+
+- **Update.** `claude-code-hub ext update <id>` gets the latest code of an add-on from GitHub and updates its entry in Kanban. Then restart its server: <kbd>Ctrl+R</kbd> on its row under Kanban in the app launcher. An add-on in single sessions keeps its entry in each one. If its `addon.json` changed, run the install command there again.
+- **Remove.** `claude-code-hub ext remove <id>` takes it out of Kanban in the config dir, removes its entry from the hub, and deletes the clone of an add-on from GitHub. <kbd>Ctrl+D</kbd>, pressed twice, on its row in the app launcher only takes it out of Kanban.
+
+## Exchange data with the session
+
+A page that only shows things needs nothing more. When Claude must send something to the page, or you must answer in it, give the add-on a **contract**. The contract is a part of `addon.json` that lists what Claude can send and what you can send back.
+
+Kanban checks each message against the contract, keeps the data of each session apart, and delivers your answers. Your server needs no route for it.
+
+This contract is for a page that shows findings and asks for a decision on each one:
+
+```json
+"agent": "Send each finding as one `finding`. When the answers arrive, fix the ones marked fix.",
+"contract": {
+  "version": 1,
+  "data": { "type": "object", "properties": { "title": { "type": "string" } } },
+  "inputs": {
+    "finding": {
+      "description": "One finding of the reviewer",
+      "actions": ["decide"],
+      "schema": { "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
+    }
+  },
+  "actions": {
+    "decide": {
+      "description": "Fix or skip",
+      "schema": { "type": "object", "required": ["choice"], "properties": { "choice": { "enum": ["fix", "skip"] } } }
+    },
+    "close": { "description": "The user is done" }
+  }
+}
+```
+
+| Part | Meaning |
+| --- | --- |
+| `data` | What the page shows all the time, as a JSON Schema. Claude replaces it as a whole. Leave it out when there is none |
+| `inputs` | The kinds of request that Claude can send. Each request stays open until you answer it. `actions` lists the answers it takes |
+| `actions` | What the page can send. An action that an input lists answers a request. Any other action, such as `close`, stands alone. With no `schema`, it carries no data |
+
+### What happens in a session
+
+1. Claude runs [`addon describe`](https://nikiforovall.blog/claude-code-kanban/reference/cli/#addon-describe) to read the contract, with an example file.
+2. Claude sends the data and the requests with [`addon send`](https://nikiforovall.blog/claude-code-kanban/reference/cli/#addon-send). The page shows them.
+3. You answer in the page and send all the answers together.
+4. The session gets one prompt that names a file with your answers. When Kanban can only paste the prompt into the terminal, press <kbd>Enter</kbd> there. Claude can read the answers again with [`addon read`](https://nikiforovall.blog/claude-code-kanban/reference/cli/#addon-read).
+
+### In the page
+
+Copy [`cck-addon.js`](https://github.com/NikiforovAll/claude-code-hub/blob/main/examples/second-opinion/cck-addon.js) into the add-on, serve it, and load it with a `<script>`:
+
+```js
+const addon = CckAddon.connect();
+addon.onState(({ sessionId, record }) => render(sessionId, record));
+addon.onAvailable((yes) => showOffline(!yes));
+
+sendButton.onclick = async () => {
+  const r = await addon.push([{ action: 'decide', request: 'r1', data: { choice: 'fix' } }]);
+  if (!r.ok) showErrors(r.errors);
+  else if (!r.delivered) offerRetry(() => addon.deliver(r.push));
+};
+```
+
+- `record` is `{ rev, data, requests, pushes }`. Each request has a `state` of `open`, `answered` or `withdrawn`. Draw the page from the record each time it changes.
+- `onAvailable` gives `false` when the page is open outside Kanban or has no contract.
+- `delivered` is `false` when no session got the answers yet. Kanban has saved them, and `deliver` sends them again. It is `'terminal'` when Kanban pasted the prompt into the terminal, so tell the user to press <kbd>Enter</kbd> there.
+- Call `push` from a click or a key press in the page. Kanban refuses it at other times.
+- A page on the rail can stay on screen when you go to another session. The next state then has another `sessionId`, so keep what the user typed by session.
+
+### Limits
+
+- A contract holds at most 8 KB, 20 inputs and 20 actions. Each input and action has a `description` of 200 characters or fewer.
+- A schema is JSON Schema draft-07, without `pattern`, `patternProperties` and `format`. A `$ref` must start with `#`.
+- After you change the contract, install the add-on again.
+
+[Second Opinion](/claude-code-hub/extensibility/examples/second-opinion/) uses all of this. Read it as the full example.
+
+## Limits and trust
+
+- An add-on's server runs as you, with no sandbox. Install only an add-on whose source you trust. See [Trust](/claude-code-hub/extensibility/extensions/#trust).
+- An add-on cannot bring a Claude Code plugin. Publish its skills as [an extension of their own](/claude-code-hub/extensibility/skills/).
+- The buttons of the dock and the keys that move between add-ons are in [Add-ons in the dock](https://nikiforovall.blog/claude-code-kanban/guides/show-cards-use/#add-ons-in-the-dock) in the Kanban docs.

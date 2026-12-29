@@ -1,22 +1,35 @@
 # Extend the hub
 
-The hub runs each tool from a folder. An entry in the `apps` list of `config.json` points the hub at your folder, so you change or add a tool and leave the hub as it is. This file holds the mechanism. Each section names the docs page with the full rules, under `https://nikiforovall.blog/claude-code-hub/`.
+Pick the kind first, then read its page. Pages are under `https://nikiforovall.blog/claude-code-hub/`. The sections after the table are for an app or a changed built-in tool, because the hub runs both from an `apps` entry.
 
-## Pick the way
+## Pick the kind
 
-| Way | Use it when | You keep | Page |
+Ask these questions in order and stop at the first yes. When a request has two parts, ask them for each part.
+
+| # | Question | Kind | Page |
 |---|---|---|---|
-| Patch | A few lines of a published tool change | A wrapper project: the npm package pinned to the hub's exact version, `patch-package`, a `hub-app.json` | `extensibility/patch/`, example `extensibility/examples/compact-rows/` |
-| Fork | A new page, a new route, or changes in many parts of a tool | A clone of the tool's repo at the tag the hub runs, with a new or the same id | `extensibility/fork/`, example `extensibility/examples/task-board/` |
-| New app | The tool does a different job | Your own server, page and manifest | `extensibility/new-app/`, example `extensibility/examples/inspector/` |
+| 1 | Is it a page inside Kanban, beside a session's terminal? | **Add-on**: `addon.json` and a server that Kanban starts. On the dock rail, or a tab in Kanban's own tab row | `extensibility/add-ons/`, example `extensibility/examples/second-opinion/` |
+| 2 | Can CSS, a color theme or a little JS in the hub page or Kanban do it, with no server change? | **Mod**: `mod.json`. CSS and JS reach only the hub page and Kanban, a theme reaches every tool | `extensibility/mods/` |
+| 3 | Does it do a different job from the built-in tools, on a screen of its own? | **App**: `hub-app.json` and a server that the hub starts, in a hub tab | `extensibility/new-app/`, example `extensibility/examples/inspector/` |
+| 4 | Is it only for Claude Code, with no page: skills, hooks, commands, subagents or an MCP server? | **Skills**: `mod.json` with a `plugin` and `"targets": {}` | `extensibility/skills/` |
+| 5 | Every answer is no | **Change a built-in tool**: a fork, with an `apps` entry that has a `path` | `extensibility/fork/` |
 
-Start with a patch. Move to a fork when the patch grows or breaks on each upgrade. A patch can stop applying when the pinned version changes, and `npm install` still succeeds unless the `postinstall` script has `--error-on-fail`.
+- A hub tab that follows the open session is an app: it subscribes to `session.changed`. So is a view over all sessions, which reads the transcripts in `<CLAUDE_CONFIG_DIR>/projects`.
+- A new control or view in Cost, Marketplace or Memory, and any server route, is a change to a built-in tool.
+- An app can bring a mod and skills, and a mod can bring skills. An add-on ships alone: make its skills a second extension, with an `ext install` of its own.
+- Build an add-on with the skill of Kanban's plugin, `/claude-code-kanban:addon build <what the page shows>`. It writes the page, the server and the `addon.json`, and puts the add-on on the dock. Run `claude-code-hub ext install <dir>` only for an add-on that is not on the dock yet.
+- A theme to share is a mod with `themes`. A theme that only this user will use goes in `themes.json`: [`themes.md`](themes.md).
+- Patching the npm package is the last resort of a built-in tool change, for a few lines: the last section of `extensibility/fork/`.
+
+Tell the user which kind you picked and why before you write files.
 
 ## The apps entry
 
 `<hub-dir>/config.json` (`--hub-dir`, else `CLAUDE_HUB_DIR`, else `~/.claude-hub`) has `apps: [{id, path?, enabled?, port?}]`. Page: `extensibility/reference/apps-entry/`. The other keys of the file (`configDirs`, `activeConfigDir`, `terminal`, `keys`) are in `reference/configuration/#the-config-file`, and `keys` in [`keys.md`](keys.md); keep them as they are.
 
-To configure an extension:
+An entry points the hub at your folder, so you add or change a tool and leave the hub as it is.
+
+For a new app, run `npm install` in its folder, then `claude-code-hub ext install <dir>`: it writes the entry and installs the app's plugin. Then restart the hub. Edit the list by hand for a fork with a built-in id, the tab order or a port:
 
 1. Open `config.json` and add the `apps` key if it is not there.
 2. Add one entry per change:
@@ -24,14 +37,14 @@ To configure an extension:
    ```json
    {
      "apps": [
-       { "id": "kanban-patched", "path": "C:/dev/kanban-patched" },
+       { "id": "kanban-next", "path": "C:/dev/kanban-fork" },
        { "id": "kanban", "enabled": false },
        { "id": "inspector", "path": "C:/dev/inspector", "port": 3560 }
      ]
    }
    ```
 
-   The first two entries replace Kanban: the patched copy runs under its own id, and the original is off, so the copy gets Kanban's capabilities. A built-in id with a `path` does the same in one entry (see the rules below). The third adds a new app as a tab, on a fixed port. To run a fork next to the original, keep `{ "id": "kanban" }` enabled.
+   The first two entries replace Kanban: the fork runs under its own id, and the original is off, so the fork gets Kanban's capabilities. A built-in id with a `path` does the same in one entry (see the rules below). The third adds a new app as a tab, on a fixed port. To run a fork next to the original, keep `{ "id": "kanban" }` enabled.
 3. Make the `id` in the folder's `hub-app.json` the same as the entry's `id`, or the hub skips the app.
 4. Run `npm install` in the app folder.
 5. Restart the hub, because it reads the list at startup only. The startup log names each skipped app and why, and each conflict.
@@ -62,7 +75,7 @@ After a server change, restart the app: `Ctrl+Alt+A`, select it, `Ctrl+R`. After
 
 `hub-app.json` declares how to run the app and what it offers: `manifest: 1`, `id`, `name`, `icon` (a Lucide name), `run.entry` (inside the folder; a path into `node_modules` is fine), `run.defaultPort`, `loading.verbs`, `publishes`, `actions.handles`, `provides`, `keys.keeps`, `plugin` (`{marketplace, name, install?}` of a Claude Code plugin the app ships; the app launcher shows its state), `requires` (`{hub, node, apps}`), `listing` (the text of its registry page). To share an app, package it as an extension: [`extensions.md`](extensions.md). The hub reads it before the app runs and skips the app, with a log line, when it breaks a rule. Page: `extensibility/reference/manifest/`.
 
-The npm packages of the built-in tools do not ship `hub-app.json`. A patch or fork starts from the tool's manifest in its GitHub repo and changes `id`, `name` and `run.entry`. Page for what each built-in declares: `extensibility/reference/built-in/`.
+A fork starts from the tool's own `hub-app.json`, at the root of its repo and its npm package, and changes `id`, `name` and `run.defaultPort` to run next to the original. Page for what each built-in declares: `extensibility/reference/built-in/`.
 
 ## The SDK
 
@@ -88,7 +101,7 @@ A replacement must keep what the original gave, or the other tools lose it: Kanb
 
 ## Check
 
-An extension is done when:
+An app or a fork is done when:
 
 - The hub startup log shows `<id> runs from <folder>` and no skip or conflict line for it.
 - Its tab shows at the expected `Alt+N` (`⌃⌥N` on macOS), and what it publishes, handles or provides reaches the other tools.

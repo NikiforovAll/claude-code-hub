@@ -28,7 +28,7 @@ description: Every field of hub-app.json and the validation rules.
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `manifest` | Yes | The format version. Now `1` |
-| `id` | Yes | The app id, `^[a-z][a-z0-9-]{0,31}$`. Must be the id of the `apps` entry. `hub` is reserved |
+| `id` | Yes | The app id, `^[a-z][a-z0-9-]{0,31}$`. Must be the id of the `apps` entry. Do not use `hub`: it is the name of the hub page |
 | `name` | No | The tab name. Default: the id |
 | `icon` | No | A [Lucide](https://lucide.dev/icons/) icon name |
 | `run.entry` | Yes | The server script, relative to the app folder. Must be inside the folder. A path into `node_modules` is allowed |
@@ -76,7 +76,7 @@ Each field is a path on the provider's own origin that starts with `/`. With no 
 "keys": { "keeps": ["ctrl+alt+n", "ctrl+alt+r", "ctrl+alt+s"] }
 ```
 
-The hub does not bind a kept combo. Kanban keeps <kbd>Ctrl+Alt+N</kbd>, <kbd>Ctrl+Alt+R</kbd> and <kbd>Ctrl+Alt+S</kbd>.
+The hub does not bind a kept combo. Kanban keeps more than these three: see `keys.keeps` in its [`hub-app.json`](https://github.com/NikiforovAll/claude-code-kanban/blob/main/hub-app.json).
 
 ## Plugin
 
@@ -98,7 +98,7 @@ The hub does not bind a kept combo. Kanban keeps <kbd>Ctrl+Alt+N</kbd>, <kbd>Ctr
 
 `claude-code-hub ext install <id>` installs the plugin in a config dir (`--dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`). With no `install`, it registers the marketplace folder and installs the plugin with the claude CLI.
 
-The launcher shows the installed version. When the plugin is not installed, is disabled, or is not the version the app ships, it shows a ⚠, and a click copies the `ext install` command for the active config dir.
+The launcher shows the installed version. When the plugin is not installed, is disabled, or is not the version the app ships, it shows a ⚠. A click opens the update window, which runs `ext install` for you.
 
 ## Mod
 

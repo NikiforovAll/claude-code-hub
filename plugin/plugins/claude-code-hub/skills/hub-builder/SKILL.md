@@ -1,6 +1,6 @@
 ---
 name: hub-builder
-description: Build on and extend Claude Code Hub. Use when the user wants to patch or fork a built-in tool (Kanban, Cost, Marketplace, Memory), write a new app for a hub tab, find, install, manage or develop an Extension (`claude-code-hub ext`), connect apps through topics and actions, make a custom color theme, configure the hub (flags, config dirs, token, hub keyboard shortcuts), or fix a hub problem.
+description: Build on and extend Claude Code Hub. Use when the user wants to make an extension (an add-on beside a Kanban session, a mod, an app in a hub tab, or skills to share), change a built-in tool (Kanban, Cost, Marketplace, Memory), find, install, update or remove an extension (`claude-code-hub ext`), connect apps through topics and actions, make a custom color theme, configure the hub (flags, config dirs, token, hub keyboard shortcuts), or fix a hub problem.
 ---
 
 # Hub builder
@@ -17,8 +17,8 @@ The files under `references/` ship with the installed hub, so they match its ver
 
 | Case | Page |
 |---|---|
-| Extend the hub: patch or fork a built-in tool, write a new app, configure the `apps` entry, the manifest, the SDK, topics, actions, capabilities | [`references/extensibility.md`](references/extensibility.md). It names the docs page for each part |
-| Find, install, manage or develop an Extension (`claude-code-hub ext`) | [`references/extensions.md`](references/extensions.md) |
+| Make something new or change a tool: pick add-on, mod, app, skills or a built-in tool change. Also the `apps` entry, the manifest, the SDK, topics, actions, capabilities | [`references/extensibility.md`](references/extensibility.md). It names the docs page for each part |
+| Find, install, update, remove or share an extension (`claude-code-hub ext`), and the edit loop of a linked one | [`references/extensions.md`](references/extensions.md) |
 | The wire messages of the hub protocol | `reference/protocol/`, then `reference/architecture/` for processes and ports |
 | Start the hub, open it with its token, install it as an app | `getting-started/` |
 | Flags, environment variables, `config.json`, the files the hub writes | `reference/configuration/` |
@@ -29,4 +29,4 @@ The files under `references/` ship with the installed hub, so they match its ver
 | The embedded terminal in Kanban | `guides/terminal/` |
 | The project palette | `guides/projects/` |
 | Something is broken | `reference/troubleshooting/` |
-| Make a custom color theme, or change a built-in one | [`references/themes.md`](references/themes.md) |
+| Make a color theme for this user, or change a built-in one. A theme to share is a mod: `references/extensibility.md` | [`references/themes.md`](references/themes.md) |

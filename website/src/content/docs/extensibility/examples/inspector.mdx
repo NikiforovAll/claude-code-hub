@@ -1,12 +1,12 @@
 ---
 title: Inspector
-description: A worked new-app example. A separate tab that shows the turns, tool calls and token use of one Claude Code session, and follows the session that you open in Kanban.
+description: A worked app example. A separate tab that shows the turns, tool calls and token use of one Claude Code session, and follows the session that you open in Kanban.
 ---
 
 import Shot from '../../../../kit/Shot.astro';
 import Lightbox from '../../../../kit/Lightbox.astro';
 
-The Inspector is a new app. It does not change a built-in tool: it runs in its own tab and reads the session transcripts from disk. It follows the steps in [Write a new app](/claude-code-hub/extensibility/new-app/). Its source is in [`examples/inspector`](https://github.com/NikiforovAll/claude-code-hub/tree/main/examples/inspector) in the hub repository.
+The Inspector is an app. It does not change a built-in tool: it runs in its own tab and reads the session transcripts from disk. It follows the steps in [Apps](/claude-code-hub/extensibility/new-app/). Its source is in [`examples/inspector`](https://github.com/NikiforovAll/claude-code-hub/tree/main/examples/inspector) in the hub repository.
 
 <Shot src="shots/extensibility/inspector-hub.webp" alt="The Inspector in the hub: the session Rate limit for the orders API, a chart of the context size per turn with a compaction line, the first turns with their tool calls, and a card with the skills and MCP tools that the session used" width={2880} height={1620} />
 
@@ -47,7 +47,7 @@ The Inspector follows the hub theme in light and dark mode:
 | Cost | The **Cost** button calls `hub.invoke('session.cost', { session })`. It shows only when `hub.can('session.cost')` is true |
 | The hub | `bindTheme` and `onThemes` for the theme, `onActive` to reload when the tab comes on screen. The SDK opens links to other sites outside the hub |
 
-See step 4 of [Write a new app](/claude-code-hub/extensibility/new-app/#4-connect-the-page) for the code.
+See step 4 of [Apps](/claude-code-hub/extensibility/new-app/#4-connect-the-page) for the code.
 
 ## The server API
 

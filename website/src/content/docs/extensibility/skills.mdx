@@ -1,0 +1,107 @@
+---
+title: Skills
+description: Share skills and hooks for Claude Code as a hub extension, alone or together with a mod or an app.
+---
+
+Skills and hooks reach Claude Code in a plugin. As an extension, the plugin installs, updates and goes away with the same `ext` commands as the other kinds. Use this kind when Claude needs new instructions or hooks, and there is nothing to show on a page.
+
+You do not need the hub to share a plugin: Claude Code can install one from any marketplace. Make it an extension when it is for people who run the hub, so that they can find it in the [registry](/claude-code-hub/extensions/) and install it from the app launcher.
+
+## Share skills alone
+
+The folder holds a `mod.json` and a Claude Code marketplace with one plugin:
+
+```text
+review-notes/
+├── mod.json
+└── plugin/
+    ├── .claude-plugin/marketplace.json
+    └── plugins/review-notes/
+        ├── .claude-plugin/plugin.json
+        └── skills/review-notes/SKILL.md
+```
+
+`mod.json` names the plugin and leaves `targets` empty, because there is no page to change:
+
+```json
+{
+  "manifest": 1,
+  "kind": "mod",
+  "id": "review-notes",
+  "title": "Review notes",
+  "targets": {},
+  "plugin": { "marketplace": "plugin", "name": "review-notes" },
+  "requires": { "hub": "1.45.0" },
+  "listing": { "tagline": "A skill that reviews your changes" }
+}
+```
+
+`plugin/.claude-plugin/marketplace.json` lists the plugin. Pick a marketplace name that no other marketplace uses:
+
+```json
+{
+  "name": "review-notes-market",
+  "owner": { "name": "Your name" },
+  "plugins": [{ "name": "review-notes", "source": "./plugins/review-notes" }]
+}
+```
+
+Claude Code copies the plugin's folder into its cache. Keep every file that a skill or a hook runs inside that folder.
+
+Hubs older than 1.45.0 ignore `plugin`, so ask for that version in `requires`.
+
+`plugin.json` names the plugin. The name is the one in `marketplace.json` and `mod.json`:
+
+```json
+{ "name": "review-notes", "version": "0.1.0", "description": "Reviews your changes" }
+```
+
+`SKILL.md` holds the skill. See [Skills in the Claude Code docs](https://code.claude.com/docs/en/skills).
+
+Install it from the folder that holds `review-notes`:
+
+```bash
+claude-code-hub ext install ./review-notes
+```
+
+Then start a new Claude Code session. The skill is there.
+
+### The hub lists it as a mod
+
+This kind uses a `mod.json`, so some messages call it a mod:
+
+- `ext install` ends with "Restart the hub to load the change." The skills do not need the restart. They need a new Claude Code session.
+- The app launcher shows the kind as **mod + skills**, and the [registry](/claude-code-hub/extensions/) shows a **Skill** and a **Mod** badge. Its registry page asks for a hub restart too.
+- The switches that [turn mods off](/claude-code-hub/extensibility/mods/#turn-mods-off) do not turn the skills off. Use `ext remove`.
+
+## Bring skills with a mod or an app
+
+When the skills belong to a page, ship them with it. One `ext install` then adds both, and `ext remove` takes both away. The `plugin` field is the same in each manifest:
+
+- **A mod** names the plugin in its `mod.json`, next to its `targets`. The [Projects](/claude-code-hub/guides/project-leads/) extension does this: it marks a lead session in Kanban and has the skills that make a session a lead.
+- **An app** names it in its `hub-app.json`. See [Bring a plugin or a mod](/claude-code-hub/extensibility/new-app/#bring-a-plugin-or-a-mod).
+
+An add-on cannot bring a plugin. Publish two extensions: the add-on, and its skills as a `mod.json` like the one above.
+
+## One config dir for each install
+
+Claude Code loads plugins per config dir. `ext install`, `ext update` and `ext remove` work on one: `--dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`. To use the skills in another one too:
+
+```bash
+claude-code-hub ext install review-notes --dir ~/.claude-work
+```
+
+After you edit a skill, run `claude-code-hub ext update review-notes` and start a new session. Claude Code runs the copy in its cache, so it does not see the edit before that.
+
+## Trust
+
+A plugin can run hooks in each session of its config dir, with your rights. `ext install` names the plugin and asks first:
+
+```text
+  review-notes from github:someone/review-notes at 3f2a1c9
+  It runs with your rights:
+    Claude Code plugin review-notes@review-notes-market, in your sessions
+  Install it? [y/N]
+```
+
+See [Trust](/claude-code-hub/extensibility/extensions/#trust) for the rules that apply to every kind.

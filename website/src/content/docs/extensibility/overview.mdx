@@ -1,69 +1,45 @@
 ---
-title: Overview
-description: The ways to change the hub, from a mod that changes how a tool looks to a new app. Pick the smallest one that does the job.
+title: Choose a kind
+description: Four ways to extend the hub, add-ons, mods, apps and skills, and the questions that tell you which one to use.
 ---
 
-import WaysToExtend from '../../../components/diagrams/WaysToExtend.astro';
+import KindMap from '../../../components/diagrams/KindMap.astro';
 
-Pick the smallest way that does the job:
+You can extend the hub in four ways, from one page beside a session to a full tool.
 
-| To | Use |
-| --- | --- |
-| Change how the hub or a tool looks, or add a small touch to it | A [mod](/claude-code-hub/extensibility/mods/): CSS, a little JS and color themes |
-| Show a page next to Kanban's terminal that follows the open session | An [add-on](/claude-code-hub/extensibility/extensions/#add-ons) on the dock rail |
-| Change what a tool does | A [patch](/claude-code-hub/extensibility/patch/), or a [fork](/claude-code-hub/extensibility/fork/) when the patch grows |
-| Add a tool that does a different job | A [new app](/claude-code-hub/extensibility/new-app/) in a tab of its own |
+<KindMap />
 
-To share any of them, make it an [extension](/claude-code-hub/extensibility/extensions/). `claude-code-hub ext install` adds it to the hub, and the [Extensions page](/claude-code-hub/extensions/) lists the ones you can install.
+To pick one, read this table from the top and stop at the first "yes". If your idea has two parts, do this for each part.
 
-## Change or add a tool
+| Question | Use | What you get |
+| --- | --- | --- |
+| Is it a page inside Kanban, beside a session's terminal? A hub tab that follows the session is an app | [Add&#8209;on](/claude-code-hub/extensibility/add-ons/) | A page that follows the session, on the dock rail (the strip of buttons beside the terminal) or in a tab of the session |
+| Can CSS, a color theme or a little JS in the hub page or Kanban do it, with no change in a server? | [Mod](/claude-code-hub/extensibility/mods/) | Code that the page loads. A theme reaches every tool |
+| Does it do a different job from the built-in tools, on a screen of its own? | [App](/claude-code-hub/extensibility/new-app/) | A tool with its own server, in a hub tab |
+| Is it only for Claude Code, with no page: skills, hooks, commands, subagents or an MCP server? | [Skills](/claude-code-hub/extensibility/skills/) | A Claude Code plugin, with no page |
 
-The hub runs each tool from a folder. An entry in `config.json` can point a tool at your own folder, so you can change a tool and keep the hub as it is. There are three ways to do it, from the smallest change to the largest:
+If every answer is "no", [change a built-in tool](/claude-code-hub/extensibility/fork/). You then keep your own copy of the tool and update it yourself.
 
-<WaysToExtend />
+A color theme that only you use needs no extension. See [Make a custom color theme](/claude-code-hub/guides/themes/).
 
-- A [patch](/claude-code-hub/extensibility/patch/) changes a few lines in the published package.
-- A [fork](/claude-code-hub/extensibility/fork/) changes any part of the tool's source.
-- A [new app](/claude-code-hub/extensibility/new-app/) changes nothing in the existing tools.
+An **extension** is the package for any of the four: a folder that `claude-code-hub ext install` adds, updates and removes. An app can bring a mod and skills, and a mod can bring skills. An add-on ships alone, so publish its mod or its skills as a second extension. See [Install and share](/claude-code-hub/extensibility/extensions/).
 
-Start with a patch. When the patch gets large or breaks on each upgrade, go to a fork. When the tool you want does a different job, write a new app.
+## Compare the kinds
 
-### Point the hub at your folder
+| | Add-on | Mod | App | Skills |
+| --- | --- | --- | --- | --- |
+| **Where it shows** | Kanban's dock rail, or a tab of the session | Inside the hub page or Kanban. Themes: every tool | A hub tab | Claude Code sessions |
+| **Manifest** | `addon.json` | `mod.json` | `hub-app.json` | `mod.json` with a `plugin` and empty `targets` |
+| **What runs it** | Kanban starts its server when you first open it | The page loads it. It has no server | The hub starts its server | Claude Code |
+| **Who gets it** | One session, or every session of a config dir | The whole hub | The whole hub | One config dir for each install |
+| **After the install** | Nothing to restart | Restart the hub | Restart the hub | Start a new Claude Code session |
+| **Can also bring** | Nothing | Skills | Skills and a mod | Nothing |
+| **What it can do** | Its server runs as you | Its JS has the rights of the page. In Kanban, it can read the terminal token | Its server runs as you | Its hooks run as you |
+| **Example** | [Second Opinion](/claude-code-hub/extensibility/examples/second-opinion/) | [Christmas](/claude-code-hub/extensibility/mods/#the-christmas-mod) | [Inspector](/claude-code-hub/extensibility/examples/inspector/) | The plugins of [Cost](/claude-code-hub/extensions/cost/) and [Memory Diagnoser](/claude-code-hub/extensions/memory/) |
 
-Each way ends with an entry in the `apps` list of `config.json`:
+## Words that are not kinds
 
-```json
-{
-  "apps": [
-    { "id": "kanban-patched", "path": "C:/dev/kanban-patched" },
-    { "id": "kanban", "enabled": false }
-  ]
-}
-```
-
-- `path` is the folder of your tool. It can be any folder on the machine. A relative `path` starts from the folder of `config.json`. The hub does not expand `~`, so write the full path.
-- `id` must be the same as the `id` in the folder's `hub-app.json`.
-- To replace a built-in tool, use its id, for example `kanban`. To run your tool next to the original, give it a new id.
-
-Restart the hub after you edit the file. See [The config file](/claude-code-hub/reference/configuration/#the-config-file) for the other keys.
-
-### One tool per capability
-
-Only one tool gets the embedded terminal and the project list: the first enabled tool in tab order that declares it in `provides`. If your tool and the original both declare them, the hub logs a message at startup. Turn one off, or put the one you want first.
-
-<kbd>Alt+1</kbd> to <kbd>Alt+9</kbd> follow the tab order, so the tool you put first is also <kbd>Alt+1</kbd>. On macOS, the keys are <kbd>⌃⌥1</kbd> to <kbd>⌃⌥9</kbd>, and the tab examples in these pages work the same way.
-
-## Reference
-
-- [The apps entry and the launch](/claude-code-hub/extensibility/reference/apps-entry/)
-- [The app manifest](/claude-code-hub/extensibility/reference/manifest/)
-- [The SDK](/claude-code-hub/extensibility/reference/sdk/)
-- [Connect to other tools](/claude-code-hub/extensibility/reference/connect/)
-- [The built-in tools](/claude-code-hub/extensibility/reference/built-in/)
-- [Hub protocol v1](/claude-code-hub/reference/protocol/), the full contract
-
-## Examples
-
-- [Compact session rows](/claude-code-hub/extensibility/examples/compact-rows/): a patch that changes the Kanban session list to two-line rows.
-- [Task board](/claude-code-hub/extensibility/examples/task-board/): a fork that keeps the Kanban server and replaces its page with a new board.
-- [Inspector](/claude-code-hub/extensibility/examples/inspector/): a new app that shows the turns, tool calls and token use of one session.
+- **Feature.** A part of the hub that is off until you [turn it on](/claude-code-hub/extensibility/extensions/#features). Only the hub ships features.
+- **Fork.** Your own copy of a built-in tool's source, which the hub runs in place of the tool or next to it. With a new id, it is an app, and you can share it as one.
+- **Patch.** A few changed lines in a built-in tool's npm package. It is a last resort for [changing a built-in tool](/claude-code-hub/extensibility/fork/#a-few-lines-only-patch-the-package).
+- **Standalone.** A tool that runs with no hub. Every app must be able to do this.

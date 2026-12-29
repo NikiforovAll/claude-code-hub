@@ -29,7 +29,7 @@ The `apps` list in `config.json` (in the hub folder, `~/.claude-hub` by default)
 | `enabled` | boolean | Optional. `false` turns the app off: no process, no tab, no port, and its actions and capabilities go to no one |
 | `port` | integer | Optional. The proxy port, 1 to 65535. See [Ports](#ports) |
 | `hidden` | boolean | Optional. `true` keeps the app out of the tab keys: it gets no <kbd>Alt</kbd>+number key and <kbd>Ctrl+Alt+Left</kbd>/<kbd>Right</kbd> skip it. It still runs, shows in the app launcher, and opens from the launcher or an action |
-| `deferredStart` | boolean | Optional. `true` does not start the app with the hub. Start it from the app launcher with <kbd>Ctrl+S</kbd> or its **▶** button |
+| `deferredStart` | boolean | Optional. `true` does not start the app with the hub. It starts when you first open it, or from the app launcher with <kbd>Ctrl+S</kbd> or its **▶** button |
 | `source` | string | Written by [`ext install`](/claude-code-hub/extensibility/extensions/). It marks the entry as an extension. `"local"` is a folder on this machine, and the app launcher shows a **linked** badge. `"github:<owner>/<repo>[/<folder>]"` is a clone in `<hub dir>/extensions`. The hub does not use it to run the app |
 | `ref`, `sha` | string | Written by `ext install` for an extension from GitHub: the branch or commit it follows, and the commit it runs |
 
@@ -41,8 +41,27 @@ The `apps` list in `config.json` (in the hub folder, `~/.claude-hub` by default)
 2. **Replace.** An entry with a built-in id and a `path` runs that folder in place of the built-in app.
 3. **Add.** An entry with a new id must have a `path`. Without one, the hub logs `Unknown app "<id>" ... has no "path", ignored`.
 4. **Id match.** The `id` in the folder's `hub-app.json` must be the entry's `id`. Otherwise the hub skips the app.
-5. **First wins.** When two enabled apps declare the same capability, action or port, the first in tab order gets it. The hub logs each case at startup, for example: `kanban-next and kanban both declare capability "terminal"; kanban-next has it. Disable one of them.`
+5. **First wins.** When two enabled apps declare the same capability, action or port, the first in tab order gets it. The hub logs each case at startup, for example: `kanban and kanban-next both declare capability "terminal"; kanban-next has it. Disable one of them.`
 6. **Restart.** The hub reads the list at startup only.
+
+### Point the hub at your folder
+
+To run a tool of your own, add an entry with its folder:
+
+```json
+{
+  "apps": [
+    { "id": "kanban-next", "path": "C:/dev/kanban-fork" },
+    { "id": "kanban" }
+  ]
+}
+```
+
+To replace a built-in tool, use its id, for example `kanban`. To run your tool next to the original, give it a new id. Then restart the hub. See [The config file](/claude-code-hub/reference/configuration/#the-config-file) for the other keys.
+
+### One tool per capability
+
+Only one tool gets the embedded terminal and the project list: the first enabled tool in tab order that declares it in `provides`. If your tool and the original both declare one, turn one off, or put the one you want first.
 
 ### Startup log lines
 

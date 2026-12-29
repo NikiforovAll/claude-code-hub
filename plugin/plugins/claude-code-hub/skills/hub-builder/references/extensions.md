@@ -1,6 +1,6 @@
 # Extensions
 
-An extension is a hub app that the hub does not ship: a folder with a `hub-app.json`, often with a Claude Code plugin, and with a mod when `mod` names its folder (`extensibility/reference/manifest/#mod`). A mod with skills or hooks and no tab is a `mod.json` with a `plugin` (`extensibility/mods/#bring-a-plugin`). Page: `extensibility/extensions/`.
+An extension is a folder that `claude-code-hub ext` installs, updates and removes: an add-on (`addon.json`), a mod (`mod.json`), an app (`hub-app.json`) or skills (`mod.json` with a `plugin`). To make one, pick its kind in [`extensibility.md`](extensibility.md#pick-the-kind). Page: `extensibility/extensions/`.
 
 - `ext install <name>` finds the extension in the registry and installs the GitHub source it lists, as below. For a folder in the current dir, use `./<name>`.
 - `ext install github:<owner>/<repo>[/<folder>][@<commit or branch>]` clones it into `<hub dir>/extensions/<id>` (needs `git`), installs its npm dependencies with install scripts off, and installs its plugin.
@@ -18,7 +18,7 @@ Fetch the registry index, `https://nikiforovall.blog/claude-code-hub/extensions.
 
 1. **Trust.** An extension runs as the user with no sandbox, and its plugin can run hooks in every Claude Code session. Tell the user that, name the repository and the plugin, and wait for a yes.
 2. **Run** the entry's `install` command, `claude-code-hub ext install <id>`. A failed step deletes the clone and leaves `config.json` as it was, so fix the cause (see Failures) and run the command again.
-3. **Restart** the hub. The extension starts with it and gets the next tab. `"deferredStart": true` in its `apps` entry makes it start only from the app launcher (`Ctrl+Alt+A`, select it, `Ctrl+S`).
+3. **Load it.** An app or a mod needs a hub restart, an add-on needs none, and a plugin needs a new Claude Code session. An app gets the next tab. `"deferredStart": true` in its `apps` entry makes it start when the user first opens it, or from the app launcher (`Ctrl+Alt+A`, select it, `Ctrl+S`).
 
 Done when `claude-code-hub ext list` shows the id with its source and its plugin `ok`.
 
@@ -32,22 +32,25 @@ A linked extension is the dev loop: the hub runs the code where the user edits i
 
 | Changed | Then |
 |---|---|
-| App code | Restart the app: `Ctrl+Alt+A`, select it, `Ctrl+R` |
+| App code, or an add-on's server | Restart it: `Ctrl+Alt+A`, select it, `Ctrl+R` |
 | Plugin | `claude-code-hub ext update <id>`, then a new Claude Code session. Claude Code runs a copy from its cache, and `update` reinstalls even at the same version |
 | `hub-app.json`, or a mod's files | Restart the hub |
+| `addon.json` | `claude-code-hub ext install <dir>` again |
 
-The registry lists an extension whose manifest has `listing.tagline`. Page: `extensibility/reference/manifest/#listing`.
+## Share
+
+Push the folder to a public GitHub repo and give others `claude-code-hub ext install github:<owner>/<repo>[/<folder>]`. The registry lists an extension by pull request, and its manifest needs `listing.tagline`. Page: `extensibility/extensions/#share-an-extension`.
 
 ## Manage
 
 - **Another config dir.** Claude Code loads plugins per config dir: `ext install <id> --dir <config dir>`. It works for a built-in tool too (`ext install kanban`), and is safe to run again.
-- **Update.** `ext update <id>` moves a GitHub extension to the tip of its branch (a pinned commit stays), installs its dependencies and plugin again, and goes back to the old commit when a check fails. Then `Ctrl+R` on its row and a new Claude Code session.
-- **Remove.** `ext remove <id>` removes the plugin, its marketplace and the `apps` entry, deletes the clone of a GitHub extension, keeps a linked folder, and needs a hub restart.
+- **Update.** `ext update <id>` moves a GitHub extension to the tip of its branch (a pinned commit stays), installs its dependencies and plugin again, and goes back to the old commit when a check fails. Then load it as the Develop table says for what changed.
+- **Remove.** `ext remove <id>` removes the plugin, its marketplace and the `apps` entry, deletes the clone of a GitHub extension, and keeps a linked folder. An app or a mod needs a hub restart after it, an add-on does not.
 - `ext update` and `ext remove` act only on entries that `ext install` added.
 
 ## Failures
 
-- **⚠ on the app's row in the app launcher**, or a plugin state other than `ok` in `ext list` (`missing`, `disabled`, `mismatch`): a click on the ⚠ copies the `ext install <id>` command that fixes it.
+- **⚠ on the app's row in the app launcher**, or a plugin state other than `ok` in `ext list` (`missing`, `disabled`, `mismatch`): a click on the ⚠ opens the update window, which fixes it. So does `ext install <id>`.
 - **`Cannot register the plugin: marketplace "<name>" is registered from <path>`**: another folder already uses that marketplace name. The line ends with a `claude plugin marketplace remove` command; ask the user before running it, because it removes that marketplace's plugins.
 - **`it needs hub <x>` or `it needs Node <x>`**: upgrade the hub (`npm i -g claude-code-hub`) or Node. When it names an app that is off, turn that app on in the `apps` list of `config.json`.
 - **`git is not on PATH`**: install git, or clone the repo by other means and pass the folder.

@@ -1,0 +1,73 @@
+---
+title: Second Opinion
+description: A worked add-on example. Review findings beside the code, with your decisions sent to the session as one prompt, and how the add-on does it.
+---
+
+import Shot from '../../../../kit/Shot.astro';
+import Lightbox from '../../../../kit/Lightbox.astro';
+
+[Second Opinion](/claude-code-hub/extensions/second-opinion/) is an [add-on](/claude-code-hub/extensibility/add-ons/) that shows the findings of a code or document review in the margin, each beside its line. You decide on each one, and the session gets all your answers as one prompt. Its source is in [`examples/second-opinion`](https://github.com/NikiforovAll/claude-code-hub/tree/main/examples/second-opinion) in the hub repository.
+
+<Shot src="shots/extensibility/second-opinion.webp" alt="Second Opinion with a JavaScript file and its findings in the margin: one finding is open beside the marked lines, with the views of the reviewer and the author, a suggestion, and the Fix, Skip and Discuss buttons" width={3010} height={1792} />
+
+## Use it
+
+1. Run this in the session that you review in. Only the sessions with a review need the tab, so add it to one session at a time:
+
+   ```bash
+   claude-code-hub ext install second-opinion --scope session
+   ```
+
+   The first install asks for your consent, and a command that Claude runs has no terminal to ask on. Check the source, then add `--yes`. Or run it in your own terminal with `--session <id>`.
+
+2. Ask the session for the review, for example: *Review my changes and send the findings to the Second Opinion add-on.* If a review is already in the conversation, ask the session to send that one. The **Second Opinion** tab of the session shows the findings. Before the first review, it has a text that you can copy into the session.
+3. For each finding, choose **Fix**, **Skip** or **Discuss**, and add a note if you want. The session can also ask you questions here.
+4. To add a comment of your own, select the text and press **Comment**.
+
+   <Shot src="shots/extensibility/second-opinion-comment.webp" alt="Second Opinion with a comment by the user in the margin beside line 4, two findings below it, and a button that sends one answer and one comment" width={3010} height={1792} />
+
+5. Press **Send**. The session fixes, skips or discusses each finding as you chose, and marks what it closed. It can send a new round of findings to the same tab.
+
+| Key | Action |
+|---|---|
+| <kbd>↓</kbd>, <kbd>↑</kbd> | Next or previous finding |
+| <kbd>F</kbd>, <kbd>S</kbd>, <kbd>D</kbd> | Fix, skip or discuss |
+| <kbd>N</kbd> | Write a note |
+| <kbd>C</kbd> | Comment on the selected text |
+| <kbd>L</kbd> | List all findings |
+
+To keep the terminal in view, show the **Second Opinion** and **Terminal** tabs side by side in a [split](https://nikiforovall.blog/claude-code-kanban/guides/panes/#split-view).
+
+<Shot src="shots/extensibility/second-opinion-dock.webp" alt="Kanban with a Claude Code session in the embedded terminal on the left and Second Opinion on the right, with a finding marked Fix" width={3840} height={2060} />
+
+Answers that you did not send stay in the browser for 30 days. The review itself goes when the session expires or when you remove the add-on. **Drop review** only hides it: you can show it again until the session sends a new one.
+
+Second Opinion reads files only inside the folder that the session names, and it never changes them. It loads the code that colors the syntax from a public CDN. Without a connection, the text has no colors.
+
+## How it works
+
+The add-on is four files: `addon.json`, a server of about 80 lines, one page, and the helper `cck-addon.js`. One review goes through these steps:
+
+1. **It appears in one session.** `--scope session` adds it to the session that runs the command. `"place": "pane"` in `addon.json` makes it a tab, because code needs the width.
+2. **It knows its session.** The `url` is `http://localhost:4171/?session={sessionId}`, and Kanban fills in the id.
+3. **Claude sends it data.** The `agent` text tells Claude how to use the add-on. The [contract](/claude-code-hub/extensibility/add-ons/#exchange-data-with-the-session) says what it takes: a title and a folder as `data`, and each `finding` and `question` as a request. A finding names its file, its line and the exact code, so the page can find the line again after a change.
+4. **You answer in the page.** `decide` answers a finding with `fix`, `skip` or `discuss`. `reply` answers a question. `comment` answers no request: it carries your own comment with the text that you selected.
+5. **The session gets one prompt.** The page sends every answer in one `push`. Claude does the work and sends the data again with `solved`, which maps each finding or comment to what it did. The page marks those as closed.
+
+The page needs its server for one more thing, the text of the reviewed files. It asks for a finding, not for a path. The server gets the folder and the file name from Kanban's record of the review and refuses a file outside that folder.
+
+## Build your own
+
+1. Start with the skill of Kanban's plugin. It writes the page, the server and the `addon.json`, and puts the add-on on the dock:
+
+   ```text
+   /claude-code-kanban:addon build a page that lists the open questions of this session and sends my answers back
+   ```
+
+2. For the exchange with the session, copy [`cck-addon.js`](https://github.com/NikiforovAll/claude-code-hub/blob/main/examples/second-opinion/cck-addon.js) as it is.
+3. Start from the `contract` in Second Opinion's [`addon.json`](https://github.com/NikiforovAll/claude-code-hub/blob/main/examples/second-opinion/addon.json). Keep its shape and change the names: one input for each thing you decide on, and one action for each kind of answer.
+4. Write the `agent` text last. Say what to send, and what to do with each answer.
+
+[Add-ons](/claude-code-hub/extensibility/add-ons/) has the fields, the limits and the ways to install it.
+
+<Lightbox />

@@ -1,9 +1,11 @@
 ---
-title: Write a new app
+title: Apps
 description: Add a separate web app to the hub, in its own tab, that talks to the other tools through the hub SDK. A step-by-step guide based on the Inspector example.
 ---
 
-A new app is a separate web app that the hub runs in its own tab. Use it when the tool you want does a different job from the built-in tools.
+An app is a web app with its own server that the hub runs in a tab. Use one when the tool you want does a different job from the built-in tools: a dashboard over all sessions, or a tab that follows the session you open in Kanban.
+
+An app must also run with no hub. The hub adds a tab, the theme, the project and the open session, and the app works without them.
 
 This guide uses the [Inspector](/claude-code-hub/extensibility/examples/inspector/) as its example. The Inspector shows the turns, tool calls and token use of one Claude Code session. Its source is in [`examples/inspector`](https://github.com/NikiforovAll/claude-code-hub/tree/main/examples/inspector) in the hub repository.
 
@@ -161,36 +163,39 @@ const hub = ClaudeHub.connect();
 
 hub.onThemes((themes) => buildThemeMenu(themes.map((t) => [t.id, t.label])));
 
+// The hub replays Kanban's last session after welcome and before the first hub:active (protocol §4).
+// A page opened on ?session= keeps its own session, so it skips that replay.
 let pinnedByUrl = new URLSearchParams(location.search).has('session');
 let settled = false;
+let hubActive = true;
 hub.subscribe('session.changed', (s) => {
   if (!s?.sessionId || pinnedByUrl) return;
   openSession(s.sessionId, s.encoded);
 });
 
-hub.handle('session.inspect', ({ session }) => {
-  if (session) openSession(session);
-});
+hub.handle('session.inspect', ({ session }) => openSession(session));
+
+const showIfSeen = () => show(settled && hubActive && document.visibilityState === 'visible');
 
 hub.onActive((active) => {
-  state.active = active;
+  hubActive = active;
   settled = true;
   pinnedByUrl = false;
-  if (active && state.id) load();
-  else autoPick();
+  showIfSeen();
 });
+
+document.addEventListener('visibilitychange', showIfSeen);
 
 function settleAlone(status) {
   if (settled || (status !== 'standalone' && status !== 'unanswered')) return;
   settled = true;
-  autoPick();
+  showIfSeen();
 }
 
 hub.onStatus((status) => {
   settleAlone(status);
   renderTopbar();
 });
-settleAlone(hub.status);
 // #endregion HUB_INTEGRATION
 ```
 
@@ -202,7 +207,7 @@ What each part does:
 | `onThemes` | Fills the theme menu with the hub's themes, which include the user's own themes |
 | `subscribe('session.changed')` | Kanban publishes the session that you open. The Inspector opens the same session. A page opened with `?session=` keeps its own session, so it skips the first event |
 | `handle('session.inspect')` | Opens the session that another tool asks for |
-| `onActive` | Tells the page when its tab is on screen. The Inspector reloads the session when you come back to it |
+| `onActive` | Tells the page when its tab is on screen. The Inspector stops its polling when you leave the tab, and reloads the session when you come back |
 | `onStatus`, `settleAlone` | When there is no hub, or the hub does not answer in 2 s, the page picks a session itself |
 | Links | A framed page cannot open a new window in the installed hub. Under a hub, the SDK opens a clicked link to another site through `openExternal`, so the page needs no code for it |
 
@@ -223,21 +228,15 @@ See [The built-in tools](/claude-code-hub/extensibility/reference/built-in/) for
 
 ## 5. Add the app to the hub
 
-Add an entry with a `path` to the `apps` list in `~/.claude-hub/config.json`. List the built-in tools too, to keep them in the tab order:
+Run `npm install` in the app folder. Then link the folder to the hub, from the folder that holds `inspector`:
 
-```json
-{
-  "apps": [
-    { "id": "kanban" },
-    { "id": "marketplace" },
-    { "id": "cost" },
-    { "id": "memory" },
-    { "id": "inspector", "path": "C:/dev/claude-code-hub/examples/inspector" }
-  ]
-}
+```sh
+claude-code-hub ext install ./inspector
 ```
 
-Run `npm install` in the app folder, then restart the hub. The startup log shows where the app runs from:
+The command adds the app to the `apps` list in `~/.claude-hub/config.json`. To change the tab order or the port, edit its entry there. See [The apps entry and the launch](/claude-code-hub/extensibility/reference/apps-entry/).
+
+Restart the hub. The startup log shows where the app runs from:
 
 ```text
 inspector runs from C:\dev\claude-code-hub\examples\inspector
@@ -254,6 +253,33 @@ npm start
 ```
 
 Open `http://localhost:3545`. The page must work: it picks a session, and the theme button works. The **Cost** button is hidden, because `hub.can('session.cost')` is false with the stub.
+
+## Bring a plugin or a mod
+
+An app can ship one Claude Code plugin and one mod, and one `ext install` adds them all. Use a plugin when the app needs a skill or a hook in Claude Code to work. Use a mod when it needs a small change to the hub page or Kanban. Every path starts from the folder that holds `hub-app.json` and must stay inside it:
+
+```text
+<root>/
+├── hub-app.json
+├── package.json                      dependencies and bins
+├── …                                 the app
+├── mod/                              optional: a mod.json with its CSS and JS
+└── plugin/                           optional: a Claude Code marketplace
+    ├── .claude-plugin/marketplace.json
+    └── plugins/<name>/
+        ├── .claude-plugin/plugin.json
+        └── skills/ hooks/ …
+```
+
+```json
+"plugin": { "marketplace": "plugin", "name": "swarm" },
+"mod": "mod",
+"requires": { "node": "22.13.0", "apps": ["kanban"] }
+```
+
+Claude Code copies the plugin's folder into its cache, so code that a skill or a hook runs must be inside that folder. The app can be inside it too, so that the plugin also works with no hub.
+
+See [`plugin`](/claude-code-hub/extensibility/reference/manifest/#plugin), [`mod`](/claude-code-hub/extensibility/reference/manifest/#mod) and [`requires`](/claude-code-hub/extensibility/reference/manifest/#requires) for the fields, and [Skills](/claude-code-hub/extensibility/skills/) for the plugin's own files. To share the app, see [Install and share](/claude-code-hub/extensibility/extensions/#share-an-extension).
 
 ## Reference
 
