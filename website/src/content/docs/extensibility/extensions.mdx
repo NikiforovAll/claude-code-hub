@@ -61,6 +61,16 @@ For example, `claude-code-hub ext install swarm`. The command finds `<name>` in 
 
 The entry in `config.json` keeps the GitHub source, not the name. So `ext update` follows that repository, and a later change to the registry does not move an installed extension. When the current folder also has a folder named `<name>`, the registry wins. Write `./<name>` to add the folder. To use another registry, set `CLAUDE_HUB_REGISTRY` to the URL of its `extensions.json`.
 
+## Install or remove from the app launcher
+
+1. Press <kbd>Ctrl+Alt+A</kbd> and type `+`. **For this session** lists [add-ons](#install-an-add-on). **For the hub** lists apps, mods, themes, features and skills from the registry. Text after the `+` filters both.
+2. Press <kbd>Enter</kbd> on a row, or click **Install**. The launcher shows what the extension brings, for example a server or code in the Kanban page, and its source. Confirm it, or press <kbd>Esc</kbd> to go back.
+3. Install more if you want. The line under the list says how many changes wait for a restart. Click **Restart hub**, or press <kbd>Ctrl+R</kbd>. If terminals are open, the launcher asks a second time.
+
+The launcher installs the commit that it showed. Skills start in new Claude Code sessions, with no hub restart.
+
+To remove an extension, click **Remove** on its row, or press <kbd>Delete</kbd>. The launcher says what goes and what stays, then asks. A folder that you linked stays in place. You cannot remove the built-in tools.
+
 ## Add an extension from GitHub
 
 ```bash
@@ -198,11 +208,11 @@ Kanban's plugin has an `addon` skill that builds an add-on for you. In a Claude 
 
 #### From the app launcher
 
-1. Open a session in Kanban, press <kbd>Ctrl+Alt+A</kbd> and type `+`. The **+** at the end of the dock rail opens the same list. It shows the add-ons of the registry and the ones that your other sessions use. Text after the `+` filters the list.
+1. Open a session in Kanban, press <kbd>Ctrl+Alt+A</kbd> and type `+`. The **+** at the end of the dock rail opens the same list with add-ons only. The first group shows the add-ons of the registry and the ones that your other sessions use. Text after the `+` filters the list.
 2. Press <kbd>Enter</kbd> to add the selected add-on to the open session. Press <kbd>Ctrl+Enter</kbd> to add it to every session. The **This session** and **Every session** buttons do the same.
 3. The first time, the launcher shows the source and the command that the add-on runs. Confirm it, or press <kbd>Esc</kbd> to go back. If the add-on needs a value, such as a folder, type it in the same step.
 
-The add-on opens after you add it to the session. In the list, <kbd>Enter</kbd> opens one that the session has. <kbd>Delete</kbd> takes it off this session only, and the hub keeps it installed. **Every session** on an add-on of single sessions moves it to every session, after a confirm. With no session open, you can add an add-on to every session only.
+The add-on opens after you add it to the session. In the list, <kbd>Enter</kbd> opens one that the session has. <kbd>Delete</kbd>, or **Off this session**, takes it off this session only, and the hub keeps it installed. For an add-on in every session, <kbd>Delete</kbd> takes it off all of them, after a confirm. **Uninstall**, or <kbd>Shift+Delete</kbd>, removes it from the hub and from each session that has it, after a confirm. **Every session** on an add-on of single sessions moves it to every session, after a confirm. With no session open, you can add an add-on to every session only.
 
 #### From a terminal
 

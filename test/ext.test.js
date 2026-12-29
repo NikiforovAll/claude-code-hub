@@ -99,6 +99,16 @@ describe('ext', () => {
       assert.equal(config().voice.enabled, true);
     });
 
+    it('previews voice with the note on the missing tool, and writes nothing', () => {
+      writeJson(configFile(), { apps: [{ id: 'kanban' }] });
+      const before = rawConfig();
+      assert.equal(runExt(['install', 'voice', '--preview'], ctx({ toolChecks: { 'voice.hex': () => false } })), true);
+      const about = JSON.parse(out.at(-1));
+      assert.equal(about.kind, 'feature');
+      assert.match(about.notes[0], /is not installed/);
+      assert.equal(rawConfig(), before);
+    });
+
     it('refuses when a required tool is missing or Kanban is off, and writes nothing', () => {
       writeJson(configFile(), { apps: [{ id: 'kanban' }] });
       const features = path.join(root, 'features');
@@ -236,6 +246,29 @@ describe('ext', () => {
       assert.deepEqual(commands, []);
       assert.equal(rawConfig(), null);
       assert.deepEqual(fs.readdirSync(extensions()), []);
+    });
+
+    it('previews what it brings as JSON, and leaves nothing behind', () => {
+      const sha = commit('one');
+      const stale = path.join(extensions(), '.clone-old');
+      fs.mkdirSync(stale, { recursive: true });
+      fs.utimesSync(stale, new Date(0), new Date(0));
+      assert.equal(gh('install', 'github:o/r/ext', '--preview'), true);
+      const about = JSON.parse(out.at(-1));
+      assert.deepEqual([about.kind, about.sha, about.target, about.skills], ['app', sha, 'github:o/r/ext', true]);
+      assert.deepEqual(about.code, ['a server the hub starts', 'Claude Code plugin probe@probe-market, in your sessions']);
+      assert.deepEqual([commands, rawConfig(), fs.readdirSync(extensions())], [[], null, []]);
+    });
+
+    it('installs the commit of --at, and updates still follow the branch', () => {
+      const first = commit('one');
+      manifest({ plugin: PLUGIN, name: 'Two' });
+      const second = commit('two');
+      assert.equal(gh('install', 'github:o/r/ext', '--at', first), true);
+      assert.deepEqual(config().apps[0], { id: 'probe', path: 'extensions/probe/ext', source: 'github:o/r/ext', sha: first });
+      assert.equal(gh('update', 'probe'), true);
+      assert.equal(config().apps[0].sha, second);
+      for (const args of [['install', root, '--at', first], ['install', 'github:o/r/ext', '--at', 'main'], ['remove', 'probe', '--preview']]) assert.equal(gh(...args), false, args.join(' '));
     });
 
     it('pins a commit, and update keeps it there', () => {
@@ -794,6 +827,15 @@ describe('ext', () => {
       assert.deepEqual(config().mods, []);
       assert.ok(fs.existsSync(path.join(bundled, 'probe', 'mod.json')));
       assert.deepEqual(commands, []);
+    });
+
+    it('previews a bundled mod, and refuses one that is in the hub', () => {
+      assert.equal(modExt('install', 'probe', '--preview'), true);
+      const about = JSON.parse(out.at(-1));
+      assert.deepEqual([about.kind, about.source, about.code, about.sha], ['mod', 'bundled', ['JS in kanban'], undefined]);
+      assert.equal(rawConfig(), null);
+      assert.equal(modExt('install', 'probe'), true);
+      assert.equal(modExt('install', 'probe', '--preview'), false);
     });
 
     it('links a mod folder into mods', () => {

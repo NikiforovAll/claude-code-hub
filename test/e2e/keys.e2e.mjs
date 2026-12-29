@@ -287,23 +287,35 @@ describe('app launcher', () => {
 
 describe('add-on list of the launcher', () => {
   const row = (id, more) => ({ ref: `ext:${id}`, group: 'registry', name: id, tagline: null, icon: null, place: 'pane', needs: [], state: 'none', open: null, sessions: 0, canSession: true, ...more });
+  const hubRow = (id, more) => ({ ref: `hub:${id}`, id, group: 'hub', name: id, tagline: null, kind: 'app', theme: false, skills: false, installed: false, waits: false, removable: false, ...more });
   let context;
   before(async () => {
     context = await openHub('win');
     // The fixture hub has no Kanban, so the page gets its answers and its session here.
-    await page.evaluate((rows) => {
+    await page.evaluate(({ rows, hub }) => {
       window.sent = [];
       published.set('session.changed', { from: 'e2e1', payload: { sessionId: 's-1', name: 'notes' } });
       const real = sendJson;
       sendJson = async (method, url, body) => {
+        if (url === '/api/restart') return window.sent.push([method, url]);
+        if (url.startsWith('/api/extensions')) {
+          window.sent.push([method, url, body]);
+          if (body?.shown || url.includes('confirm=1')) return {};
+          const brings = { kind: 'app', code: ['a server the hub starts'], looks: [], skills: false, notes: [], source: 'github:o/notes', sha: 'abcdef0123' };
+          const goes = { kind: 'app', code: ['a server the hub starts'], looks: [], copy: true };
+          throw Object.assign(new Error('confirm'), { status: 409, data: { code: 'confirm', shown: 'x1', brings, goes, stays: { folder: null, otherDirs: false } } });
+        }
         if (!url.startsWith('/api/addons')) return real(method, url, body);
-        if (method === 'GET') return { addons: rows, registry: 'ready' };
+        if (method === 'GET') return { addons: rows, hub, restart: ['old'], registry: 'ready' };
         window.sent.push([method, url, body && [body.ref, body.scope, body.confirm, body.params]]);
         if (method === 'POST' && body.ref === 'ext:review' && !body.confirm.length)
           throw Object.assign(new Error('confirm'), { status: 409, data: { code: 'confirm', ask: ['first'], needs: [], run: 'node server.js', source: 'github:o/r' } });
         return { addon: null };
       };
-    }, [row('review'), row('files', { state: 'session', open: 'a1', canSession: false })]);
+    }, {
+      rows: [row('review'), row('files', { state: 'session', open: 'a1', canSession: false, installed: true })],
+      hub: [hubRow('notes'), hubRow('old', { installed: true, waits: true, removable: true })],
+    });
   });
   beforeEach(async () => {
     await page.evaluate(() => {
@@ -350,6 +362,44 @@ describe('add-on list of the launcher', () => {
     await page.keyboard.press('Delete');
     await waitFor(async () => (await sent()).length === 1, 'the removal');
     assert.deepEqual((await sent())[0].slice(0, 2), ['DELETE', '/api/addons/a1?session=s-1']);
+  });
+
+  it('installs a hub row after the confirm, and Ctrl+Enter does nothing there', async () => {
+    assert.deepEqual(await page.locator('#palette-list .palette-head').allTextContents(), ['For this session', 'For the hub']);
+    await page.keyboard.type('notes');
+    await page.keyboard.press('Control+Enter');
+    assert.deepEqual(await sent(), []);
+    await page.keyboard.press('Enter');
+    await waitFor(step, 'the confirm step');
+    assert.match(await page.locator('.addon-step').textContent(), /a server the hub starts.*Source: o\/notes at abcdef0/);
+    await page.keyboard.press('Enter');
+    await waitFor(async () => (await sent()).length === 2, 'the install');
+    assert.deepEqual((await sent()).map((s) => s[2].shown), [undefined, 'x1']);
+  });
+
+  it('removes a hub row with Delete, and an add-on for good with Shift+Delete, after the confirm', async () => {
+    await page.keyboard.type('old');
+    await page.keyboard.press('Delete');
+    await waitFor(step, 'the confirm step');
+    assert.match(await page.locator('.addon-step').textContent(), /This goes:.*the hub's copy of its files.*This stays:/);
+    await page.keyboard.press('Enter');
+    await waitFor(async () => (await sent()).length === 2, 'the removal');
+    assert.deepEqual((await sent()).map((s) => s[1]), ['/api/extensions/old', '/api/extensions/old?confirm=1']);
+    await page.evaluate(() => openPalette('app', '+files'));
+    await waitFor(() => page.locator('#palette-list .addon').count(), 'the add-on');
+    await page.keyboard.press('Shift+Delete');
+    await waitFor(async () => (await sent()).length === 3, 'the uninstall request');
+    assert.equal((await sent())[2][1], '/api/extensions/files');
+  });
+
+  it('says how many changes wait and restarts from the line, and shows no hub rows for add-ons only', async () => {
+    assert.match(await page.locator('#palette-restart').textContent(), /One change waits/);
+    await page.locator('#palette-restart-btn').click();
+    await waitFor(async () => (await sent()).length === 1, 'the restart request');
+    assert.deepEqual((await sent())[0], ['POST', '/api/restart']);
+    await page.evaluate(() => openPalette('app', '+', true));
+    await waitFor(() => page.locator('#palette-list .addon').count(), 'the add-ons');
+    assert.deepEqual([await page.locator('#palette-list .addon').count(), await page.locator('#palette-restart').isHidden()], [2, true]);
   });
 });
 

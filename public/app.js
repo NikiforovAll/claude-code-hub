@@ -963,7 +963,7 @@ const HUB_OWNED = {
   [HUB_ADDONS]: {
     available: () => Object.hasOwn(apps, 'kanban'),
     run: (_params, reply) => {
-      openPalette('app', '+');
+      openPalette('app', '+', true);
       reply({ ok: true, handledBy: 'hub' });
     },
   },
@@ -2164,10 +2164,10 @@ const HUB_COMMANDS = [
   },
 ];
 
-async function restartHub() {
+async function restartHub(again = 'Press Enter again to restart.') {
   setPaletteHint('Restarting the hub…');
   const request = (force) => requestForcible('/api/restart', force, 'The hub', 'restart');
-  if (await confirmableOp(HUB_RESTART, 'Press Enter again to restart.', request))
+  if (await confirmableOp(HUB_RESTART, again, request))
     setPaletteHint('Restarting the hub. The page reloads when it is back.');
 }
 
@@ -2185,6 +2185,8 @@ async function loadAddonList() {
     session,
     name: session && (open.name || session.slice(0, 8)),
     rows: last?.rows ?? [],
+    hub: last?.hub ?? [],
+    restart: last?.restart ?? [],
     loading: true,
   };
   palette.addons = view;
@@ -2197,6 +2199,9 @@ async function loadAddonList() {
       if (palette.addons !== view) return;
       view.loading = data.registry === 'pending';
       view.error = data.registryError;
+      view.boardError = data.boardError;
+      view.hub = data.hub ?? [];
+      view.restart = data.restart ?? [];
       showAddonRows(view, data.addons);
       if (!view.loading) return;
     }
@@ -2204,6 +2209,7 @@ async function loadAddonList() {
     if (palette.addons !== view) return;
     view.loading = false;
     view.error = err.status === 404 ? 'This hub needs a restart before it can list add-ons.' : err.message;
+    if (err.status === 404) view.hub = [];
     showAddonRows(view, err.status === 404 ? [] : view.rows);
   }
 }
@@ -2221,19 +2227,31 @@ function showAddonRows(view, rows) {
   renderPalette();
 }
 
-const addonNote = () => palette.addons?.error ?? (palette.addons?.loading ? 'Loading the registry…' : null);
+function addonNote() {
+  const { error, boardError, loading } = palette.addons ?? {};
+  const lines = [boardError && `No add-ons: ${boardError}`, error ?? (loading && 'Loading the registry…')];
+  return lines.filter(Boolean).join('\n') || null;
+}
 
 const addonQuery = () => paletteView().typed.toLowerCase();
 
-const ADDON_GROUPS = { registry: 'Registry', installed: 'Installed', sessions: 'Used in your sessions' };
+const ADDON_GROUPS = ['registry', 'installed', 'sessions'];
+const isHubRow = (row) => row.group === 'hub';
 
-// In each group, a match in the name or id comes before one in the tagline only.
+function hubKind(row) {
+  const kind = row.theme ? 'theme' : row.kind;
+  return row.skills && kind !== 'skill' ? `${kind} + skills` : kind;
+}
+
+// In each group, a match in the name or id comes before one in the tagline or kind only.
 function addonRows(q) {
-  const rows = palette.addons?.rows ?? [];
+  const view = palette.addons;
+  const rows = [...(view?.rows ?? []), ...(palette.addonsOnly ? [] : (view?.hub ?? []))];
   const byName = (r) => subseq(r.name.toLowerCase(), q) || r.ref.includes(q);
-  return Object.keys(ADDON_GROUPS).flatMap((group) => {
+  const byText = (r) => r.tagline?.toLowerCase().includes(q) || (isHubRow(r) && hubKind(r).includes(q));
+  return [...ADDON_GROUPS, 'hub'].flatMap((group) => {
     const own = rows.filter((r) => r.group === group);
-    return [...own.filter(byName), ...own.filter((r) => !byName(r) && r.tagline?.toLowerCase().includes(q))];
+    return [...own.filter(byName), ...own.filter((r) => !byName(r) && byText(r))];
   });
 }
 
@@ -2249,38 +2267,50 @@ function addonButton(text, primary, run) {
 
 function addonHead(li, row, q) {
   const text = el('span', 'addon-text');
-  const asks = row.needs.map((n) => (row.hints?.[n] ? `${n} (${row.hints[n]})` : n)).join(', ');
-  const needs = asks && row.state === 'none' ? `Asks for ${asks}` : null;
-  const sub = el('span', 'addon-sub', [ADDON_PLACES[row.place], needs, row.tagline].filter(Boolean).join(' · '));
-  text.append(markedSpan('name', row.name, q), sub);
-  if (row.place === 'pane' && row.state !== 'global')
-    text.append(el('span', 'addon-sub addon-note', 'Every session: each one gets the tab'));
   li.classList.add('addon');
   li.append(el('span', 'addon-glyph', [...(row.icon || row.name)].slice(0, row.icon ? 2 : 1).join('')), text);
+  const name = markedSpan('name', row.name, q);
+  if (isHubRow(row)) {
+    name.append(el('span', 'addon-kind', hubKind(row)));
+    text.append(name, el('span', 'addon-sub', row.tagline ?? ''));
+    return;
+  }
+  const asks = row.needs.map((n) => (row.hints?.[n] ? `${n} (${row.hints[n]})` : n)).join(', ');
+  const needs = asks && row.state === 'none' ? `Asks for ${asks}` : null;
+  const used = row.group === 'sessions' ? 'Used in your sessions' : null;
+  const sub = [ADDON_PLACES[row.place], used, needs, row.tagline].filter(Boolean).join(' · ');
+  text.append(name, el('span', 'addon-sub', sub));
+  if (row.place === 'pane' && row.state !== 'global')
+    text.append(el('span', 'addon-sub addon-note', 'Every session: each one gets the tab'));
+}
+
+function hubState(row) {
+  if (row.waits) return row.installed ? 'Restart to load' : 'Restart to unload';
+  if (!row.installed) return '';
+  return row.off ? 'Installed, off' : 'Installed';
+}
+
+function fillHubRow(li, row) {
+  li.append(el('span', `addon-state ${row.waits ? 'waits' : 'on'}`, hubState(row)));
+  if (!row.installed) li.append(addonButton('Install', true, 'this'));
+  else if (row.removable) li.append(addonButton('Remove', false, 'uninstall'));
 }
 
 function fillAddonRow(li, row, q) {
   addonHead(li, row, q);
+  if (isHubRow(row)) return fillHubRow(li, row);
   if (row.state !== 'none') {
     li.append(el('span', 'addon-state on', row.state === 'global' ? 'In every session' : 'In this session'));
   } else li.append(el('span', 'addon-state addon-rest', 'Add'));
   const more = [
     row.canSession && addonButton('This session', true, 'this'),
     row.state !== 'global' && addonButton('Every session', !row.canSession && row.state === 'none', 'every'),
+    row.state !== 'none' &&
+      addonButton(row.state === 'global' ? 'Off every session' : 'Off this session', false, 'del'),
   ].filter(Boolean);
   for (const btn of more) btn.classList.add('addon-more');
   li.append(...more);
-  if (row.state === 'session') {
-    li.append(
-      rowButton(
-        'palette-remove',
-        '×',
-        'del',
-        'Remove from this session (Delete)',
-        `Remove ${row.name} from this session`,
-      ),
-    );
-  }
+  if (row.installed) li.append(addonButton('Uninstall', false, 'uninstall'));
 }
 
 function openAddon(row, session) {
@@ -2290,6 +2320,7 @@ function openAddon(row, session) {
 }
 
 function addonToSession(row) {
+  if (isHubRow(row)) return installHubRow(row);
   const { session } = palette.addons;
   if (row.state !== 'none') return openAddon(row, session);
   if (row.canSession) return addAddon(row, 'session');
@@ -2301,75 +2332,209 @@ function addonToSession(row) {
 }
 
 function addonToAll(row) {
+  if (isHubRow(row)) return;
   if (row.state !== 'global') return addAddon(row, 'global');
   setPaletteHint(`${row.name} is already in every session.`);
 }
 
-// The hub answers 409 with the questions to ask first: a first install, a value, a move to every session.
-// `step` is the open step that sent this add, null when it comes from the list.
-async function addAddon(row, scope, step = null) {
+// One request of the `+` list. `step` is the open step that sent it, null when it comes from the list.
+// Gives {data}, or {ask} when the hub wants a confirm first; null when it failed or the user has left.
+async function plusRequest(step, { doing, failTitle }, request) {
   const view = palette.addons;
-  if (view.busy) return;
-  const params = step?.params ?? {};
+  if (view.busy) return null;
   view.busy = true;
   if (step) step.error = null;
-  setPaletteHint(`Adding ${row.name}…`);
+  setPaletteHint(doing);
   if (step) renderAddonStep();
+  let answer = null;
   let failed = null;
-  let added = null;
   try {
-    const body = { ref: row.ref, scope, session: view.session, confirm: step?.ask ?? [], params };
-    added = await withPaletteBusy(() => sendJson('POST', '/api/addons', body));
+    answer = { data: await withPaletteBusy(request) };
   } catch (err) {
-    failed = err;
+    if (err.data?.code === 'confirm') answer = { ask: err.data };
+    else failed = err;
   }
   view.busy = false;
   const here = palette.open && palette.addons === view && palette.addonStep === step && addonView();
   if (!here) {
-    if (failed && failed.data?.code !== 'confirm') showErrorToast(`Could not add ${row.name}`, failed);
-    return;
+    if (failed) showErrorToast(failTitle, failed);
+    return null;
   }
   palette.message = null;
-  if (failed?.data?.code === 'confirm') {
-    const missing = step?.ask.includes('values') && failed.data.ask.includes('values');
-    palette.addonStep = { row, scope, params, ...failed.data, error: missing ? 'Fill in each value.' : null };
-    renderAddonStep(true);
-  } else if (failed) {
-    if (!step) return setPaletteHint(`Could not add ${row.name}: ${failed.message}`);
+  if (!failed) return answer;
+  if (step) {
     step.error = failed.message;
     drawPaletteHint();
     renderAddonStep(true);
-  } else {
+  } else setPaletteHint(`${failTitle}: ${failed.message}`);
+  return null;
+}
+
+function plusDone(message) {
+  palette.addonStep = null;
+  setPaletteHint(message);
+  renderPalette();
+  loadAddonList();
+}
+
+// The hub answers with the questions to ask first: a first install, a value, a move to every session.
+async function addAddon(row, scope, step = null) {
+  const view = palette.addons;
+  const params = step?.params ?? {};
+  const body = { ref: row.ref, scope, session: view.session, confirm: step?.ask ?? [], shown: step?.shown, params };
+  const text = { doing: `Adding ${row.name}…`, failTitle: `Could not add ${row.name}` };
+  const answer = await plusRequest(step, text, () => sendJson('POST', '/api/addons', body));
+  if (!answer) return;
+  if (answer.ask) {
+    const missing = step?.ask.includes('values') && answer.ask.ask.includes('values');
+    palette.addonStep = { row, scope, params, ...answer.ask, error: missing ? 'Fill in each value.' : null };
+    renderAddonStep(true);
+  } else if (scope === 'session' && answer.data.addon) {
     palette.addonStep = null;
-    if (scope === 'session' && added.addon) return openAddon({ open: added.addon }, view.session);
-    setPaletteHint(`${row.name} is in every session.`);
-    renderPalette();
-    loadAddonList();
-  }
+    openAddon({ open: answer.data.addon }, view.session);
+  } else plusDone(`${row.name} is in every session.`);
+}
+
+// An op that asks once: `op.request(false)` gets what to show, and `op.request(true)` does it.
+async function confirmedOp(op, step = null) {
+  const { row } = op;
+  const text = { doing: step ? op.doing : op.asking, failTitle: op.failTitle };
+  const answer = await plusRequest(step, text, () => op.request(!!step, step?.shown));
+  if (!answer) return;
+  if (!answer.ask) return plusDone(op.done(answer.data));
+  palette.addonStep = { row, op, shown: answer.ask.shown, lines: op.lines(answer.ask) };
+  renderAddonStep(true);
+}
+
+const bullets = (items) => {
+  const ul = el('ul', '');
+  ul.append(...items.map((item) => el('li', '', item)));
+  return ul;
+};
+
+const SKILLS_NOTE = 'Its skills start in new Claude Code sessions.';
+
+function installLines(row, { brings }) {
+  const { kind, code, looks, skills, notes, source, sha } = brings;
+  const parts = kind === 'feature' ? ['a feature the hub already has, now turned on'] : [...code, ...looks];
+  const from = source === 'bundled' || !source ? 'ships with the hub' : source.replace(/^github:/, '');
+  return [
+    el('div', '', `Install ${row.name}?${code.length ? ' It runs with your rights.' : ''} It brings:`),
+    bullets(parts.length ? parts : ['nothing that runs']),
+    el('div', 'addon-source', `Source: ${from}${sha ? ` at ${sha.slice(0, 7)}` : ''}`),
+    ...notes.map((n) => el('div', '', n)),
+    el(
+      'div',
+      '',
+      [kind !== 'plugin' && 'It loads after a hub restart.', skills && SKILLS_NOTE].filter(Boolean).join(' '),
+    ),
+  ];
+}
+
+const REMOVE_NOTES = {
+  app: 'Its server stops now. Its tab goes after a hub restart.',
+  mod: 'It goes from the pages after a hub restart.',
+  feature: 'It stops after a hub restart.',
+  addon: 'It goes at once.',
+};
+
+function removeLines(row, { goes, stays }) {
+  const { kind, code, looks, copy, usage } = goes;
+  const n = usage?.sessions ?? 0;
+  const parts = [
+    kind === 'feature' && 'the feature, turned off',
+    usage?.every && 'its place in every session',
+    n > 0 && (n === 1 ? 'its place in one session' : `its place in ${n} sessions`),
+    ...code,
+    ...looks,
+    copy && "the hub's copy of its files",
+  ].filter(Boolean);
+  const kept = [
+    stays.folder && `the linked folder ${stays.folder}`,
+    kind === 'feature' ? 'its settings' : 'data that it saved',
+    stays.otherDirs && 'its plugin or dock entry in your other config dirs',
+  ].filter(Boolean);
+  return [
+    el('div', '', `${kind === 'addon' ? 'Uninstall' : 'Remove'} ${row.name}? This goes:`),
+    bullets(parts.length ? parts : ['its entry in the hub']),
+    el('div', '', 'This stays:'),
+    bullets(kept),
+    el('div', '', REMOVE_NOTES[kind]),
+  ];
+}
+
+function installHubRow(row) {
+  if (row.installed) return setPaletteHint(`${row.name} is already installed.`);
+  return confirmedOp({
+    row,
+    ok: 'Install',
+    asking: `Reading what ${row.name} brings…`,
+    doing: `Installing ${row.name}…`,
+    failTitle: `Could not install ${row.name}`,
+    done: () => `Installed ${row.name}.${row.skills ? ` ${SKILLS_NOTE}` : ''}`,
+    request: (_confirm, shown) => sendJson('POST', '/api/extensions', { id: row.id, shown }),
+    lines: (ask) => installLines(row, ask),
+  });
+}
+
+// Off the hub for good. For an add-on, that is every session that has it.
+function uninstallRow(row) {
+  if (!row.installed) return setPaletteHint(`${row.name} is not installed.`);
+  if (row.removable === false) return setPaletteHint(`${row.name} is not removed from here.`);
+  const id = row.id ?? row.ref.replace(/^ext:/, '');
+  return confirmedOp({
+    row,
+    ok: isHubRow(row) ? 'Remove' : 'Uninstall',
+    asking: `Reading what ${row.name} brings…`,
+    doing: `Removing ${row.name}…`,
+    failTitle: `Could not remove ${row.name}`,
+    done: ({ leftover }) =>
+      `Removed ${row.name}.${leftover ? ` A program still uses ${leftover}, so delete that folder by hand.` : ''}`,
+    request: (confirm) => sendJson('DELETE', `/api/extensions/${encodeURIComponent(id)}${confirm ? '?confirm=1' : ''}`),
+    lines: (ask) => removeLines(row, ask),
+  });
+}
+
+function offEverySession(row) {
+  return confirmedOp({
+    row,
+    ok: 'Take off every session',
+    asking: `Checking ${row.name}…`,
+    doing: `Taking ${row.name} off every session…`,
+    failTitle: `Could not take off ${row.name}`,
+    done: () => `${row.name} is off every session.`,
+    request: (confirm) =>
+      sendJson('DELETE', `/api/addons/${encodeURIComponent(row.open)}${confirm ? '?confirm=1' : ''}`),
+    lines: ({ stays }) => [
+      el('div', '', `Take ${row.name} off? It goes from every session, not only from this one.`),
+      el(
+        'div',
+        '',
+        stays ? 'It stays installed, so you can add it again.' : 'Nothing else keeps it, so this deletes it.',
+      ),
+    ],
+  });
 }
 
 function addonStepButtons(step) {
-  const { row, scope } = step;
+  const { row, scope, op } = step;
   const add = (to) => () => addAddon(row, to, step);
-  const move = step.ask.includes('move');
-  const buttons = move
-    ? [addonButton('Move to every session', true, add('global'))]
-    : [
-        row.canSession && addonButton('Add to this session', scope === 'session', add('session')),
-        addonButton('Add to every session', scope === 'global', add('global')),
-      ].filter(Boolean);
+  const move = step.ask?.includes('move');
+  const buttons = op
+    ? [addonButton(op.ok, true, () => confirmedOp(op, step))]
+    : move
+      ? [addonButton('Move to every session', true, add('global'))]
+      : [
+          row.canSession && addonButton('Add to this session', scope === 'session', add('session')),
+          addonButton('Add to every session', scope === 'global', add('global')),
+        ].filter(Boolean);
   buttons.push(addonButton('Cancel', false, closeAddonStep));
   for (const b of buttons) b.disabled = palette.addons.busy === true;
   return buttons;
 }
 
-function renderAddonStep(focus = false) {
-  const step = palette.addonStep;
+function fillAddStep(box, step) {
   const { row } = step;
-  const head = el('li', 'palette-row selected');
-  addonHead(head, row, '');
-  head.append(el('span', 'addon-state', step.ask.includes('first') ? 'Not installed' : ''));
-  const box = el('li', 'addon-step');
   if (step.ask.includes('first')) {
     box.append(
       el(
@@ -2411,6 +2576,17 @@ function renderAddonStep(focus = false) {
     );
     box.append(label);
   }
+}
+
+function renderAddonStep(focus = false) {
+  const step = palette.addonStep;
+  const { row } = step;
+  const head = el('li', 'palette-row selected');
+  addonHead(head, row, '');
+  head.append(el('span', 'addon-state', step.ask?.includes('first') ? 'Not installed' : ''));
+  const box = el('li', 'addon-step');
+  if (step.op) box.append(...step.lines);
+  else fillAddStep(box, step);
   if (step.error) box.append(el('div', 'addon-error', step.error));
   const buttons = el('div', 'addon-buttons');
   buttons.append(...addonStepButtons(step));
@@ -2440,7 +2616,8 @@ function onAddonStepKey(e) {
   const onButton = e.target.tagName === 'BUTTON';
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !onButton)) {
     e.preventDefault();
-    addAddon(step.row, e.ctrlKey || e.metaKey ? 'global' : step.scope, step);
+    if (step.op) confirmedOp(step.op, step);
+    else addAddon(step.row, e.ctrlKey || e.metaKey ? 'global' : step.scope, step);
   } else if (e.key === 'Tab') {
     e.preventDefault();
     const stops = [...document.querySelectorAll('#palette input, #palette-list button')].filter((n) => !n.disabled);
@@ -2449,12 +2626,14 @@ function onAddonStepKey(e) {
   }
 }
 
-// Takes the add-on off the open session only. The hub keeps it installed.
+// Takes the add-on off where it is: this session at once, every session after a confirm. The hub keeps it
+// installed. One that is in neither place can only be uninstalled.
 async function removeAddon(row) {
   const view = palette.addons;
-  if (view.busy || row.state === 'none') return;
-  if (row.state === 'global')
-    return setPaletteHint(`${row.name} is in every session. Delete takes an add-on off one session only.`);
+  if (view.busy) return;
+  if (isHubRow(row) || (row.state === 'none' && row.installed)) return uninstallRow(row);
+  if (row.state === 'none') return;
+  if (row.state === 'global') return offEverySession(row);
   // Nothing else keeps an add-on that no extension installed, so its last session asks twice.
   const confirm = `addon\n${row.ref}`;
   if (row.group === 'sessions' && row.sessions <= 1 && palette.confirmOp !== confirm) {
@@ -2556,14 +2735,14 @@ const PALETTE_MODES = {
     commit: commitConfigDir,
   },
   app: {
-    placeholder: 'Search apps, > for commands, + for add-ons...',
+    placeholder: 'Search apps, > for commands, + for extensions...',
     label: 'Switch app',
     get hint() {
       const row = palette.rows?.[palette.sel];
       const keys =
         row?.kind === 'item'
           ? itemKeys(row)
-          : 'Enter switch · Ctrl+C copy URL · Ctrl+R restart · Ctrl+S start/stop · > commands · + add-ons';
+          : 'Enter switch · Ctrl+C copy URL · Ctrl+R restart · Ctrl+S start/stop · > commands · + extensions';
       if (!hubInfo.version) return keys;
       const plugin = hubInfo.plugin ? [pluginNode(hubInfo.plugin), ' · '] : [];
       return [`Hub ${hubInfo.version} · `, ...plugin, keys];
@@ -2633,16 +2812,24 @@ const PALETTE_MODES = {
   addon: {
     get hint() {
       if (palette.addonStep) {
-        const { scope, ask, row } = palette.addonStep;
+        const { scope, ask, row, op } = palette.addonStep;
+        if (op) return `Enter ${op.ok.toLowerCase()} · Esc back`;
         if (scope === 'global') return `Enter ${ask.includes('move') ? 'move to ' : ''}every session · Esc back`;
         return 'Enter this session · Ctrl+Enter every session · Esc back';
       }
       const row = palette.rows?.[palette.sel];
       if (!row) return '';
+      const restart = palette.addons.restart.length > 0 && 'Ctrl+R restart hub';
+      if (isHubRow(row)) {
+        const op = row.installed ? row.removable && 'Delete remove' : 'Enter install';
+        return [op, restart].filter(Boolean).join(' · ');
+      }
       return [
         palette.addons.session && (row.state !== 'none' ? 'Enter open' : row.canSession && 'Enter add to this session'),
         row.state !== 'global' && 'Ctrl+Enter every session',
-        row.state === 'session' && 'Delete remove',
+        row.state !== 'none' && `Delete off ${row.state === 'global' ? 'every' : 'this'} session`,
+        row.installed && `${row.state === 'none' ? '' : 'Shift+'}Delete uninstall`,
+        restart,
       ]
         .filter(Boolean)
         .join(' · ');
@@ -2653,14 +2840,23 @@ const PALETTE_MODES = {
       return view.session ? `for ${view.name}` : 'no session open: every session only';
     },
     get empty() {
-      return addonNote() ?? 'No matching add-on';
+      return addonNote() ?? 'No matching extension';
     },
     note: addonNote,
-    head: (row, before) => (row.group === before?.group ? null : ADDON_GROUPS[row.group]),
+    head(row, before) {
+      if (before && isHubRow(before) === isHubRow(row)) return null;
+      return isHubRow(row) ? 'For the hub' : 'For this session';
+    },
     load: loadAddonList,
     rows: (_typed, q) => addonRows(q),
     fillRow: fillAddonRow,
-    rowKeys: { this: addonToSession, every: addonToAll, del: removeAddon },
+    rowKeys: {
+      this: addonToSession,
+      every: addonToAll,
+      del: removeAddon,
+      uninstall: uninstallRow,
+      r: () => palette.addons.restart.length && restartHub('Press Ctrl+R again to restart.'),
+    },
     commit: addonToSession,
   },
   theme: {
@@ -3575,6 +3771,7 @@ function renderPalette() {
   if (palette.sel === null && rows.length > 0) palette.sel = spec.initialSel?.(rows) ?? 0;
   palette.sel = Math.min(palette.sel, Math.max(0, rows.length - 1));
   document.getElementById('palette-for').textContent = spec.about ?? '';
+  renderRestartLine();
   if (palette.addonStep) return;
   spec.preview?.(rows[palette.sel]);
   drawPaletteHint();
@@ -3600,6 +3797,14 @@ function renderPalette() {
   list.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
 }
 
+// What the user installed or removed from the `+` list since the hub started. The hub counts it, so a reload keeps it.
+function renderRestartLine() {
+  const n = addonView() && !palette.addonsOnly ? (palette.addons?.restart.length ?? 0) : 0;
+  document.getElementById('palette-restart').hidden = n === 0;
+  document.getElementById('palette-restart-text').textContent =
+    n === 1 ? 'One change waits for a hub restart.' : `${n} changes wait for a hub restart.`;
+}
+
 // textContent throughout — paths are user data and the hub has no escaping helper.
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -3614,7 +3819,7 @@ function togglePalette(mode) {
   else openPalette(mode);
 }
 
-function openPalette(mode, query = '') {
+function openPalette(mode, query = '', addonsOnly = false) {
   const input = document.getElementById('palette-input');
   const spec = PALETTE_MODES[mode];
   if (palette.open) paletteView().spec.leave?.();
@@ -3625,6 +3830,7 @@ function openPalette(mode, query = '') {
   palette.confirmOp = null;
   palette.message = null;
   palette.addonStep = null;
+  palette.addonsOnly = addonsOnly;
   input.value = query;
   input.placeholder = spec.placeholder;
   document.querySelector('#palette .palette-box').setAttribute('aria-label', spec.label);
@@ -3850,7 +4056,8 @@ function bindPalette() {
     } else if (e.key === 'Delete' && paletteView().spec.rowKeys?.del && input.selectionStart === input.value.length) {
       e.preventDefault();
       const row = palette.rows[palette.sel];
-      if (row) paletteView().spec.rowKeys.del(row);
+      const { del, uninstall } = paletteView().spec.rowKeys;
+      if (row) ((e.shiftKey && uninstall) || del)(row);
     } else if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
       e.preventDefault();
       movePaletteSel(1);
@@ -3891,6 +4098,9 @@ function bindPalette() {
     palette.sel = Number(li.dataset.idx);
     commitPalette();
   });
+  document
+    .getElementById('palette-restart-btn')
+    .addEventListener('click', () => restartHub('Press Restart hub again to restart.'));
   // Vimium eats Escape inside a text input and only blurs it, so the page never sees the key —
   // losing focus is the one signal left. Busy disables the input and Alt+Tab blurs the window;
   // neither is a dismissal.

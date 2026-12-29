@@ -515,6 +515,17 @@
 
     .addon .addon-state.on { color: var(--ok); }
 
+    .addon .addon-state.waits { color: var(--warn); }
+
+    .addon .addon-kind {
+      margin-left: 8px;
+      padding: 0 5px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text-dim);
+      font-size: 11px;
+    }
+
     .addon .addon-more { display: none; }
 
     .addon:hover .addon-more,
@@ -559,6 +570,8 @@
       overflow-wrap: anywhere;
     }
 
+    .addon-step ul { padding-left: 20px; }
+
     .addon-step .addon-source { color: var(--text-dim); overflow-wrap: anywhere; }
 
     .addon-step label { display: block; }
@@ -588,6 +601,19 @@
     }
 
     .addon-step .addon-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .palette-restart-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 14px;
+      border-top: 1px solid var(--border);
+      color: var(--warn);
+      font-size: 12px;
+    }
+
+    .palette-restart-line[hidden] { display: none; }
 
     .palette-hint {
       max-height: 22vh;
@@ -1063,6 +1089,11 @@
   <link rel="stylesheet" href="/mods/hub.css">
 </head>
 <body>
+  <div class="titlebar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    <div class="titlebar-text"><span id="titlebar-name">Claude Code Hub</span><span id="titlebar-detail"></span></div>
+    <div class="titlebar-end"><button type="button" id="titlebar-waiting" tabindex="-1" title="Open the session inbox" hidden></button></div>
+  </div>
   <div class="iframe-container" id="iframe-container">
     <div class="loading-overlay" id="loading-overlay">
       <div class="ghosts" aria-hidden="true">
@@ -1089,11 +1120,6 @@
         <div class="stack doc">
           <i class="h"></i><i></i><i></i><i style="width:70%"></i><i></i><i style="width:85%"></i><i style="width:40%"></i>
         </div>
-  <div class="titlebar">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-    <div class="titlebar-text"><span id="titlebar-name">Claude Code Hub</span><span id="titlebar-detail"></span></div>
-    <div class="titlebar-end"><button type="button" id="titlebar-waiting" tabindex="-1" title="Open the session inbox" hidden></button></div>
-  </div>
       </div>
       <div class="ghost ghost-marketplace">
         <i></i>
@@ -1125,6 +1151,10 @@
         <span class="palette-for" id="palette-for"></span>
       </div>
       <ul class="palette-list" id="palette-list" role="listbox"></ul>
+      <div class="palette-restart-line" id="palette-restart" hidden>
+        <span id="palette-restart-text"></span>
+        <button type="button" class="addon-btn primary" id="palette-restart-btn">Restart hub</button>
+      </div>
       <div class="palette-hint" id="palette-hint"></div>
     </div>
   </div>

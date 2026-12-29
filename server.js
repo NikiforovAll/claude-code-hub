@@ -244,6 +244,8 @@ function readSavedConfig() {
 }
 
 const hubConfig = loadHubConfig();
+// What this process loads, against which the `+` list finds the changes that wait for a restart.
+const STARTED_CONFIG = { ...hubConfig };
 const currentPoolSize = () => poolSize(hubConfig, POOL_SIZE_FLAG);
 
 const { apps: selectedApps, unknown: unknownApps } = selectApps(hubConfig.apps, path.dirname(HUB_CONFIG_FILE));
@@ -438,13 +440,17 @@ function spawnApp(pool, name, cmd, args) {
 }
 
 // Asked for by the user, so it does not count toward MAX_RESTARTS and it brings back an app that gave up.
+// App id → the pools it ran in. `+` removed it: this process still lists it, but its files are gone.
+const removedApps = new Map();
+
 async function restartApp(pool, app) {
   const { id } = app;
+  if (removedApps.has(id)) return false;
   pool.restarts[id] = [];
   pool.stopped.delete(id);
   pool.deferred.delete(id);
   await killApp(pool, id);
-  if (pool.retired) return false;
+  if (pool.retired || removedApps.has(id)) return false;
   const child = spawnOne(pool, app);
   await withTimeout(child.ready, 20000);
   return !!pool.ports[id];
@@ -508,7 +514,9 @@ async function ensurePool(dir) {
   // Removed while the eviction waited: its DELETE found no pool to drop.
   if (!listedDir(dir)) return null;
   const stopped = new Set(ENABLED_APPS.filter((a) => a.deferredStart).map((a) => a.id));
-  pool = { dir, children: new Map(), ports: {}, restarts: {}, stopped, deferred: new Set(stopped), retired: false };
+  const deferred = new Set([...stopped].filter((id) => !removedApps.has(id)));
+  for (const id of removedApps.keys()) stopped.add(id);
+  pool = { dir, children: new Map(), ports: {}, restarts: {}, stopped, deferred, retired: false };
   pools.set(dir, pool);
   spawnChildren(pool);
   const ready = [...pool.children.values()].map((c) => c.ready);
@@ -1438,17 +1446,25 @@ async function currentSetup(dir = hubConfig.activeConfigDir) {
   });
 }
 
-async function setupJob(req, res, job) {
-  if (setupBusy) {
-    res.status(409).json({ error: 'Another setup step is running' });
-    return;
-  }
+async function withSetupLock(job) {
+  if (setupBusy) throw httpError(409, 'Another setup step or install is running');
   setupBusy = true;
   try {
-    const r = await job();
-    res.status(r.ok ? 200 : 500).json({ ...r, setup: await currentSetup(req.dir) });
+    return await job();
   } finally {
     setupBusy = false;
+  }
+}
+
+async function setupJob(req, res, job) {
+  try {
+    await withSetupLock(async () => {
+      const r = await job();
+      res.status(r.ok ? 200 : 500).json({ ...r, setup: await currentSetup(req.dir) });
+    });
+  } catch (err) {
+    if (err.status !== 409) throw err;
+    res.status(409).json({ error: err.message });
   }
 }
 
@@ -1654,10 +1670,10 @@ app.post(`/api/apps/:id/items/:item/:op(${ITEM_OPS.join('|')})`, async (req, res
   }
 });
 
-// The launcher's `+` list (lib/addon-picker.js), loaded on its first use.
+// The launcher's `+` list (lib/addon-picker.js and lib/hub-extensions.js), loaded on its first use.
 const BOARD_APP = 'kanban';
 const ADDON_SESSION_TIMEOUT_MS = 10_000;
-let addonPicker = null;
+let plusList = null;
 
 async function boardPort(dir) {
   if (!ENABLED_APPS.some((a) => a.id === BOARD_APP))
@@ -1693,28 +1709,84 @@ async function callBoard(dir, method, url, body) {
 }
 
 // `ext` prints, asks and blocks, so it runs in a child. A session add goes through the board of this dir.
-async function installAddon(args, { dir, scope }) {
+async function runExtChild(args, { dir, scope }) {
   const env = claudeEnv(dir);
   if (scope === 'session') env.CCK_URL = `http://127.0.0.1:${await boardPort(dir)}`;
   return runHub(args, env);
 }
 
-function getAddonPicker() {
-  const { createAddonPicker } = require('./lib/addon-picker');
-  addonPicker ??= createAddonPicker({
-    hubDir: HUB_DIR,
-    readConfig: readSavedConfig,
-    board: callBoard,
-    install: installAddon,
-    registry: process.env.CLAUDE_HUB_REGISTRY || undefined,
-  });
-  return addonPicker;
+// The files of a running app go with it, so it stops first. The terminal's app keeps running until the
+// restart, which asks about live terminals.
+async function stopRemovedApp(id) {
+  const target = ENABLED_APPS.find((a) => a.id === id && a.id !== TERMINAL_APP?.id);
+  if (!target) return;
+  const running = [...pools.values()].filter((p) => p.children.has(id));
+  removedApps.set(id, running);
+  await Promise.all(running.map((p) => stopApp(p, target)));
 }
 
-async function addonRoute(res, job) {
+async function startRemovedApp(id) {
+  const stopped = removedApps.get(id);
+  if (!removedApps.delete(id)) return;
+  const target = ENABLED_APPS.find((a) => a.id === id);
+  await Promise.all(stopped.map((p) => restartApp(p, target)));
+}
+
+function toolPlugins(dir) {
+  const check = pluginChecker(dir);
+  return (id) => {
+    const plugin = ENABLED_APPS.find((a) => a.id === id)?.plugin;
+    return plugin ? check(plugin).state : null;
+  };
+}
+
+function getPlusList() {
+  if (plusList) return plusList;
+  const { createExtCatalog } = require('./lib/ext-catalog');
+  const { createAddonPicker } = require('./lib/addon-picker');
+  const { createHubExtensions } = require('./lib/hub-extensions');
+  const readConfig = readSavedConfig;
+  const catalog = createExtCatalog({ run: runExtChild, registry: process.env.CLAUDE_HUB_REGISTRY || undefined });
+  const addons = createAddonPicker({ hubDir: HUB_DIR, readConfig, board: callBoard, catalog });
+  const hub = createHubExtensions({
+    hubDir: HUB_DIR,
+    readConfig,
+    started: STARTED_CONFIG,
+    modsOff: MODS_OFF,
+    catalog,
+    run: runExtChild,
+    toolPlugins,
+    addonUsage: addons.usage,
+    stopApp: stopRemovedApp,
+    startApp: startRemovedApp,
+  });
+  plusList = { catalog, addons, hub };
+  return plusList;
+}
+
+// With Kanban off or not answering, the rows for the hub still show.
+async function listPlus({ dir, session, wait }) {
+  const { catalog, addons, hub } = getPlusList();
+  const found = catalog.list(wait);
+  const forSession = addons.list({ dir, session, wait, found }).catch((err) => {
+    if (err.status === 400) throw err;
+    return { addons: [], boardError: err.message };
+  });
+  const [reg, rows] = await Promise.all([found, forSession]);
+  return {
+    registry: reg.state,
+    ...(reg.error && { registryError: reg.error }),
+    ...rows,
+    ...hub.list({ dir, list: reg.list }),
+  };
+}
+
+const oneInstall = (job) => withSetupLock(() => job(getPlusList()));
+
+async function plusRoute(res, job) {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    res.json(await job(getAddonPicker()));
+    res.json(await job());
   } catch (err) {
     res.status(err.status ?? 500).json(err.body ?? { error: err.message });
   }
@@ -1722,28 +1794,42 @@ async function addonRoute(res, job) {
 
 const queryText = (v) => (typeof v === 'string' && v ? v : null);
 
+const confirmed = (req) => req.query.confirm === '1';
+
 app.get('/api/addons', (req, res) =>
-  addonRoute(res, (picker) =>
-    picker.list({ dir: req.dir, session: queryText(req.query.session), wait: req.query.registry === '1' }),
+  plusRoute(res, () =>
+    listPlus({ dir: req.dir, session: queryText(req.query.session), wait: req.query.registry === '1' }),
   ),
 );
 
 app.post('/api/addons', (req, res) =>
-  addonRoute(res, async (picker) => {
-    if (setupBusy) throw httpError(409, 'Another install is running');
-    setupBusy = true;
-    try {
-      const { ref, scope, session, confirm, params } = req.body ?? {};
-      return await picker.add({ dir: req.dir, ref, scope, session, confirm, params });
-    } finally {
-      setupBusy = false;
-    }
+  plusRoute(res, () => {
+    const { ref, scope, session, confirm, shown, params } = req.body ?? {};
+    return oneInstall(({ addons }) => addons.add({ dir: req.dir, ref, scope, session, confirm, shown, params }));
   }),
 );
 
 app.delete('/api/addons/:id', (req, res) =>
-  addonRoute(res, (picker) =>
-    picker.remove({ dir: req.dir, session: queryText(req.query.session), id: req.params.id }),
+  plusRoute(res, () =>
+    getPlusList().addons.remove({
+      dir: req.dir,
+      session: queryText(req.query.session),
+      id: req.params.id,
+      confirm: confirmed(req),
+    }),
+  ),
+);
+
+app.post('/api/extensions', (req, res) =>
+  plusRoute(res, () => {
+    const { id, shown } = req.body ?? {};
+    return oneInstall(({ hub }) => hub.install({ dir: req.dir, id, shown }));
+  }),
+);
+
+app.delete('/api/extensions/:id', (req, res) =>
+  plusRoute(res, () =>
+    oneInstall(({ hub }) => hub.remove({ dir: req.dir, id: req.params.id, confirm: confirmed(req) })),
   ),
 );
 

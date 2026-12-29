@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createAddonPicker, neededParams } = require('../lib/addon-picker');
+const { createExtCatalog } = require('../lib/ext-catalog');
 const { APPS, HUB_ROOT, appRoot } = require('../lib/apps');
 
 const S1 = '11111111-1111-4111-8111-111111111111';
@@ -19,6 +20,7 @@ describe('add-on picker', () => {
   let web;
   let clock;
   let result;
+  let brings;
 
   const listed = (id, more) => ({ id, name: id, kind: 'addon', source: `github:o/r/${id}`, tagline: `About ${id}`, ...more });
   const manifest = (id, more) => ({ kind: 'addon', id, title: id, url: 'http://localhost:1/?s={sessionId}', run: 'node server.js', ...more });
@@ -31,28 +33,37 @@ describe('add-on picker', () => {
     fs.writeFileSync(path.join(root, 'addon.json'), JSON.stringify(manifest(id, more?.manifest)));
     config.addons.push({ id, path: id, source: `github:o/r/${id}`, ...more?.entry });
   };
+  const run = async (args, where) => {
+    if (!args.includes('--preview')) {
+      calls.push([args, where]);
+      return result;
+    }
+    const about = brings[args[2]];
+    return about ? { ok: true, output: `Cloning\n${JSON.stringify(about)}` } : { ok: false, output: `no ${args[2]}` };
+  };
   const picker = () =>
     createAddonPicker({
       hubDir,
       readConfig: () => config,
-      registry: REGISTRY,
       rawBase: 'https://raw.test',
       now: () => clock,
-      fetch: async (url) => {
-        fetched.push(url);
-        if (!web[url]) throw Object.assign(new TypeError('fetch failed'), { cause: new Error('ENOTFOUND') });
-        return new Response(JSON.stringify(web[url]));
-      },
+      catalog: createExtCatalog({
+        run,
+        registry: REGISTRY,
+        now: () => clock,
+        fetch: async (url) => {
+          fetched.push(url);
+          if (!web[url]) throw Object.assign(new TypeError('fetch failed'), { cause: new Error('ENOTFOUND') });
+          return new Response(JSON.stringify(web[url]));
+        },
+      }),
       board: async (_dir, method, url, body) => {
         if (method === 'GET') return { addons: rows };
         calls.push([method, url, body]);
         return { addon: { id: 'a9', place: 'rail' } };
       },
-      install: async (args, where) => {
-        calls.push([args, where]);
-        return result;
-      },
     });
+  const about = (id, more) => ({ kind: 'addon', source: `github:o/r/${id}`, target: `github:o/r/${id}`, sha: SHA, manifest: manifest(id, more) });
   const add = (p, more) => p.add({ dir: DIR, ref: 'ext:review', scope: 'session', session: S1, ...more });
   const refused = async (promise, status) => {
     const err = await promise.then(() => assert.fail('not refused'), (e) => e);
@@ -68,6 +79,7 @@ describe('add-on picker', () => {
     fetched = [];
     clock = 1000;
     result = { ok: true, output: '' };
+    brings = { review: about('review', { place: 'pane' }), daily: about('daily', { url: 'http://localhost:1/?root={root}' }) };
     web = {
       [REGISTRY]: { extensions: [listed('review', { place: 'pane' }), listed('daily'), { ...listed('app'), kind: 'app' }] },
       [raw('review')]: manifest('review', { place: 'pane' }),
@@ -107,6 +119,17 @@ describe('add-on picker', () => {
       delete web[REGISTRY];
       const r = await picker().list({ dir: DIR, session: S1, wait: true });
       assert.deepEqual([r.registry, r.registryError, r.addons.length], ['failed', 'Cannot read the registry: ENOTFOUND', 1]);
+    });
+
+    it('does not ask a failed registry again for 30 seconds', async () => {
+      const saved = web[REGISTRY];
+      delete web[REGISTRY];
+      const p = picker();
+      await p.list({ dir: DIR, wait: true });
+      web[REGISTRY] = saved;
+      assert.equal((await p.list({ dir: DIR, wait: true })).registry, 'failed');
+      clock += 31_000;
+      assert.equal((await p.list({ dir: DIR, wait: true })).registry, 'ready');
     });
 
     it('gives the state for the session and what it can do next', async () => {
@@ -162,11 +185,12 @@ describe('add-on picker', () => {
       const body = await refused(add(p), 409);
       assert.deepEqual([body.code, body.ask, body.run, body.source, body.place], ['confirm', ['first'], 'node server.js', 'github:o/r/review', 'pane']);
       await refused(add(p, { confirm: true }), 409);
-      await refused(add(p, { confirm: ['move'] }), 409);
+      await refused(add(p, { confirm: ['move'], shown: body.shown }), 409);
+      await refused(add(p, { confirm: ['first'] }), 409);
       assert.deepEqual(calls, []);
       rows = [];
-      await add(p, { confirm: ['first'] });
-      assert.deepEqual(calls, [[['ext', 'install', 'review', '--yes', '--scope', 'session', '--session', S1], { dir: DIR, scope: 'session' }]]);
+      await add(p, { confirm: ['first'], shown: body.shown });
+      assert.deepEqual(calls, [[['ext', 'install', 'github:o/r/review', '--at', SHA, '--yes', '--scope', 'session', '--session', S1], { dir: DIR, scope: 'session' }]]);
     });
 
     it('needs no confirm in a later session, and opens what the board then has', async () => {
@@ -182,14 +206,19 @@ describe('add-on picker', () => {
       assert.deepEqual(fetched, []);
     });
 
-    it('reads the manifest at the pinned commit', async () => {
-      web[REGISTRY].extensions = [listed('review', { pinned: true, sha: SHA })];
-      web[raw('review', SHA)] = manifest('review', { run: 'node pinned.js' });
-      assert.equal((await refused(add(picker()), 409)).run, 'node pinned.js');
+    it('shows again what a first install brings when the confirm is for an older answer', async () => {
+      const p = picker();
+      const old = await refused(add(p), 409);
+      clock += 11 * 60_000;
+      brings.review = { ...about('review', { run: 'node new.js' }), sha: 'b'.repeat(40) };
+      const body = await refused(add(p, { confirm: ['first'], shown: old.shown }), 409);
+      assert.equal(body.run, 'node new.js');
+      await add(p, { confirm: ['first'], shown: body.shown });
+      assert.deepEqual(calls[0][0].slice(2, 5), ['github:o/r/review', '--at', 'b'.repeat(40)]);
     });
 
     it('says what each value is, only for the values it asks for', async () => {
-      web[raw('daily')].paramHints = { root: ' Notes folder ', cwd: 'no', other: 'no' };
+      brings.daily.manifest.paramHints = { root: ' Notes folder ', cwd: 'no', other: 'no' };
       assert.deepEqual((await refused(add(picker(), { ref: 'ext:daily' }), 409)).hints, { root: 'Notes folder' });
       web[REGISTRY].extensions = [listed('daily', { needs: ['root'], hints: { root: 'Notes folder' } })];
       rows = [boardRow('a7', null, { needs: ['root'], hints: { root: 'Log folder', cwd: 'no' }, sessions: 1 })];
@@ -200,10 +229,11 @@ describe('add-on picker', () => {
     it('asks for each value, and passes it as one argument', async () => {
       const p = picker();
       const daily = (more) => add(p, { ref: 'ext:daily', scope: 'global', ...more });
-      assert.deepEqual((await refused(daily(), 409)).ask, ['first', 'values']);
-      assert.deepEqual((await refused(daily({ confirm: ['first', 'values'], params: { root: ' ' } }), 409)).needs, ['root']);
-      await daily({ confirm: ['first', 'values'], params: { root: 'C:/a b" & c', other: 'x' } });
-      assert.deepEqual(calls[0][0], ['ext', 'install', 'daily', '--yes', '--dir', DIR, '--param=root=C:/a b" & c']);
+      const { ask, shown } = await refused(daily(), 409);
+      assert.deepEqual(ask, ['first', 'values']);
+      assert.deepEqual((await refused(daily({ confirm: ['first', 'values'], shown, params: { root: ' ' } }), 409)).needs, ['root']);
+      await daily({ confirm: ['first', 'values'], shown, params: { root: 'C:/a b" & c', other: 'x' } });
+      assert.deepEqual(calls[0][0], ['ext', 'install', 'github:o/r/daily', '--at', SHA, '--yes', '--dir', DIR, '--param=root=C:/a b" & c']);
     });
 
     it('moves an add-on of single sessions to every session after its own confirm', async () => {
@@ -251,18 +281,30 @@ describe('add-on picker', () => {
     it("passes on the installer's error, and one of the network", async () => {
       result = { ok: false, output: 'it needs hub 99' };
       const p = picker();
-      assert.equal((await refused(add(p, { confirm: ['first'] }), 500)).error, 'it needs hub 99');
-      delete web[raw('daily')];
-      assert.match((await refused(add(p, { ref: 'ext:daily' }), 502)).error, /Cannot read what daily runs .*ENOTFOUND/);
+      const { shown } = await refused(add(p), 409);
+      assert.equal((await refused(add(p, { confirm: ['first'], shown }), 500)).error, 'it needs hub 99');
+      delete brings.daily;
+      assert.equal((await refused(add(p, { ref: 'ext:daily' }), 500)).error, 'no daily');
+      delete web[REGISTRY];
+      assert.match((await refused(add(picker()), 502)).error, /Cannot read the registry: ENOTFOUND/);
     });
   });
 
-  it("removes only the session's own entry", async () => {
+  it("removes the session's own entry at once, and one of every session after a confirm", async () => {
     rows = [boardRow('a1', 'review', { here: 'a1', sessions: 1 }), boardRow('a2', 'daily', { global: 'a2' })];
     const p = picker();
-    await refused(p.remove({ dir: DIR, session: S1, id: 'a2' }), 409);
-    await refused(p.remove({ dir: DIR, session: null, id: 'a1' }), 400);
+    await refused(p.remove({ dir: DIR, session: null, id: 'a1' }), 409);
+    await refused(p.remove({ dir: DIR, session: S1, id: '../a1' }), 400);
+    assert.deepEqual((({ code, stays }) => [code, stays])(await refused(p.remove({ dir: DIR, session: S1, id: 'a2' }), 409)), ['confirm', false]);
+    installed('daily');
+    assert.equal((await refused(p.remove({ dir: DIR, session: S1, id: 'a2' }), 409)).stays, true);
+    assert.deepEqual(calls, []);
     assert.deepEqual(await p.remove({ dir: DIR, session: S1, id: 'a1' }), {});
-    assert.deepEqual(calls, [['DELETE', `/api/addons/a1?session=${S1}`, undefined]]);
+    assert.deepEqual(await p.remove({ dir: DIR, session: S1, id: 'a2', confirm: true }), {});
+    assert.deepEqual(calls, [
+      ['DELETE', `/api/addons/a1?session=${S1}`, undefined],
+      ['DELETE', '/api/addons/a2', undefined],
+    ]);
+    assert.deepEqual([await p.usage(DIR, 'review'), await p.usage(DIR, 'daily')], [{ every: false, sessions: 1 }, { every: true, sessions: 0 }]);
   });
 });
