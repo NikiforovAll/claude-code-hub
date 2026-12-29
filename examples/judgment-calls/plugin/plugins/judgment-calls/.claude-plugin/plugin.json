@@ -1,0 +1,6 @@
+{
+  "name": "judgment-calls",
+  "version": "0.1.0",
+  "description": "Log the design and taste choices the user did not specify",
+  "author": { "name": "NikiforovAll" }
+}

@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Judgment Calls</title>
+<style>
+  :where(:root) {
+    --color-bg: #ffffff; --color-bg-subtle: #f6f7f9; --color-text: #1f2328; --color-text-muted: #6b7280; --color-border: #e3e6ea;
+    --color-accent: #6d5dfc; --color-info: #2f81f7; --color-success: #1a7f37; --color-warning: #b7791f; --color-danger: #cf222e;
+    --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif; --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :where(:root) {
+      --color-bg: #15171c; --color-bg-subtle: #1c1f26; --color-text: #e6e8eb; --color-text-muted: #8b93a1; --color-border: #2b2f38;
+      --color-accent: #8b7dff; --color-info: #58a6ff; --color-success: #3fb950; --color-warning: #d29922; --color-danger: #f85149;
+    }
+  }
+  :root { color-scheme: var(--color-scheme, light dark); --edge: color-mix(in srgb, var(--color-text-muted) 70%, var(--color-border)); --accent-ink: color-mix(in srgb, var(--color-accent) 65%, var(--color-text)); }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { background: var(--color-bg); color: var(--color-text); font: 13px/1.5 var(--font-sans); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  body > * { padding-inline: max(16px, 50% - 380px); }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; text-align: left; }
+  :focus-visible { outline: 2px solid var(--color-info); outline-offset: -2px; }
+  header, footer { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; background: var(--color-bg-subtle); padding-block: 11px; }
+  header { border-bottom: 1px solid var(--color-border); justify-content: space-between; }
+  h1 { font-size: 15px; font-weight: 650; }
+  .muted { color: var(--color-text-muted); }
+  #list { max-height: 36vh; overflow: auto; padding-block: 6px; border-bottom: 1px solid var(--color-border); }
+  .row { position: relative; width: 100%; display: grid; grid-template-columns: 9px minmax(0, 1fr) minmax(0, auto); gap: 10px; align-items: center; padding: 6px 10px; border-radius: 7px; }
+  .row:hover { background: color-mix(in srgb, var(--color-text) 5%, transparent); }
+  .row[aria-current=true] { background: color-mix(in srgb, var(--color-accent) 11%, transparent); }
+  .row[aria-current=true]::before { content: ''; position: absolute; inset: 6px auto 6px 0; width: 3px; border-radius: 2px; background: var(--accent-ink); }
+  .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row span + span { color: var(--color-text-muted); font-size: 12px; max-width: 45vw; }
+  .row.settled { color: var(--color-text-muted); }
+  .row.new, .row.changed { font-weight: 600; } .row span + span { font-weight: 400; }
+  .row.queued span + span { font-weight: 600; color: var(--color-text); }
+  .folds { display: flex; }
+  .fold { padding: 8px 10px; border-radius: 7px; font-size: 12px; color: var(--color-text-muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--edge); }
+  .fold:hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
+  #list .folds { padding-left: 19px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--color-text-muted); }
+  .new .dot { --dot: var(--color-accent); }
+  .changed .dot, .revised .dot { --dot: var(--color-warning); }
+  .new .dot, .changed .dot, .revised .dot { background: color-mix(in srgb, var(--dot) 85%, var(--color-text)); border: 0; }
+  .settled .dot { background: var(--color-success); border-color: var(--color-success); }
+  .queued .dot { background: var(--color-text); border-color: var(--color-text); }
+  main { overflow: auto; padding-block: 18px 24px; }
+  main > * + * { margin-top: 12px; }
+  h2 { font-size: 18px; line-height: 1.3; font-weight: 650; text-wrap: balance; overflow-wrap: anywhere; }
+  .file { padding: 0; font: 12px var(--font-mono); color: var(--color-info); overflow-wrap: anywhere; margin-top: 3px; }
+  .context, .why { margin-top: 10px; max-width: 75ch; font-size: 15px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+  .why b { display: block; font-size: 13px; }
+  .note { margin-top: 10px; overflow-wrap: anywhere; }
+  .note { border-left: 3px solid var(--k, var(--color-border)); padding-left: 10px; }
+  .back { --k: var(--color-warning); }
+  #stage { border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg-subtle); overflow: hidden; }
+  #scene { margin-bottom: -6px; }
+  iframe { display: block; width: 100%; border: 0; }
+  pre { font: 12.5px/1.6 var(--font-mono); padding: 10px 14px; overflow: auto; max-height: 320px; tab-size: 4; }
+  #opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+  #opts button { border: 1px solid var(--edge); border-radius: 8px; padding: 9px 13px; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+  #opts button:hover { border-color: var(--color-accent); }
+  #opts button[aria-pressed=true] { border-color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink); background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
+  #opts b { font-size: 15px; font-weight: 600; } #opts small { font-size: 13px; color: var(--color-text-muted); }
+  #opts .pick { color: var(--accent-ink); font-weight: 600; }
+  label { display: block; margin-bottom: 5px; font-weight: 600; }
+  #opts .was { font-weight: 600; }
+  textarea { display: block; width: 100%; min-height: 62px; max-height: 240px; field-sizing: content; resize: vertical; font: inherit; padding: 8px 11px; border: 1px solid var(--edge); border-radius: 8px; background: var(--color-bg); color: inherit; }
+  #acts { display: flex; gap: 8px; }
+  .btn { padding: 6px 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--color-bg); font-weight: 600; }
+  .btn[aria-expanded=true] { background: color-mix(in srgb, var(--color-text) 10%, transparent); border-color: var(--color-text); }
+  .btn:hover { border-color: var(--color-text-muted); }
+  .send { background: var(--color-text); color: var(--color-bg); border-color: var(--color-text); }
+  .btn:disabled { background: transparent; color: var(--color-text-muted); border-color: var(--color-border); font-weight: 400; cursor: default; }
+  footer { border-top: 1px solid var(--color-border); }
+  /* The board's zoom buttons lie over the bottom right corner of an add-on tab. */
+  footer { padding-right: max(150px, 50% - 380px); }
+  #state { flex: 1; min-width: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
+  .empty { grid-row: 3; text-align: center; padding-top: 12vh; color: var(--color-text-muted); }
+  .empty h2 { color: var(--color-text); margin-top: 14px; }
+  .empty .folds { justify-content: center; margin-top: 10px; }
+  #calm { width: 170px; overflow: visible; }
+  #calm .body { fill: color-mix(in srgb, var(--color-accent) 62%, var(--color-bg)); }
+  #calm .cheek { fill: color-mix(in srgb, var(--color-accent) 88%, var(--color-bg)); }
+  #calm .leaf { fill: var(--color-success); }
+  #calm .shade { fill: color-mix(in srgb, var(--color-text) 10%, transparent); }
+  #calm .line { fill: none; stroke: var(--color-text); stroke-width: 3; stroke-linecap: round; }
+  #calm .breath { transform-origin: 80px 128px; animation: breathe 6s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.035, 1.06); } }
+  @media (prefers-reduced-motion: reduce) { #calm .breath { animation: none; } }
+  code { font: 12.5px var(--font-mono); color: var(--color-text); }
+  @media (min-width: 1000px) {
+    body { grid-template: auto minmax(0, 1fr) auto / clamp(320px, 32%, 520px) minmax(0, 1fr); zoom: 1.15; }
+    body > * { padding-inline: 24px; }
+    header, footer, .empty { grid-column: 1 / -1; }
+    footer { padding-right: 150px; }
+    .empty { grid-row: 2; }
+    #list { max-height: none; padding: 12px; border-bottom: 0; border-right: 1px solid var(--color-border); }
+    .row { grid-template-columns: 9px minmax(0, 1fr); padding: 9px 12px; }
+    #list .folds { padding-left: 21px; }
+    .row .dot { align-self: start; margin-top: 5px; }
+    .row span:nth-child(2) { white-space: normal; text-wrap: pretty; }
+    .row span + span { grid-column: 2; max-width: none; margin-top: -8px; }
+    main { padding: 28px 40px 32px; }
+    main > * { max-width: 1100px; }
+    main > * + * { margin-top: 18px; }
+    h2 { font-size: 22px; }
+    #scene { margin-bottom: -10px; }
+    #opts { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .context, .why { font-size: 16px; margin-top: 14px; }
+    #opts b { font-size: 16px; } #opts small { font-size: 14px; }
+  }
+  @media (min-width: 1900px) { body { zoom: 1.3; } }
+</style>
+</head>
+<body>
+<header><h1>Judgment Calls</h1><span class="muted" id="count" role="status"></span></header>
+<nav id="list" aria-label="Calls" hidden></nav>
+<main id="call" hidden>
+  <div id="head"></div>
+  <p class="muted" id="scene"></p>
+  <div id="stage"></div>
+  <div id="opts" role="group" aria-label="Options"></div>
+  <div id="talk"></div>
+  <div id="acts"></div>
+</main>
+<div class="empty" id="empty">Loading…</div>
+<footer id="foot" hidden><button class="btn send" id="send"></button><button class="btn" id="rest"></button><span id="state" role="status"></span></footer>
+<script src="cck-addon.js"></script>
+<script src="calls.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const cwd = (new URLSearchParams(location.search).get('cwd') ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+const addon = CckAddon.connect();
+let state = null, calls = [], cur = null, offline = false, sending = false, result = '', showSettled = false, hadOpen = false;
+
+// Marks on their way to the record. The page shows them at once.
+let marking = {};
+async function mark(marks) {
+  const { sessionId, record: { addedAt } } = state;
+  Object.assign(marking, marks);
+  result = '';
+  draw();
+  let ok = false;
+  try {
+    ({ ok } = await fetch('/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: sessionId, addedAt, marks }) }));
+  } catch {}
+  if (ok || state.sessionId !== sessionId) return;
+  for (const id of Object.keys(marks)) if (marking[id] === marks[id]) delete marking[id];
+  result = 'Not saved: the board did not answer';
+  draw();
+}
+const marksAs = (as, list) => Object.fromEntries(list.map((c) => [c.id, { state: as, on: c.on }]));
+
+// What the user picked or typed but did not send yet: {<call id>: {on, title, pick?, text?, open?}}.
+const DRAFT_DAYS = 30;
+let drafts = {};
+const parse = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const store = () => `calls:${state.sessionId}:${state.record.addedAt}`;
+for (const key of Object.keys(localStorage)) {
+  if (key.startsWith('calls:') && !(Date.now() - parse(key)?.at < DRAFT_DAYS * 864e5)) localStorage.removeItem(key);
+}
+function saveDrafts() {
+  if (Object.keys(drafts).length) localStorage.setItem(store(), JSON.stringify({ at: Date.now(), drafts }));
+  else localStorage.removeItem(store());
+}
+// A pick is on the options the user saw, so a newer request of the call drops it. The text stays.
+function checkDrafts() {
+  for (const [id, d] of Object.entries(drafts)) {
+    const c = calls.find((x) => x.id === id);
+    if (!c || c.title !== d.title) { delete drafts[id]; continue; }
+    if (c.on !== d.on) { delete d.pick; d.on = c.on; }
+    if (d.pick === undefined && !d.text && !d.open) delete drafts[id];
+  }
+}
+function draft(c, change) {
+  drafts[c.id] = { ...drafts[c.id], on: c.on, title: c.title, ...change };
+  result = '';
+  checkDrafts();
+  saveDrafts();
+}
+
+const isOpen = (c) => c.state !== 'settled';
+const isUnseen = (c) => c.state === 'new' || c.state === 'changed';
+// What the agent has, or was told to make.
+const asked = (c) => c.sentChange ?? c.choice;
+const shown = (c) => drafts[c.id]?.pick ?? asked(c);
+const isPicked = (c) => shown(c) !== asked(c);
+const question = (c) => drafts[c.id]?.text?.trim();
+const canKeepWithRest = (c) => isOpen(c) && !isPicked(c) && c.sentChange === null && !question(c);
+// The agent changed it, and the user saw that but did not answer.
+const isRevised = (c) => c.state === 'seen' && !!c.reason && c.sentChange === null && !c.sentQuestions.length;
+const hasDraft = (c) => isPicked(c) || !!question(c);
+// Settled calls are folded, but not the one on display or one with something to send.
+const isListed = (c) => showSettled || isOpen(c) || c.id === cur || hasDraft(c);
+const unsent = () => state.record.pushes.findLast((p) => !p.delivered);
+
+// The board takes at most 50 items and 64 KB in one push. The rest stays a draft for the next one.
+const MAX_ITEMS = 50, MAX_PUSH = 60_000;
+function items() {
+  const all = calls.flatMap((c) => {
+    const about = { call: c.id, on: c.on, title: c.title };
+    return [
+      ...(isPicked(c) ? [{ action: 'change', data: { ...about, from: c.options[asked(c)].name, to: c.options[shown(c)].name } }] : []),
+      ...(question(c) ? [{ action: 'discuss', data: { ...about, text: question(c) } }] : []),
+    ];
+  });
+  let size = 0;
+  return all.slice(0, MAX_ITEMS).filter((i) => (size += new Blob([JSON.stringify(i)]).size + 1) <= MAX_PUSH);
+}
+
+function label(c) {
+  const toSend = [isPicked(c) && c.options[shown(c)].name, question(c) && 'question'].filter(Boolean);
+  if (toSend.length) return `to send: ${toSend.join(', ')}`;
+  if (c.state === 'settled') return `${c.kept ? 'kept' : 'made'}: ${c.options[asked(c)].name}`;
+  if (c.sentChange !== null) return `sent: ${c.options[c.sentChange].name}`;
+  if (c.sentQuestions.length) return 'question sent';
+  return isRevised(c) ? 'changed' : c.state;
+}
+
+// Sets only what changed, so a preview does not load again, and keeps the keyboard focus.
+function put(id, html) {
+  const el = $(id);
+  if (el.was === html) return;
+  const key = el.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
+  el.innerHTML = el.was = html;
+  if (key !== undefined) el.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+}
+
+const TOKENS = new Set(['--color-bg', '--color-bg-subtle', '--color-text', '--color-text-muted', '--color-border', '--color-accent', '--color-info', '--color-success', '--color-warning', '--color-danger', '--font-sans', '--font-mono']);
+// Scripts run on an origin of their own, with no access to this page, and the policy keeps them off the network, except WebRTC, which Chrome has no policy for.
+function frame({ html, height = 140 }) {
+  const style = getComputedStyle(document.documentElement);
+  const vars = [...TOKENS].map((t) => `${t}:${style.getPropertyValue(t)}`).join(';');
+  const doc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"><style>:root{${vars};color-scheme:${style.colorScheme}}*{box-sizing:border-box}body{margin:0;padding:12px;background:var(--color-bg-subtle);color:var(--color-text);font:13px/1.5 var(--font-sans)}a{pointer-events:none}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:var(--color-border);border-radius:3px}</style>${html}`;
+  return `<iframe sandbox="allow-scripts" title="Preview" style="height:${height}px" srcdoc="${esc(doc)}"></iframe>`;
+}
+const preview = (o) => (o.html ? frame(o) : o.code ? `<pre tabindex="0">${esc(o.code)}</pre>` : '');
+
+const isAbsolute = (file) => /^([a-z]:)?[\\/]/i.test(file);
+function shortFile(file) {
+  const f = file.replace(/\\/g, '/');
+  return cwd && f.toLowerCase().startsWith(`${cwd.toLowerCase()}/`) ? f.slice(cwd.length + 1) : f;
+}
+
+function whose(c, i) {
+  const now = i === shown(c), settled = !isOpen(c) && !isPicked(c);
+  const text = i === c.choice ? (now && settled ? (!c.kept ? 'Made' : c.yours ? 'Your pick, kept' : 'Agent’s choice, kept') : 'Agent’s choice')
+    : now ? (isPicked(c) ? 'Your pick' : settled ? 'Your pick, kept' : 'Your pick, sent')
+    : i === 0 ? 'Agent’s first choice' : '';
+  return text && `<span class="${now || i === c.choice ? 'pick' : 'was'}">${text}</span>`;
+}
+
+function drawCall(c) {
+  const pick = shown(c), settled = !isOpen(c), d = drafts[c.id];
+  put('head', `<h2>${esc(c.title)}</h2>
+    ${c.file ? `<button class="file" data-key="file" title="Preview the file on the board">${esc(shortFile(c.file))}${c.line ? `:${c.line}` : ''}</button>` : ''}
+    ${c.context ? `<p class="context">${esc(c.context)}</p>` : ''}
+    ${c.reason ? `<p class="note back"><b>Changed after it was settled:</b> ${esc(c.reason)}</p>` : ''}
+    <p class="why"><b>Why the agent ${c.choice ? 'first ' : ''}chose “${esc(c.options[0].name)}”</b>${esc(c.why)}</p>
+    ${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}
+    ${c.sentChange !== null && !settled ? `<p class="note">You asked for “${esc(c.options[c.sentChange].name)}”. The agent has not reported it as made yet.</p>` : ''}
+    ${c.sentQuestions.map((q) => `<p class="note"><b>You asked:</b> ${esc(q)}</p>`).join('')}`);
+  const stage = preview(c.options[pick]);
+  $('scene').hidden = !(c.scene && stage);
+  $('scene').textContent = c.scene ?? '';
+  $('stage').hidden = !stage;
+  put('stage', stage);
+  put('opts', c.options.map((o, i) => `<button data-key="o${i}" data-o="${i}" aria-pressed="${i === pick}"><b>${esc(o.name)}</b><small>${[whose(c, i), esc(o.cost)].filter(Boolean).join(' · ')}</small></button>`).join(''));
+  put('talk', d?.open ? `<label for="text">Your question or remark. It goes to the agent when you press Send.</label><textarea id="text" data-key="text" data-of="${esc(c.id)}" maxlength="2000"></textarea>` : '');
+  const box = $('text');
+  if (box && box.value !== (d.text ?? '')) box.value = d.text ?? '';
+  put('acts', `<button class="btn" data-key="keep">${settled ? 'Reopen' : c.sentChange !== null ? 'Settle it now' : 'Keep the agent’s choice'}</button><button class="btn" data-key="talk" aria-expanded="${!!d?.open}">Discuss</button>`);
+}
+
+function drawFoot() {
+  const out = items(), changes = out.filter((i) => i.action === 'change').length, questions = out.length - changes;
+  const parts = [changes && plural(changes, 'change'), questions && plural(questions, 'question')].filter(Boolean);
+  const retry = !out.length && unsent();
+  $('send').textContent = retry ? 'Try again' : !out.length ? 'Nothing to send' : `Send ${parts.join(' and ')}`;
+  $('send').disabled = sending || offline || !(out.length || retry);
+  const rest = calls.filter(canKeepWithRest).length;
+  $('rest').hidden = !rest;
+  $('rest').textContent = rest === calls.filter(isOpen).length ? `Keep all ${rest}` : `Keep the other ${rest}`;
+  $('rest').disabled = offline;
+  $('state').textContent = sending ? 'Sending…' : offline ? 'The board is not available' : result || (retry ? 'Saved, but no session took it yet' : '');
+}
+
+const CALM = `<svg id="calm" viewBox="0 0 160 145" aria-hidden="true"><ellipse class="shade" cx="80" cy="133" rx="56" ry="7"/><g class="breath">
+  <path class="line" d="M80 40V24"/><path class="leaf" d="M80 25C82 11 94 6 106 9C104 21 93 28 80 25Z"/>
+  <path class="body" d="M80 38C116 38 138 70 138 100C138 121 118 130 80 130C42 130 22 121 22 100C22 70 44 38 80 38Z"/>
+  <circle class="cheek" cx="48" cy="94" r="7"/><circle class="cheek" cx="112" cy="94" r="7"/>
+  <path class="line" d="M52 81Q59 88 66 81M94 81Q101 88 108 81M72 94Q80 102 88 94"/></g></svg>`;
+
+function draw() {
+  calls = Calls.callsOf({ ...state.record, data: { marks: Calls.withMarks(state.record, marking) } });
+  checkDrafts();
+  const open = calls.filter(isOpen).length, settled = calls.length - open;
+  if (hadOpen && !open) showSettled = false;
+  hadOpen = open > 0;
+  const fold = settled ? `<div class="folds"><button class="fold" data-key="fold" aria-expanded="${showSettled}">${showSettled ? 'Hide' : 'Show'} ${settled} settled</button><button class="fold" data-key="clear" title="Take the settled calls off this page. One comes back when the agent changes it."${offline ? ' disabled' : ''}>Clear settled</button></div>` : '';
+  const logged = calls.length || Object.values(state.record.requests).some((r) => r.input === 'call' && r.state !== 'withdrawn');
+  const done = logged && !showSettled && !calls.some((x) => isOpen(x) || hasDraft(x));
+  const c = done ? undefined : calls.find((x) => x.id === cur) ?? calls[0];
+  cur = c?.id ?? null;
+  for (const id of ['list', 'call']) $(id).hidden = !c;
+  $('foot').hidden = !(calls.some((x) => isOpen(x) || hasDraft(x)) || unsent() || (c && (sending || result)));
+  $('empty').hidden = !!c;
+  $('count').textContent = !calls.length ? '' : open ? `${calls.filter(isUnseen).length} new, ${open} open` : 'All settled';
+  if (!c) {
+    put('stage', '');
+    put('list', '');
+    put('empty', done ? `${CALM}<h2>All done</h2><p>Nothing needs you now.</p>${fold}` : 'No calls yet. Run <code>/judgment-calls</code> in the session to start.');
+    drawFoot();
+    return;
+  }
+  const row = (x) => `<button class="row ${x.state}${isRevised(x) ? ' revised' : ''}${hasDraft(x) ? ' queued' : ''}" data-key="${esc(x.id)}" data-c="${esc(x.id)}" aria-current="${x === c}" tabindex="${x === c ? 0 : -1}"><i class="dot"></i><span>${esc(x.title)}</span><span>${esc(label(x))}</span></button>`;
+  const listed = calls.filter(isListed);
+  put('list', listed.filter(isOpen).map(row).join('') + fold + listed.filter((x) => !isOpen(x)).map(row).join(''));
+  drawCall(c);
+  drawFoot();
+}
+
+const current = () => calls.find((c) => c.id === cur);
+// Any use of a call means that the user saw it.
+const touch = (c, reopen = false) => (isUnseen(c) || reopen ? mark(marksAs('seen', [c])) : draw());
+const showRow = () => $('list').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' });
+function open(id) {
+  if (cur !== id) $('call').scrollTop = 0;
+  cur = id;
+  touch(current());
+  showRow();
+}
+function step(n) {
+  const listed = calls.filter(isListed), next = listed[listed.findIndex((c) => c.id === cur) + n];
+  if (next) open(next.id);
+  $('list').querySelector('[aria-current=true]').focus();
+}
+function pick(i) {
+  const c = current();
+  draft(c, { pick: i === asked(c) ? undefined : i });
+  touch(c, !isOpen(c) && isPicked(c));
+}
+function keep() {
+  const c = current();
+  if (!isOpen(c)) return void touch(c, true);
+  if (isPicked(c)) draft(c, { pick: undefined });
+  const next = calls.find((x) => x !== c && canKeepWithRest(x));
+  if (next) {
+    cur = next.id;
+    $('call').scrollTop = 0;
+  }
+  mark({ ...marksAs('kept', [c]), ...marksAs('seen', next && isUnseen(next) ? [next] : []) });
+  showRow();
+}
+function talk() {
+  const c = current();
+  draft(c, { open: !drafts[c.id]?.open });
+  touch(c);
+  $('text')?.focus();
+}
+async function send() {
+  const out = items(), failed = unsent();
+  sending = true; drawFoot();
+  const r = out.length ? await addon.push(out) : await addon.deliver(failed.id);
+  sending = false;
+  if (r.ok) for (const { action, data } of out) {
+    const d = drafts[data.call];
+    if (!d) continue;
+    if (action === 'change') delete d.pick;
+    else if (d.text?.trim() === data.text) { delete d.text; delete d.open; }
+  }
+  checkDrafts(); saveDrafts();
+  result = !r.ok ? `Not sent: ${r.errors.map((e) => `${e.at} ${e.message}`.trim()).join('; ')}` : r.delivered ? (r.delivered === 'terminal' ? 'In the terminal: press Enter there to send it' : 'Sent') : '';
+  draw();
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'), d = b?.dataset ?? {};
+  if (d.key === 'fold') {
+    showSettled = !showSettled;
+    draw();
+    document.querySelector('.fold')?.focus();
+  } else if (d.key === 'clear') {
+    showSettled = false;
+    mark(marksAs('cleared', calls.filter((c) => !isOpen(c) && !hasDraft(c))));
+  } else if (b?.id === 'send') send();
+  else if (!cur) return;
+  else if (d.c !== undefined) open(d.c);
+  else if (d.o !== undefined) pick(Number(d.o));
+  else if (d.key === 'keep') keep();
+  else if (d.key === 'talk') talk();
+  else if (b?.id === 'rest') mark(marksAs('kept', calls.filter(canKeepWithRest)));
+  else {
+    if (d.key === 'file') {
+      const { file } = current();
+      parent.postMessage({ type: 'cck-addon:open', path: isAbsolute(file) || !cwd ? file : `${cwd}/${file}` }, '*');
+    }
+    if (e.target.closest('#call')) open(cur);
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.dataset.of !== cur) return;
+  draft(current(), { text: e.target.value });
+  draw();
+});
+document.addEventListener('keydown', (e) => {
+  if (!cur || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !e.target.closest('#list, body:focus')) return;
+  const n = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (n) { e.preventDefault(); step(n); }
+});
+addon.onState((next) => {
+  const same = state && next.sessionId === state.sessionId && next.record.addedAt === state.record.addedAt;
+  // The page asks for the state each time it gets the focus. A redraw then would lose the click that gave it the focus.
+  if (same && next.record.rev === state.record.rev) return;
+  state = next;
+  if (same) {
+    const saved = next.record.data?.marks ?? {};
+    for (const [id, m] of Object.entries(marking)) if (saved[id]?.on === m.on && saved[id].state === m.state) delete marking[id];
+  } else {
+    marking = {}; cur = null; result = ''; showSettled = hadOpen = false;
+    drafts = parse(store())?.drafts ?? {};
+  }
+  draw();
+});
+addon.onAvailable((yes) => {
+  offline = !yes;
+  if (calls.length) draw();
+  else if (offline) $('empty').textContent = 'This page works only as an add-on on the board, with its contract registered.';
+});
+</script>
+<script>
+addEventListener('message', (e) => {
+  if (e.source !== parent || e.data?.type !== 'cck-show:tokens') return;
+  for (const [k, v] of Object.entries(e.data.tokens)) {
+    document.documentElement.style.setProperty(k, v);
+    if (k.startsWith('--')) TOKENS.add(k);
+  }
+  if (cur) draw();
+});
+let boardKeys = new Set();
+let board = null;
+const sigs = (e) => {
+  const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'meta'].filter(Boolean).join('+');
+  return [e.code && `${mods}|c:${e.code}`, e.key && e.key !== 'Unidentified' && `${mods}|k:${e.key.toLowerCase()}`];
+};
+addEventListener('message', (e) => {
+  if (e.source !== parent || e.data?.type !== 'hub:hostKeys') return;
+  board = e.origin;
+  boardKeys = new Set(e.data.keys.map((k) => sigs(k).find(Boolean)));
+  parent.postMessage({ type: 'hub:hostReady' }, board);
+});
+addEventListener('keydown', (e) => {
+  if (!board || !sigs(e).some((s) => boardKeys.has(s))) return;
+  e.preventDefault();
+  parent.postMessage({ type: 'hub:hostKey', key: e.key, code: e.code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, board);
+}, true);
+for (const on of [true, false]) addEventListener(on ? 'focus' : 'blur', () => parent.postMessage({ type: 'cck-show:focus', on }, '*'));
+</script>
+</body>
+</html>

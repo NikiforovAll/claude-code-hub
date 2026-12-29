@@ -1,0 +1,6 @@
+{
+  "name": "claude-code-hub-judgment-calls",
+  "description": "The skill of the Judgment Calls add-on",
+  "owner": { "name": "NikiforovAll" },
+  "plugins": [{ "name": "judgment-calls", "source": "./plugins/judgment-calls", "description": "Log the design and taste choices the user did not specify" }]
+}

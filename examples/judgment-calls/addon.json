@@ -1,0 +1,159 @@
+{
+  "manifest": 1,
+  "kind": "addon",
+  "id": "judgment-calls",
+  "title": "Judgment Calls",
+  "icon": "J",
+  "url": "http://localhost:4172/?cwd={cwd}",
+  "place": "pane",
+  "run": "node server.js",
+  "requires": { "hub": "1.50.0", "node": "18.0.0", "apps": ["kanban"] },
+  "listing": {
+    "tagline": "See the choices the agent made for you, and change them while it works",
+    "description": "A Kanban add-on. The agent logs each choice that you did not ask for, with the other options. You look at each option, keep the choice, pick another or ask about it. The session gets your changes and questions as one prompt.",
+    "tags": ["review", "design", "session"],
+    "screenshots": [
+      {
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/judgment-calls.webp",
+        "alt": "Judgment Calls with four open calls in the list and one call open: what the choice is about, why the agent chose it, a preview, three options, and the buttons to keep the choice or discuss it",
+        "title": "Each choice, explained",
+        "caption": "What depends on the choice, why the agent made it, and the other options with a preview.",
+        "card": true
+      },
+      {
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/judgment-calls-answer.webp",
+        "alt": "Judgment Calls with another option selected and marked Your pick, a question in the text box below it, and a button that sends one change and one question",
+        "title": "Your changes and questions",
+        "caption": "Pick another option or write a question. Send gives the session all of them as one prompt."
+      },
+      {
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/judgment-calls-dock.webp",
+        "alt": "Kanban with a Claude Code session in the embedded terminal on the left and Judgment Calls on the right, with another option selected and ready to send",
+        "title": "Beside the terminal",
+        "caption": "Judgment Calls is a tab of the session. Split the pane to keep the terminal in view."
+      }
+    ],
+    "author": "NikiforovAll",
+    "license": "MIT"
+  },
+  "plugin": { "marketplace": "plugin", "name": "judgment-calls" },
+  "agent": "Shows the choices you made that the user did not ask for. Send each as a `call` as you make it, and go on working. Add previews only when the user can see the difference. The user's changes and questions arrive as a prompt: make each change, then send `made`. When later work changes a settled call, send `changed` with the reason. Never send data: the page keeps there what the user saw and kept (`addon read`). At a commit, a seen call with no answer counts as kept. A new one stays open: name it in your reply.",
+  "contract": {
+    "version": 1,
+    "data": {
+      "type": "object",
+      "description": "The page writes this, never the agent. By call id: seen, kept or cleared (settled and taken off the page), and `on`, the last request of that call the user saw. No mark, or an older `on`, means new",
+      "examples": ["Leave data out: only the page writes it"],
+      "required": ["marks"],
+      "additionalProperties": false,
+      "properties": {
+        "marks": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["state", "on"],
+            "additionalProperties": false,
+            "properties": { "state": { "enum": ["seen", "kept", "cleared"] }, "on": { "type": "string", "maxLength": 64 } }
+          }
+        }
+      }
+    },
+    "inputs": {
+      "call": {
+        "description": "One choice you made. Its request id is the call id",
+        "actions": ["close"],
+        "schema": {
+          "type": "object",
+          "required": ["title", "context", "why", "options"],
+          "additionalProperties": false,
+          "properties": {
+            "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The question you decided, in plain words" },
+            "context": { "type": "string", "minLength": 1, "maxLength": 1500, "description": "What the user must know to decide without the chat or the code, in 2 to 5 plain sentences: what this part does, when they meet it, and what depends on the choice. Do not repeat the options" },
+            "why": { "type": "string", "maxLength": 500, "description": "Why you chose it over the others, in 1 or 2 sentences" },
+            "file": { "type": "string", "maxLength": 500, "description": "Only when the user needs to see the code to decide. Absolute, or from the session's folder" },
+            "line": { "type": "integer", "minimum": 1 },
+            "scene": { "type": "string", "maxLength": 200, "description": "What the previews show, such as: You click Save" },
+            "options": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "description": "Your choice first, then the others you considered",
+              "items": {
+                "type": "object",
+                "required": ["name", "cost"],
+                "additionalProperties": false,
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                  "cost": { "type": "string", "maxLength": 200, "description": "What this option costs or gives, in a few words" },
+                  "html": { "type": "string", "maxLength": 6000, "description": "Preview: a small HTML fragment with inline CSS, and an inline script when the user must try it. No network. Take colors from the board's variables, such as var(--color-text)" },
+                  "code": { "type": "string", "maxLength": 4000, "description": "Preview: a short code sample, in place of html" },
+                  "height": { "type": "integer", "minimum": 40, "maximum": 600, "description": "Height of the html in px, 140 when left out" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "made": {
+        "description": "You made the change the user asked for. It settles the call",
+        "actions": ["close"],
+        "schema": {
+          "type": "object",
+          "required": ["call", "option"],
+          "additionalProperties": false,
+          "properties": {
+            "call": { "type": "string", "maxLength": 64, "description": "The call id" },
+            "option": { "type": "string", "maxLength": 100, "description": "The name of the option in place now" },
+            "note": { "type": "string", "maxLength": 500 }
+          }
+        }
+      },
+      "changed": {
+        "description": "Later work changed a call that was settled. It comes back to the user",
+        "actions": ["close"],
+        "schema": {
+          "type": "object",
+          "required": ["call", "why"],
+          "additionalProperties": false,
+          "properties": {
+            "call": { "type": "string", "maxLength": 64, "description": "The call id" },
+            "why": { "type": "string", "minLength": 1, "maxLength": 500, "description": "What changed it" },
+            "option": { "type": "string", "maxLength": 100, "description": "What is in place now, when that is another option" }
+          }
+        }
+      }
+    },
+    "actions": {
+      "change": {
+        "description": "The user wants another option. Make the change, then send `made` with this call id and the option in `to`",
+        "schema": {
+          "type": "object",
+          "required": ["call", "on", "title", "from", "to"],
+          "additionalProperties": false,
+          "properties": {
+            "call": { "type": "string", "maxLength": 64 },
+            "on": { "type": "string", "maxLength": 64, "description": "The last request of this call the user saw" },
+            "title": { "type": "string", "maxLength": 200 },
+            "from": { "type": "string", "maxLength": 100 },
+            "to": { "type": "string", "maxLength": 100 }
+          }
+        }
+      },
+      "discuss": {
+        "description": "The user's question or remark on a call. Answer it. If you then change the choice, send `made`",
+        "schema": {
+          "type": "object",
+          "required": ["call", "on", "title", "text"],
+          "additionalProperties": false,
+          "properties": {
+            "call": { "type": "string", "maxLength": 64 },
+            "on": { "type": "string", "maxLength": 64 },
+            "title": { "type": "string", "maxLength": 200 },
+            "text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+          }
+        }
+      },
+      "close": { "description": "Never sent: the user answers with change and discuss. The board needs one action for each input" }
+    }
+  }
+}
