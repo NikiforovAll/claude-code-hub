@@ -59,6 +59,28 @@ describe('pluginChecker', () => {
     assert.equal(pluginStatus(dir, plugin).state, 'disabled');
   });
 
+  describe('of a plugin that moved to another marketplace', () => {
+    const records = (plugins, enabledPlugins = {}) => {
+      const entries = Object.entries(plugins).map(([id, version]) => [id, [{ scope: 'user', version }]]);
+      write(path.join(dir, 'plugins', 'installed_plugins.json'), { version: 2, plugins: Object.fromEntries(entries) });
+      write(path.join(dir, 'settings.json'), { enabledPlugins });
+      const { state, moved = false } = pluginStatus(dir, { ...plugin, was: 'x@old' });
+      return [state, moved];
+    };
+
+    it('is a mismatch while the old one is installed, also next to the new one', () => {
+      assert.deepEqual(records({ 'x@old': '1.0.0' }), ['mismatch', true]);
+      assert.deepEqual(records({ 'x@old': '1.0.0', 'x@y': '1.0.0' }), ['mismatch', true]);
+      assert.deepEqual(records({ 'x@y': '1.0.0' }), ['ok', false]);
+      assert.deepEqual(records({}), ['missing', false]);
+    });
+
+    it('is disabled when the old one is off, unless the new one is there', () => {
+      assert.deepEqual(records({ 'x@old': '1.0.0' }, { 'x@old': false }), ['disabled', true]);
+      assert.deepEqual(records({ 'x@old': '1.0.0', 'x@y': '1.0.0' }, { 'x@old': false }), ['ok', false]);
+    });
+  });
+
   it('leaves out --dir for ~/.claude', () => {
     assert.equal(pluginStatus(path.join(os.homedir(), '.claude'), plugin).installCommand, 'x --install');
   });

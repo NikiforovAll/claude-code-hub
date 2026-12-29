@@ -45,12 +45,12 @@ Push the folder to a public GitHub repo and give others `claude-code-hub ext ins
 
 - **Another config dir.** Claude Code loads plugins per config dir: `ext install <id> --dir <config dir>`. It works for a built-in tool too (`ext install kanban`), and is safe to run again.
 - **Update.** `ext update <id>` moves a GitHub extension to the tip of its branch (a pinned commit stays), installs its dependencies and plugin again, and goes back to the old commit when a check fails. Then load it as the Develop table says for what changed.
-- **Remove.** `ext remove <id>` removes the plugin, its marketplace and the `apps` entry, deletes the clone of a GitHub extension, and keeps a linked folder. An app or a mod needs a hub restart after it, an add-on does not.
+- **Remove.** `ext remove <id>` removes the plugin, its marketplace (unless another plugin from it is installed) and the `apps` entry, deletes the clone of a GitHub extension, and keeps a linked folder. An app or a mod needs a hub restart after it, an add-on does not.
 - `ext update` acts only on entries that `ext install` added. `ext remove` also takes a built-in tool's id (`cost`, `memory`, `kanban`): it removes only the plugin from the config dir, and the tool stays.
 
 ## Failures
 
-- **⚠ on the app's row in the app launcher**, or a plugin state other than `ok` in `ext list` (`missing`, `disabled`, `mismatch`): a click on the ⚠ opens the update window, which fixes it. So does `ext install <id>`. The skills of Cost and Memory are optional, so a missing one shows no ⚠.
+- **⚠ on the app's row in the app launcher**, or a plugin state other than `ok` in `ext list` (`missing`, `disabled`, `mismatch`): a click on the ⚠ opens the update window, which fixes it. So does `ext install <id>`. The skills of Cost and Memory are optional, so a missing one shows no ⚠. They install from the hub's own marketplace, as `cost-dashboard@claude-code-hub` and `memory-diagnoser@claude-code-hub`.
 - **`Cannot register the plugin: marketplace "<name>" is registered from <path>`**: another folder already uses that marketplace name. The line ends with a `claude plugin marketplace remove` command; ask the user before running it, because it removes that marketplace's plugins.
 - **`it needs hub <x>` or `it needs Node <x>`**: upgrade the hub (`npm i -g claude-code-hub`) or Node. When it names an app that is off, turn that app on in the `apps` list of `config.json`.
 - **`git is not on PATH`**: install git, or clone the repo by other means and pass the folder.

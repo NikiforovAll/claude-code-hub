@@ -543,6 +543,84 @@ describe('ext', () => {
     assert.match(out.at(-1), /no plugin/);
   });
 
+  describe("the plugin of cost, from the hub's marketplace", () => {
+    const NEW = 'probe@claude-code-hub';
+    const OLD = 'probe@probe-market';
+    const market = () => path.join(hubDir, 'plugin');
+    const install = () => [
+      'claude --version',
+      'claude plugin marketplace list --json',
+      `claude plugin marketplace add "${market()}"`,
+      'claude plugin marketplace update claude-code-hub',
+      `claude plugin install ${NEW}`,
+    ];
+    const installed = (...ids) =>
+      writeJson(path.join(configDir, 'plugins', 'installed_plugins.json'), { plugins: Object.fromEntries(ids.map((id) => [id, [{ scope: 'user', version: '0.1.0' }]])) });
+    const marketplacesKnown = (...names) => writeJson(path.join(configDir, 'plugins', 'known_marketplaces.json'), Object.fromEntries(names.map((n) => [n, {}])));
+    // The fake CLI: an uninstall takes the plugin off the record.
+    const cli = (cmd) => {
+      const id = /^claude plugin uninstall (\S+)/.exec(cmd)?.[1];
+      const file = path.join(configDir, 'plugins', 'installed_plugins.json');
+      if (id && fs.existsSync(file)) installed(...Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).plugins).filter((p) => p !== id));
+      return exec(cmd);
+    };
+    const run = (...argv) => {
+      commands = [];
+      return runExt(argv, ctx({ exec: cli }));
+    };
+
+    beforeEach(() => {
+      manifest({ id: 'cost', plugin: PLUGIN });
+      writeJson(configFile(), { apps: [{ id: 'cost', path: root }] });
+    });
+
+    it('copies every optional plugin next to the hub plugin, and gives the same result on each run', () => {
+      for (let i = 0; i < 2; i++) {
+        assert.equal(run('install', 'cost'), true);
+        assert.deepEqual(commands, install());
+        const { name, plugins } = JSON.parse(fs.readFileSync(path.join(market(), '.claude-plugin', 'marketplace.json'), 'utf8'));
+        assert.equal(name, 'claude-code-hub');
+        assert.deepEqual(plugins.map((p) => p.name).sort(), ['claude-code-hub', 'memory-diagnoser', 'probe']);
+        for (const p of plugins) assert.ok(fs.existsSync(path.join(market(), p.source, '.claude-plugin', 'plugin.json')), p.name);
+      }
+    });
+
+    it('takes away the old plugin and its marketplace after the install, and keeps an old one that was off turned off', () => {
+      marketplacesKnown('probe-market');
+      const gone = [`claude plugin uninstall ${OLD}`, 'claude plugin marketplace remove probe-market'];
+      installed(OLD);
+      assert.equal(run('install', 'cost'), true);
+      assert.deepEqual(commands, [...install(), ...gone]);
+      installed(OLD);
+      writeJson(path.join(configDir, 'settings.json'), { enabledPlugins: { [OLD]: false } });
+      assert.equal(run('install', 'cost'), true);
+      assert.deepEqual(commands, [...install(), `claude plugin disable ${NEW} --scope user`, ...gone]);
+    });
+
+    it('keeps the old plugin when the install fails', () => {
+      installed(OLD);
+      results[`claude plugin install ${NEW}`] = { ok: false, error: 'boom' };
+      assert.equal(run('install', 'cost'), false);
+      assert.deepEqual(commands, install());
+    });
+
+    it('removes the plugin, and the marketplace only with its last plugin', () => {
+      installed(NEW, 'claude-code-hub@claude-code-hub');
+      assert.equal(run('remove', 'cost'), true);
+      assert.deepEqual(commands, ['claude --version', `claude plugin uninstall ${NEW}`]);
+      installed(NEW);
+      assert.equal(run('remove', 'cost'), true);
+      assert.deepEqual(commands, ['claude --version', `claude plugin uninstall ${NEW}`, 'claude plugin marketplace remove claude-code-hub']);
+    });
+
+    it('removes a plugin that is still under its old id', () => {
+      installed(OLD, 'claude-code-hub@claude-code-hub');
+      marketplacesKnown('probe-market');
+      assert.equal(run('remove', 'cost'), true);
+      assert.deepEqual(commands.slice(2), [`claude plugin uninstall ${OLD}`, 'claude plugin marketplace remove probe-market']);
+    });
+  });
+
   it('says that the hub offers a removed plugin of kanban again', () => {
     manifest({ id: 'kanban', plugin: PLUGIN });
     writeJson(configFile(), { apps: [{ id: 'kanban', path: root }] });

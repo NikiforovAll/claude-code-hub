@@ -2107,7 +2107,9 @@ function pluginNode(p) {
     },
     mismatch: {
       label: `plugin ${p.installed}`,
-      cause: `${p.id} ${p.installed} is installed, this version ships ${p.bundled}.`,
+      cause: p.moved
+        ? `The skill is installed from its old marketplace. An update moves it to ${p.id}.`
+        : `${p.id} ${p.installed} is installed, this version ships ${p.bundled}.`,
     },
   }[p.state];
   if (!problem) return el('span', 'ver', `plugin ${p.installed}`);
@@ -3669,6 +3671,7 @@ function hubStep(step) {
 }
 
 function pluginNote(p) {
+  if (p.state === 'mismatch' && p.moved) return `${p.name}: moves to the hub's marketplace`;
   if (p.state === 'mismatch') return `${p.name}: ${p.installed} → ${p.bundled}`;
   if (p.state !== 'missing') return `${p.name}: turned off`;
   return `${p.name}: not installed${p.optional ? ' (optional)' : ''}`;

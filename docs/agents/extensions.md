@@ -2,7 +2,9 @@
 
 `plugin/` is a Claude Code marketplace with one plugin, `claude-code-hub`, which holds the `hub-builder` skill. `--install` (`lib/install.js`) copies it to `<hub-dir>/plugin` and registers that copy in one config dir per run: `--dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`. Any change under `plugin/` bumps the version in `plugin/plugins/claude-code-hub/.claude-plugin/plugin.json`, because `claude plugin update` only loads a new version. Test an install with scratch `--dir` and `--hub-dir`. The hub never installs or updates a plugin on its own: after a hub update the user runs `--install` again.
 
-`--install` also installs the plugins of the enabled built-in apps (`installBuiltInPlugins` in `lib/ext.js`, today Kanban's, Cost's and Memory's) through `ext install <id>`, which the launcher's ⚠ copies.
+`--install` also installs the plugins of the enabled built-in apps (`installBuiltInPlugins` in `lib/ext.js`, today Kanban's, Cost's and Memory's) the same way as `ext install <id>`, which the update window runs.
+
+The hub's marketplace also carries the optional plugins (`optionalPlugin` in `APPS`: Cost's and Memory's), so a config dir gets one marketplace for them and not one per tool. `writeMarketplace` writes the whole `<hub-dir>/plugin` on every install, from the plugin folders in the app packages, so `plugin/.claude-plugin/marketplace.json` lists only the hub plugin. `was` on a plugin is its old id (`cost-dashboard@cost-dashboard`): the tool's own marketplace stays in its package for use without the hub. An install under that id shows as a mismatch with `moved`; the next install puts in the new one first, then removes the old plugin and marketplace, and keeps a plugin that was off turned off. A marketplace goes only with its last plugin, because `claude plugin marketplace remove` also removes the plugins from it. Kanban's plugin stays in its own marketplace: Kanban's installer owns it, and a second id would run its hooks twice.
 
 ## `ext install`
 
