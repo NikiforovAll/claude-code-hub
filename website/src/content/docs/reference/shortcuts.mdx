@@ -108,6 +108,8 @@ While a palette is open, the tool keys do nothing, so you can type a path that h
 
 The app launcher lists the tools in tab order, each with the host and port it runs on. Each row shows the tool's version and, for Kanban, its Claude Code plugin; the footer shows the hub and its plugin. A ⚠ marks a plugin that is not installed, is disabled, or is not the version the tool ships, in the active config dir. Click it to copy the install command. Each row also shows the memory and CPU of the tool's process; 100% is one core. The **⧉** and **↻** buttons on a row copy its URL and restart it, as <kbd>Ctrl+C</kbd> and <kbd>Ctrl+R</kbd> do. A **slow port** badge means the tool's port delays requests; a restart moves the tool to a new port. When it opens, the tool you used before the current one is selected, so <kbd>Ctrl+Alt+A</kbd> then <kbd>Enter</kbd> goes back to it. A restart stops the tool's process and starts it again, then reloads its tab. A Kanban restart ends its embedded terminals, so when terminals are open the launcher asks you to press <kbd>Ctrl+R</kbd> a second time. The **■** button, or <kbd>Ctrl+S</kbd>, stops the tool's process: the hub does not start it again, and its tab says it is stopped. On a stopped tool the button shows **▶** and starts it. A Kanban stop also asks twice when terminals are open.
 
+Type `+` in the app launcher to list add-ons for the session open in Kanban. <kbd>Enter</kbd> adds the selected one to that session or opens it, <kbd>Ctrl+Enter</kbd> adds it to every session, and <kbd>Delete</kbd> takes it off the session. See [Install an add-on](/claude-code-hub/extensibility/extensions/#install-an-add-on).
+
 ## From a Kanban session
 
 Select a session in Kanban, then:

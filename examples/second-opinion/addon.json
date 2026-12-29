@@ -1,0 +1,262 @@
+{
+  "manifest": 1,
+  "kind": "addon",
+  "id": "second-opinion",
+  "title": "Second Opinion",
+  "icon": "S",
+  "url": "http://localhost:4171/?session={sessionId}",
+  "place": "pane",
+  "run": "node server.js",
+  "requires": { "node": "22.1.0", "apps": ["kanban"] },
+  "listing": {
+    "tagline": "Review findings beside the code, with your decisions sent to the session",
+    "description": "A Kanban add-on. A session sends it the findings of a review and its questions. Each finding shows in the margin beside its line of code, and you choose Fix, Skip or Discuss, or select code to add your own comment. The session gets your answers as one prompt.",
+    "tags": ["review", "dock", "code"],
+    "screenshots": [
+      {
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/second-opinion.webp",
+        "alt": "Second Opinion with a JavaScript file and its findings in the margin: one finding is open beside the marked lines, with the views of the reviewer and the author, a suggestion, and the Fix, Skip and Discuss buttons",
+        "title": "Findings beside the code",
+        "caption": "Each finding sits beside its lines, with both views. Choose Fix, Skip or Discuss.",
+        "card": true
+      },
+      {
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/second-opinion-comment.webp",
+        "alt": "Second Opinion with a comment by the user in the margin beside line 4, two findings below it, and a button that sends one answer and one comment",
+        "title": "Your own comments",
+        "caption": "Select code and write a comment. Send gives the session your answers and comments as one prompt."
+      },
+      {
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/second-opinion-dock.webp",
+        "alt": "Kanban with a Claude Code session in the embedded terminal on the left and Second Opinion on the right, with a finding marked Fix",
+        "title": "Beside the terminal",
+        "caption": "Second Opinion is a tab of the session. Split the pane to keep the terminal in view."
+      }
+    ],
+    "author": "NikiforovAll",
+    "license": "MIT"
+  },
+  "agent": "Shows files with a reviewer's findings on their lines for the user to decide, and your questions. Send data {title, root}, one finding request per finding with file, line, the exact code and your view in author and agree, and one question request per question. Use plain words. The answers arrive as a prompt that names a file: do the fixes, leave the skipped ones, talk about the ones to discuss, act on each comment. Then send data again, with root and solved {<request or comment id>: what you did}. Ask again with a new id and the next round. For another review, add reset true.",
+  "contract": {
+    "version": 1,
+    "data": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "root": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Absolute folder that each file is relative to"
+        },
+        "solved": {
+          "type": "object",
+          "description": "What was done, by request id or comment id",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "inputs": {
+      "finding": {
+        "description": "One finding of the reviewer, with your own view of it",
+        "actions": [
+          "decide"
+        ],
+        "schema": {
+          "type": "object",
+          "required": [
+            "title",
+            "severity",
+            "why"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "round": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "1 when left out"
+            },
+            "severity": {
+              "enum": [
+                "high",
+                "mid",
+                "low"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "What the user would notice"
+            },
+            "reviewer": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "author": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "Your view of the finding"
+            },
+            "agree": {
+              "type": "boolean",
+              "description": "Whether the author agrees with the reviewer"
+            },
+            "file": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "Under root"
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "code": {
+              "type": "string",
+              "maxLength": 4000,
+              "description": "The exact text at line, so the page finds it again after a change"
+            },
+            "suggestion": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
+        }
+      },
+      "question": {
+        "description": "Something only the user can answer",
+        "actions": [
+          "reply"
+        ],
+        "schema": {
+          "type": "object",
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "round": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "1 when left out"
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "The question"
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "What depends on the answer"
+            },
+            "options": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "description": "Answers to pick from; the user can also type one"
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "decide": {
+        "description": "The user's decision on one finding: fix it, skip it, or talk about it first",
+        "schema": {
+          "type": "object",
+          "required": [
+            "choice"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "choice": {
+              "enum": [
+                "fix",
+                "skip",
+                "discuss"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
+        }
+      },
+      "reply": {
+        "description": "The user's answer to one question: an option you gave, or their own text",
+        "schema": {
+          "type": "object",
+          "required": [
+            "answer"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "answer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          }
+        }
+      },
+      "comment": {
+        "description": "The user's own comment on a file of the review. Act on it as on a finding, then report it in solved by its id",
+        "schema": {
+          "type": "object",
+          "required": [
+            "id",
+            "file",
+            "line",
+            "quote",
+            "comment"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "file": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "As in the finding, or relative to root"
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "First line of the quote"
+            },
+            "quote": {
+              "type": "string",
+              "maxLength": 4000,
+              "description": "The text the user selected"
+            },
+            "comment": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          }
+        }
+      }
+    }
+  }
+}

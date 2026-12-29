@@ -1,0 +1,81 @@
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const port = Number(process.env.PORT) || 4171;
+const board = process.env.CCK_URL?.replace(/\/+$/, '');
+const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
+const FILES = { '/': ['index.html', 'text/html'], '/cck-addon.js': ['cck-addon.js', 'text/javascript'] };
+const MAX_BYTES = 3 * 1024 * 1024;
+const SNIFF_BYTES = 8192;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+const fail = (status, code) => Object.assign(new Error(code), { status, code });
+
+async function ask(route) {
+  const res = await fetch(board + route, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+  if (!res?.ok) throw fail(502, 'board');
+  return res.json();
+}
+
+// The root and the file come from the board's record, never from the caller: a caller can only name a finding.
+async function findingOf(session, request) {
+  if (!board) throw fail(502, 'board');
+  if (!UUID.test(session)) throw fail(400, 'session');
+  const lists = await ask(`/api/addons?session=${session}`);
+  // Entries that start this server the same way share it, so CCK_ADDON_ID can name another session's entry.
+  const mine = [...lists.session, ...lists.global].filter((a) => a.relay && URL.parse(a.url)?.port === String(port));
+  for (const { id } of mine) {
+    const { record } = await ask(`/api/addons/${encodeURIComponent(id)}/relay/${session}`);
+    if (Object.hasOwn(record.requests, request)) return { root: record.data?.root, file: record.requests[request].data?.file };
+  }
+  throw fail(404, 'request');
+}
+
+async function read({ root, file }) {
+  if (!root || !path.isAbsolute(root) || !file) throw fail(403, 'root');
+  const outside = (from, to) => {
+    const rel = path.relative(from, to);
+    return !rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+  };
+  const named = path.resolve(root, file);
+  if (outside(path.resolve(root), named)) throw fail(403, 'outside');
+  const [base, real] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(named)]);
+  if (outside(base, real)) throw fail(403, 'outside');
+  const stat = await fs.promises.stat(real);
+  if (!stat.isFile()) throw fail(404, 'missing');
+  if (stat.size > MAX_BYTES) throw fail(413, 'large');
+  const data = await fs.promises.readFile(real);
+  if (data.subarray(0, SNIFF_BYTES).includes(0)) throw fail(415, 'binary');
+  return data;
+}
+
+http
+  .createServer(async (req, res) => {
+    const send = (status, type, body) =>
+      res
+        .writeHead(status, {
+          'Content-Type': `${type}; charset=utf-8`,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Cross-Origin-Resource-Policy': 'same-origin',
+        })
+        .end(body);
+    try {
+      if (!allowedHosts.has(req.headers.host)) throw fail(403, 'host');
+      if (req.method !== 'GET') throw fail(405, 'method');
+      const url = new URL(req.url, 'http://localhost');
+      if (url.pathname === '/file') {
+        if ((req.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin') throw fail(403, 'site');
+        const q = url.searchParams;
+        return send(200, 'text/plain', await read(await findingOf(q.get('session') ?? '', q.get('request') ?? '')));
+      }
+      const [file, type] = (Object.hasOwn(FILES, url.pathname) && FILES[url.pathname]) || [];
+      if (!file) throw fail(404, 'route');
+      send(200, type, await fs.promises.readFile(path.join(__dirname, file)));
+    } catch (e) {
+      const missing = e.code === 'ENOENT' || e.code === 'ENOTDIR';
+      send(e.status ?? (missing ? 404 : 500), 'application/json', JSON.stringify({ code: missing ? 'missing' : e.status ? e.code : 'unreadable' }));
+    }
+  })
+  .listen(port, '127.0.0.1');

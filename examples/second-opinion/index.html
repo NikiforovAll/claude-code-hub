@@ -1,0 +1,821 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Opinion</title>
+<style>
+  :where(:root) {
+    --color-bg: #ffffff; --color-bg-subtle: #f6f7f9; --color-text: #1f2328; --color-text-muted: #6b7280; --color-border: #e3e6ea;
+    --color-accent: #6d5dfc; --color-series-2: #0f766e; --color-series-5: #8250df; --color-info: #2f81f7; --color-success: #1a7f37; --color-warning: #b7791f; --color-danger: #cf222e;
+    --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif; --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :where(:root) {
+      --color-bg: #15171c; --color-bg-subtle: #1c1f26; --color-text: #e6e8eb; --color-text-muted: #8b93a1; --color-border: #2b2f38;
+      --color-accent: #8b7dff; --color-series-2: #56c8bd; --color-series-5: #d2a8ff; --color-info: #58a6ff; --color-success: #3fb950; --color-warning: #d29922; --color-danger: #f85149;
+    }
+  }
+  :root { color-scheme: var(--color-scheme, light dark); }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--color-bg); color: var(--color-text); font: 13px/1.5 var(--font-sans); display: grid; grid-template-rows: auto 1fr auto; container: page / inline-size; }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; text-align: left; }
+  :focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
+  header { padding: 14px 22px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-subtle); display: flex; gap: 8px 28px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 17px; font-weight: 650; }
+  header p { color: var(--color-text-muted); font-size: 13px; }
+  .rounds { margin-left: auto; display: flex; border: 1px solid var(--color-border); border-radius: 7px; overflow: hidden; }
+  .rounds:empty { display: none; } .rounds:empty + #drop { margin-left: auto; }
+  .rounds button { padding: 5px 13px; font-size: 13px; color: var(--color-text-muted); }
+  .rounds button[aria-pressed=true] { background: var(--color-text); color: var(--color-bg); }
+  main { position: relative; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
+  nav { position: absolute; z-index: 5; top: 40px; right: 10px; width: min(380px, 100% - 20px); max-height: calc(100% - 52px); overflow: auto; padding: 14px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg); box-shadow: 0 10px 30px var(--color-border); }
+  nav[hidden] { display: none; }
+  nav h2 { font-size: 12px; font-weight: 600; color: var(--color-text-muted); padding: 12px 10px 5px; display: flex; justify-content: space-between; }
+  nav h2:first-child { padding-top: 0; }
+  .row { width: 100%; display: grid; grid-template-columns: 14px 1fr auto; gap: 9px; padding: 9px 10px; border-radius: 8px; align-items: start; line-height: 1.4; }
+  .row:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+  .row[aria-current=true] { background: var(--color-bg-subtle); box-shadow: inset 0 0 0 1px var(--color-border); font-weight: 550; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; border: 2px solid var(--c); }
+  .high { --c: var(--color-danger); } .mid { --c: var(--color-warning); } .low { --c: var(--color-text-muted); } .ask { --c: var(--color-info); }
+  .dot:is(.high, .mid) { background: var(--c); }
+  .tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; color: var(--color-bg); background: var(--k); }
+  .fix { --k: var(--color-danger); } .skip { --k: var(--color-text-muted); } .discuss { --k: var(--color-info); } .done { --k: var(--color-success); }
+  .tag.draft { background: none; color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-text-muted); }
+  .blank :is(.path, footer) { display: none; }
+  .blank header { padding: 30px 32px 0; border: 0; background: none; } .blank header > div:first-child { width: 100%; max-width: 720px; margin: 0 auto; } .blank h1 { font-size: 20px; } .blank .card { padding-top: 18px; }
+  article { grid-row: 2; min-width: 0; min-height: 0; }
+  article.card { overflow: auto; padding: 26px 32px 34px; }
+  article.file { display: grid; }
+  .in { max-width: 900px; margin: 0 auto; }
+  .meta { font-size: 13px; color: var(--color-text-muted); display: flex; gap: 8px; align-items: center; }
+  .meta .dot { margin: 0; }
+  h3 { font-size: 23px; line-height: 1.28; font-weight: 650; letter-spacing: -.01em; margin: 6px 0 8px; text-wrap: balance; }
+  .why { font-size: 15px; max-width: 68ch; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
+  .side { border-radius: 10px; padding: 14px 16px; }
+  .side b { display: block; font-size: 13px; margin-bottom: 4px; }
+  .r { background: color-mix(in srgb, var(--color-accent) 10%, transparent); } .r b { color: color-mix(in srgb, var(--color-accent) 65%, var(--color-text)); } .a { background: color-mix(in srgb, var(--color-success) 10%, transparent); } .a b { color: color-mix(in srgb, var(--color-success) 65%, var(--color-text)); }
+  .ev { border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg-subtle); overflow: hidden; margin-bottom: 14px; }
+  .ev button { width: 100%; font: 12.5px var(--font-mono); padding: 8px 14px; border-bottom: 1px solid var(--color-border); color: var(--color-info); }
+  pre { font: 12.5px/1.6 var(--font-mono); padding: 10px 14px; overflow: auto; }
+  .sug { max-width: 68ch; } .sug b { font-weight: 650; }
+  .dec { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--color-border); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .dec { --edge: color-mix(in srgb, var(--color-text-muted) 60%, var(--color-border)); } ::placeholder { color: var(--color-text-muted); opacity: 1; }
+  .dec button { padding: 7px 15px; border: 1px solid var(--edge); border-radius: 8px; background: var(--color-bg-subtle); font-weight: 600; }
+  .dec button:hover { border-color: var(--k); } .dec button[aria-pressed=true] { background: var(--k); border-color: var(--k); color: var(--color-bg); }
+  kbd { font: 11px var(--font-mono); opacity: .65; margin-left: 6px; }
+  .dec input { flex: 1 1 220px; font: inherit; padding: 7px 11px; border: 1px solid var(--edge); border-radius: 8px; background: var(--color-bg-subtle); color: inherit; }
+  .warn { color: var(--color-warning); font-size: 13px; }
+  .warn button { color: var(--color-info); }
+  .path, #file { display: flex; gap: 6px 14px; align-items: center; }
+  #file { flex: 1; min-width: 0; }
+  .path { height: 36px; padding: 0 14px; border-bottom: 1px solid var(--color-border); font-size: 12px; color: var(--color-text-muted); }
+  .go { display: flex; align-items: center; gap: 2px; padding-left: 12px; border-left: 1px solid var(--color-border); font-variant-numeric: tabular-nums; }
+  .go button { padding: 3px 8px; border-radius: 6px; } .go [data-step] { width: 28px; height: 28px; padding: 0; text-align: center; font-size: 15px; color: var(--color-text); } .go button:hover, .go [aria-expanded=true] { background: color-mix(in srgb, var(--color-text) 8%, transparent); }
+  .path [data-open] { font: 12.5px var(--font-mono); color: var(--color-info); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; flex: 0 1 auto; margin-right: auto; }
+  .path button { white-space: nowrap; } .path button:hover { color: var(--color-text); }
+  .doc { overflow: auto; container-type: inline-size; overflow-anchor: none; }
+  .page { --mar: clamp(290px, 36cqw, 420px); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--mar); font: 12.5px/20px var(--font-mono); }
+  .col { grid-area: 1 / 1 / 2 / 3; padding: 6px 0 40vh; }
+  .seg { position: relative; display: grid; grid-template-columns: var(--gut) 1fr; }
+  .late { content-visibility: auto; }
+  .ln, .code { white-space: pre; tab-size: 4; }
+  .ln { position: sticky; left: 0; z-index: 1; padding-right: 12px; text-align: right; color: var(--color-text-muted); background: var(--color-bg); user-select: none; border-left: 3px solid transparent; }
+  .mark .code { background: color-mix(in srgb, var(--c) 10%, transparent); }
+  .mark .ln { background: color-mix(in srgb, var(--c) 10%, var(--color-bg)); border-left-color: color-mix(in srgb, var(--c) 55%, transparent); }
+  .mark.on .code { background: color-mix(in srgb, var(--c) 15%, transparent); }
+  .mark.on .ln { background: color-mix(in srgb, var(--c) 15%, var(--color-bg)); border-left-color: var(--c); color: var(--color-text); }
+  .margin { grid-area: 1 / 2; position: sticky; right: 0; z-index: 2; background: var(--color-bg-subtle); border-left: 1px solid var(--color-border); font: 13px/1.5 var(--font-sans); }
+  .selecting .margin { pointer-events: none; }
+  .margin svg { position: absolute; left: 0; top: 0; width: 18px; height: 1px; overflow: visible; pointer-events: none; }
+  .margin path { fill: none; stroke: color-mix(in srgb, var(--c) 55%, transparent); } .margin path.on { stroke: var(--c); stroke-width: 1.5; }
+  .note { position: absolute; left: 18px; right: 10px; }
+  .note.on { z-index: 1; }
+  .line { width: 100%; display: flex; gap: 9px; align-items: center; padding: 4px 10px; border: 1px solid var(--color-border); border-left: 3px solid var(--c); border-radius: 7px; background: var(--color-bg); }
+  .line:hover { border-color: var(--c); }
+  .line span:not(.tag) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: auto; }
+  .open { border: 1px solid var(--c); border-left-width: 3px; border-radius: 9px; background: var(--color-bg); padding: 10px 13px; box-shadow: 0 2px 10px var(--color-border); }
+  .open h3 { font-size: 15px; margin: 2px 0 4px; } .open .why { font-size: 13px; }
+  .open .sides { grid-template-columns: 1fr; margin: 9px 0; gap: 7px; } .open .side { padding: 7px 10px; } .open .side b { margin: 0; font-size: 12px; }
+  .open .dec { margin-top: 10px; padding-top: 10px; gap: 6px; } .open .dec button { padding: 5px 11px; } .open .dec input { flex-basis: 100%; padding: 6px 10px; }
+  .open pre { border: 1px solid var(--color-border); border-radius: 7px; margin: 8px 0; max-height: 200px; }
+  .open .warn { margin: 6px 0; }
+  .why, .side, .sug, .said { white-space: pre-wrap; overflow-wrap: anywhere; }
+  textarea { display: block; width: 100%; min-height: 58px; max-height: 260px; field-sizing: content; resize: vertical; font: 14px/1.5 var(--font-sans); padding: 8px 11px; margin: 6px 0 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); color: inherit; }
+  .hint { color: var(--color-text-muted); font-size: 12px; } .hint button { color: var(--color-danger); margin-right: 12px; font-weight: 600; }
+  #plus, #pick { position: absolute; z-index: 3; background: var(--color-info); color: var(--color-bg); font: 600 12px/18px var(--font-sans); border-radius: 5px; }
+  #plus { left: 5px; width: 18px; height: 18px; padding: 0; --bar: no-repeat linear-gradient(var(--color-bg) 0 0) center; background: var(--bar) / 8px 2px, var(--bar) / 2px 8px, var(--color-info); } #pick { padding: 4px 11px; }
+  .hljs-comment, .hljs-quote { color: var(--color-text-muted); font-style: italic; }
+  .hljs-keyword, .hljs-literal, .hljs-selector-tag, .hljs-meta { color: var(--color-series-5); }
+  .hljs-string, .hljs-regexp, .hljs-addition, .hljs-code { color: var(--color-success); }
+  .hljs-number, .hljs-symbol, .hljs-bullet, .hljs-selector-class, .hljs-selector-id, .hljs-selector-pseudo { color: var(--color-warning); }
+  .hljs-title, .hljs-section, .hljs-name, .hljs-link { color: var(--color-info); }
+  .hljs-attr, .hljs-attribute, .hljs-built_in, .hljs-type, .hljs-property { color: var(--color-series-2); }
+  .hljs-deletion { color: var(--color-danger); } .hljs-subst { color: var(--color-text); } .hljs-strong, .hljs-section { font-weight: 700; } .hljs-emphasis { font-style: italic; }
+  .start { max-width: 720px; } .start .top { display: flex; align-items: center; justify-content: space-between; font-weight: 600; } .start .send { padding: 6px 14px; }
+  .start textarea { font: 12.5px/1.6 var(--font-mono); max-height: none; resize: none; background: var(--color-bg-subtle); }
+  .start .again { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--color-border); color: var(--color-text-muted); } .again button { color: var(--color-info); font-weight: 600; }
+  #drop { color: var(--color-text-muted); } #drop:hover { color: var(--color-danger); }
+  #state { color: var(--color-text-muted); margin-left: auto; text-align: right; }
+  /* The board's zoom buttons lie over the bottom right corner of an add-on tab. */
+  footer { border-top: 1px solid var(--color-border); background: var(--color-bg-subtle); padding: 10px 150px 10px 22px; display: flex; gap: 14px; align-items: center; }
+  .bar { width: 130px; height: 6px; border-radius: 9px; background: var(--color-border); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--color-success); transition: width .2s; }
+  .send { background: var(--color-text); color: var(--color-bg); padding: 8px 17px; border-radius: 8px; font-weight: 600; } .send:disabled { background: color-mix(in srgb, var(--color-text) 9%, transparent); color: color-mix(in srgb, var(--color-text-muted) 75%, var(--color-text)); cursor: default; }
+  @container page (max-width: 760px) {
+    .page { --mar: 34px; } .margin { background: var(--color-bg); } .margin svg { display: none; }
+    .note { left: 4px; right: 4px; } .line { height: 22px; padding: 0; justify-content: center; border: 1px solid var(--c); border-radius: 11px; } .line > * { display: none; }
+    .line::after { content: attr(data-k); font: 600 11px/1 var(--font-sans); color: var(--c); } .line.set { background: var(--c); } .line.set::after { color: var(--color-bg); }
+    .note.on { left: auto; right: 38px; width: calc(100cqw - 38px - var(--gut)); } .open { box-shadow: 0 6px 22px var(--color-border); }
+    .open .dec input { flex-basis: 180px; } article.card { padding: 20px 18px; } .blank header { padding: 20px 18px 0; } .sides { grid-template-columns: 1fr; } h3 { font-size: 19px; } .bar { display: none; } .rounds { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header><div><h1 id="title">Second Opinion</h1><p id="sum"></p></div><div class="rounds" id="rounds"></div><button id="drop" title="Take this review off the page. You can bring it back" hidden>Drop review</button></header>
+<main><div class="path"><div id="file"></div><div class="go"><button id="all" aria-controls="list" aria-expanded="false" title="All findings (L)"><span id="pos"></span> ▾</button><button data-step="-1" aria-label="Previous finding" title="Previous (↑)">↑</button><button data-step="1" aria-label="Next finding" title="Next (↓)">↓</button></div></div>
+<nav id="list" aria-label="Findings" hidden></nav><article id="one" class="card"></article></main>
+<footer><span class="bar"><i id="prog"></i></span><span id="count"></span><span id="state" role="status"></span><button class="send" id="send">Send to the session</button></footer>
+<script src="cck-addon.js"></script>
+<script>
+const G = { ask: 'Questions for you', split: 'They disagree: you decide', open: 'Reviewer only', agree: 'Both agree', mine: 'Your comments', done: 'Closed' };
+const D = { fix: 'Fix', skip: 'Skip', discuss: 'Discuss' };
+const KEY = { f: 'fix', s: 'skip', d: 'discuss' };
+const SEV = { high: 'Users will notice', mid: 'Worth fixing', low: 'Small' };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const addon = CckAddon.connect();
+let state = null, findings = [], round = 1, cur = null, sending = false, offline = false, result = '';
+
+// What the user chose or wrote but did not send yet, so a page the board loads again keeps it.
+const DRAFT_DAYS = 30;
+const blank = () => ({ answers: {}, comments: [] });
+let drafts = blank();
+const recordKey = () => `${state.sessionId}:${state.record.addedAt}`;
+const store = () => `review:${recordKey()}`;
+const parse = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+// A request keeps its content for as long as the record lives, so a missing or changed one means a new record.
+const seenNow = () => Object.fromEntries(Object.entries(state.record.requests).map(([id, r]) => [id, { title: r.data.title, state: r.state }]));
+const replaced = (saved) => saved.title !== state.record.data?.title || Object.entries(saved.seen).some(([id, was]) => {
+  const now = state.record.requests[id];
+  return now?.data.title !== was.title || (was.state !== 'open' && now.state === 'open');
+});
+function load() {
+  const saved = parse(store());
+  drafts = saved && !replaced(saved) ? { answers: saved.answers, comments: saved.comments } : blank();
+  const sent = new Set(sentComments().map((c) => c.id));
+  for (const id of Object.keys(drafts.answers)) if (state.record.requests[id]?.state !== 'open') delete drafts.answers[id];
+  drafts.comments = drafts.comments.filter((c) => !sent.has(c.id) && (c.comment.trim() || c.id === cur?.id));
+  save();
+}
+function save() {
+  const used = drafts.comments.length || Object.values(drafts.answers).some((a) => a.choice || a.note || a.answer);
+  if (!used) return localStorage.removeItem(store());
+  localStorage.setItem(store(), JSON.stringify({ at: Date.now(), title: state.record.data?.title, seen: seenNow(), ...drafts }));
+}
+for (const key of Object.keys(localStorage)) {
+  if (/^review(-dropped)?:/.test(key) && !(Date.now() - parse(key)?.at < DRAFT_DAYS * 864e5)) localStorage.removeItem(key);
+}
+
+// The page cannot empty the record: only the session can, with `reset`. So a dropped review is hidden here and can come back.
+const dropKey = () => `review-dropped:${recordKey()}`;
+let dropped = null;
+function loadDropped() {
+  dropped = parse(dropKey());
+  if (dropped && replaced(dropped)) { localStorage.removeItem(dropKey()); dropped = null; }
+}
+function dropReview() {
+  leave();
+  const comments = [...sentComments(), ...drafts.comments].map((c) => c.id);
+  localStorage.setItem(dropKey(), JSON.stringify({ at: Date.now(), title: state.record.data?.title, seen: seenNow(), comments }));
+  open(state);
+}
+const PROMPT = `Deliver your review to the Second Opinion add-on on my kanban board.
+
+1. Run "claude-code-kanban addon describe second-opinion" to see the fields.
+2. Write the findings and questions to a JSON file, with "reset": true.
+3. Run "claude-code-kanban addon send second-opinion <file>".
+
+My answers arrive as a prompt.`;
+function drawStart() {
+  const unsentWork = dropped && (Object.keys(drafts.answers).length || drafts.comments.length);
+  empty('No review yet', 'Copy this text and paste it into your Claude Code session. Its findings and questions show up here.', `<div class="in start"><div class="top"><label for="prompt">Text for the session</label><button class="send" id="copy">Copy</button></div>
+    <textarea id="prompt" readonly>${esc(PROMPT)}</textarea>
+    ${dropped ? `<p class="again"><span>You dropped “${esc(dropped.title)}”.${unsentWork ? ' Your unsent answers are kept with it.' : ''}</span><button id="undrop">Show it again</button></p>` : ''}</div>`);
+}
+async function copyPrompt() {
+  // The board's frame may not have the clipboard permission; the selection is then copied the old way.
+  try { await navigator.clipboard.writeText(PROMPT); } catch { $('prompt').select(); if (!document.execCommand('copy')) return; }
+  $('copy').textContent = 'Copied'; setTimeout(() => { if ($('copy')) $('copy').textContent = 'Copy'; }, 2000);
+}
+
+const sentComments = () => state.record.pushes.flatMap((p) => p.items).filter((i) => i.action === 'comment').map((i) => i.data);
+const isAsk = (f) => f.input === 'question';
+const isMine = (f) => f.input === 'comment';
+const rounds = () => [...new Set(findings.filter((f) => !isMine(f)).map((f) => f.round))].sort((a, b) => a - b);
+const found = () => findings.filter((f) => f.round === round || isMine(f));
+const group = (f) => (isMine(f) ? 'mine' : f.solved || f.state === 'withdrawn' ? 'done' : isAsk(f) ? 'ask' : !f.author ? 'open' : f.agree ? 'agree' : 'split');
+const ordered = () => Object.keys(G).flatMap((g) => found().filter((f) => group(f) === g));
+const canDecide = (f) => f.state === 'open' && !f.solved;
+// The order of the arrows: file by file, down the lines, then what has no file.
+function reading() {
+  const fs = ordered(), files = [...new Set(fs.filter((f) => f.file).map((f) => relative(f.file)))];
+  const at = (f) => (f.file ? files.indexOf(relative(f.file)) : files.length), line = (f) => notes.get(f.id)?.place.from ?? f.line ?? 0;
+  return fs.sort((a, b) => at(a) - at(b) || line(a) - line(b));
+}
+const first = () => reading().find((f) => f.file && canDecide(f)) ?? reading()[0];
+const valueOf = (f, a) => (isAsk(f) ? a?.answer?.trim() : a?.choice);
+const choice = (f) => (f.state === 'answered' ? valueOf(f, f.answer) : canDecide(f) ? valueOf(f, drafts.answers[f.id]) : undefined);
+const unsent = () => state?.record.pushes.findLast((p) => !p.delivered);
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const kindOf = (f) => (isAsk(f) || isMine(f) ? 'ask' : f.severity);
+const dotOf = (f) => `<i class="dot ${kindOf(f)}"></i>`;
+const codeOf = (f) => (isMine(f) ? f.quote : f.code) ?? '';
+const titleOf = (f) => (isMine(f) ? f.comment.trim() || 'New comment' : f.title);
+
+// The board takes at most 50 items and 64 KB in one push. The rest stays a draft for the next one.
+const MAX_ITEMS = 50, MAX_PUSH = 60_000;
+function itemOf(f) {
+  if (isMine(f)) { const { id, file, line, quote, comment } = f; return { action: 'comment', data: { id, file, line, quote, comment: comment.trim() } }; }
+  if (isAsk(f)) return { action: 'reply', request: f.id, data: { answer: choice(f) } };
+  const note = drafts.answers[f.id].note?.trim();
+  return { action: 'decide', request: f.id, data: { choice: choice(f), ...(note && { note }) } };
+}
+const ready = () => findings.filter((f) => (isMine(f) ? f.state === 'draft' && f.comment.trim() : canDecide(f) && choice(f)));
+function batch() {
+  const items = [];
+  let size = 0;
+  for (const f of ready()) {
+    const item = itemOf(f);
+    size += new Blob([JSON.stringify(item)]).size + 1;
+    if (items.length === MAX_ITEMS || size > MAX_PUSH) break;
+    items.push(item);
+  }
+  return items;
+}
+
+function summary() {
+  const n = (g) => found().filter((f) => group(f) === g).length;
+  const split = n('split'), done = n('done'), ask = n('ask');
+  return [plural(n('split') + n('open') + n('agree'), 'open finding'), ask && plural(ask, 'question'), done && `${done} closed`, split && `the reviewer and the author disagree on ${split}`].filter(Boolean).join(', ');
+}
+function empty(title, text, start = '') {
+  cur = null; doc = null; notes.clear();
+  $('title').textContent = title; $('sum').textContent = text;
+  listOpen(false);
+  for (const id of ['rounds', 'list', 'file', 'pos', 'count', 'state']) $(id).textContent = '';
+  $('one').className = 'card';
+  $('prog').style.width = 0; $('send').disabled = true; $('send').textContent = 'Send to the session'; $('drop').hidden = true;
+  document.body.classList.add('blank');
+  $('one').innerHTML = start;
+}
+const tagOf = (f) => {
+  if (f.solved) return '<span class="tag done">Solved</span>';
+  if (isMine(f)) return f.state === 'sent' ? '<span class="tag discuss">Sent</span>' : '<span class="tag discuss draft">Draft</span>';
+  if (f.state === 'withdrawn') return '<span class="tag skip">Withdrawn</span>';
+  const c = choice(f);
+  if (c && isAsk(f)) return `<span class="tag discuss${f.state === 'open' ? ' draft' : ''}">✓ Answer</span>`;
+  return c ? `<span class="tag ${c}${f.state === 'open' ? ' draft' : ''}">✓ ${D[c]}</span>` : '';
+};
+function drawList() {
+  $('list').innerHTML = Object.keys(G).map((g) => {
+    const fs = found().filter((f) => group(f) === g);
+    return fs.length ? `<h2>${G[g]}<span>${fs.length}</span></h2>` + fs.map((f) =>
+      `<button class="row" data-f="${esc(f.id)}" aria-current="${f === cur}">${dotOf(f)}<span>${esc(titleOf(f).slice(0, 200))}</span>${tagOf(f)}</button>`).join('') : '';
+  }).join('');
+  const all = found().filter((f) => !['done', 'mine'].includes(group(f))), n = all.filter(choice).length;
+  $('prog').style.width = `${all.length ? (n / all.length) * 100 : 100}%`;
+  $('count').textContent = `${n} of ${all.length} answered${n || ready().length || !all.some(canDecide) ? '' : '. Answer one or more to send.'}`;
+  const o = reading().filter((f) => !isMine(f));
+  $('pos').textContent = isMine(cur) ? 'Comment' : `${o.indexOf(cur) + 1} of ${o.length}`;
+  drawSend();
+}
+function drawSend() {
+  const items = batch(), all = ready().length, mine = items.filter((i) => i.action === 'comment').length, n = items.length - mine;
+  const retry = !items.length && unsent();
+  $('send').textContent = retry ? 'Try again' : !items.length ? 'Send to the session'
+    : `Send ${items.length < all ? `the first ${items.length} of ${all}` : [n && plural(n, 'answer'), mine && plural(mine, 'comment')].filter(Boolean).join(' and ')}`;
+  $('send').disabled = sending || offline || !(items.length || retry);
+  $('state').textContent = sending ? 'Sending…' : result || (retry ? 'Saved, but no session took it yet' : '');
+}
+function decisionHtml(f) {
+  if (f.solved) return `<span class="tag done">Solved</span> ${esc(f.solved)}`;
+  if (f.state === 'withdrawn') return '<span class="tag skip">Withdrawn</span> The session took this finding back.';
+  if (isAsk(f)) return askHtml(f);
+  if (f.state === 'answered') return `<span class="tag ${f.answer.choice}">${D[f.answer.choice]}</span> ${esc(f.answer.note || 'Sent to the session')}`;
+  const a = drafts.answers[f.id] || {};
+  return Object.entries(KEY).map(([key, k]) => `<button class="${k}" data-d="${k}" aria-pressed="${a.choice === k}">${D[k]}<kbd>${key.toUpperCase()}</kbd></button>`).join('')
+    + `<input id="note" data-of="${esc(f.id)}" maxlength="2000" aria-label="Note for the session" placeholder="Note for the session (optional)" value="${esc(a.note)}">`;
+}
+function askHtml(f) {
+  if (f.state === 'answered') return `<span class="tag discuss">Answer</span> ${esc(f.answer.answer)}`;
+  const answer = drafts.answers[f.id]?.answer ?? '', options = f.options ?? [];
+  return options.map((o, i) => `<button class="discuss" data-o="${i}" aria-pressed="${o === answer}">${esc(o)}<kbd>${i + 1}</kbd></button>`).join('')
+    + `<input id="note" data-of="${esc(f.id)}" maxlength="2000" aria-label="Your answer" placeholder="${options.length ? 'Or type your own answer' : 'Your answer'}" value="${esc(options.includes(answer) ? '' : answer)}">`;
+}
+const bodyHtml = (f, evidence = '') => `<div class="meta">${dotOf(f)}${isAsk(f) ? 'Question' : SEV[f.severity]}</div><h3>${esc(f.title)}</h3><p class="why">${esc(f.why)}</p>
+    ${f.reviewer || f.author ? `<div class="sides">${f.reviewer ? `<div class="side r"><b>Reviewer</b>${esc(f.reviewer)}</div>` : ''}${f.author ? `<div class="side a"><b>Author</b>${esc(f.author)}</div>` : ''}</div>` : ''}
+    ${evidence}
+    ${f.suggestion ? `<p class="sug"><b>Suggested:</b> ${esc(f.suggestion)}</p>` : ''}
+    <div class="dec">${decisionHtml(f)}</div>`;
+function mineHtml(f, evidence) {
+  if (f.state === 'sent') return `<div class="meta">${dotOf(f)}Your comment</div><p class="said">${esc(f.comment)}</p>${evidence}<div class="dec">${f.solved ? decisionHtml(f) : '<span class="tag discuss">Sent</span> The session has it'}</div>`;
+  return `<div class="meta">${dotOf(f)}Your comment on line ${f.line}</div>${evidence}<textarea id="note" data-of="${esc(f.id)}" maxlength="2000" aria-label="Your comment" placeholder="What should change here?">${esc(f.comment)}</textarea>
+    <p class="hint"><button data-drop>Remove</button>A draft until you press Send</p>`;
+}
+
+// Why the file itself is not there, by the server's code.
+const NO_FILE = {
+  missing: 'This file is no longer there.', outside: 'This file is outside the folder of the review, so it is not opened.', root: 'The session gave no folder for this review, so the file is not opened.',
+  large: 'This file is too large to show here.', binary: 'This file is not text.', board: 'The board did not answer, so the file is not opened.',
+};
+function drawCard(f) {
+  const lost = f.file && doc?.error;
+  const why = lost ? `<p class="warn">${NO_FILE[lost] ?? 'This file cannot be read.'} <button data-reload>Try again</button></p>` : '';
+  const code = codeOf(f);
+  const evidence = f.file ? `<div class="ev"><button data-open title="Preview the file on the board">${esc(f.file)}${f.line ? `:${f.line}` : ''}</button>${code ? `<pre>${esc(code)}</pre>` : ''}</div>${why}` : '';
+  $('one').className = 'card';
+  $('one').innerHTML = `<div class="in">${isMine(f) ? mineHtml(f, evidence) : bodyHtml(f, evidence)}</div>`;
+}
+
+// The file in the main area. `segs` are its pieces in line order, each a run of lines.
+let doc = null, segs = [], notes = new Map(), hidden = true;
+const LINE = 20, RUN = 400, LATE = 4000;
+const root = () => (state.record.data?.root ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+function relative(file) {
+  const p = file.replace(/\\/g, '/').replace(/^(\.\/)+/, ''), r = root();
+  return r && p.toLowerCase().startsWith(`${r.toLowerCase()}/`) ? p.slice(r.length + 1) : p;
+}
+const inDoc = () => found().filter((f) => f.file && doc && relative(f.file) === doc.file);
+const scroller = () => $('one').querySelector('.doc');
+
+async function openFile(file, again) {
+  const mine = { file, root: root(), session: state.sessionId };
+  const request = findings.find((f) => !isMine(f) && f.file && relative(f.file) === file)?.id;
+  if (!again) { doc = mine; $('one').className = 'file'; $('one').innerHTML = ''; notes.clear(); segs = []; drawPath(); }
+  const wanted = (openFile.last = {});
+  let text = '', error;
+  try {
+    const res = await fetch(`/file?${new URLSearchParams({ session: mine.session, request })}`);
+    if (res.ok) text = await res.text(); else error = (await res.json()).code;
+  } catch { error = 'server'; }
+  if (openFile.last !== wanted || !cur) return;
+  if (again && !error && doc.text === text && ['file', 'root', 'session'].every((k) => doc[k] === mine[k])) return;
+  if (error) mine.error = error; else index(mine, text);
+  doc = mine;
+  if (again && !error && scroller()) return steady(cur.id, cur.line, () => redraw(drawMain));
+  redraw(); reveal();
+}
+const squeeze = (s) => s.replace(/\s/g, '');
+function index(d, text) {
+  d.text = text; d.places = new Map();
+  d.lines = text.replace(/\r\n/g, '\n').replaceAll('\0', '\uFFFD').split('\n');
+  if (d.lines.length > 1 && !d.lines.at(-1)) d.lines.pop();
+  d.starts = new Uint32Array(d.lines.length + 1);
+  const parts = d.lines.map((l, i) => { const p = squeeze(l); d.starts[i + 1] = d.starts[i] + p.length; return p; });
+  d.flat = parts.join('');
+  d.wide = d.lines.reduce((n, l) => Math.max(n, columns(l)), 0);
+  colorize(d);
+}
+// The line, from 1, that holds this offset of the text without its spaces.
+function lineAt(offset) {
+  let lo = 0, hi = doc.lines.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (doc.starts[mid] <= offset) lo = mid; else hi = mid - 1; }
+  return lo + 1;
+}
+// Short text such as `}` is everywhere, so it counts only close to its line.
+const SHORT = 12, NEAR = 50, AROUND = 200;
+function find(text, line, within) {
+  const last = doc.lines.length, want = line ? doc.starts[line - 1] : 0;
+  const from = line && within ? doc.starts[Math.max(0, line - 1 - within)] : 0, to = line && within ? doc.starts[Math.min(last, line + within)] : doc.flat.length;
+  const far = (i) => Math.abs(lineAt(i) - line);
+  const [at] = [want ? doc.flat.lastIndexOf(text, want) : -1, doc.flat.indexOf(text, want)].filter((i) => i >= from && i + text.length <= to).sort((x, y) => far(x) - far(y));
+  return at === undefined ? null : { from: lineAt(at), to: lineAt(at + text.length - 1) };
+}
+function placeOf(f) {
+  const line = f.line && Math.min(f.line, doc.lines.length), code = isMine(f) ? codeOf(f).replace(/…$/, '') : codeOf(f);
+  const text = squeeze(code), whole = text && find(text, line, text.length < SHORT && NEAR);
+  if (whole) return whole;
+  // A changed excerpt: its longest line that is still close by.
+  const parts = line ? code.split('\n').map(squeeze).filter((l) => l.length >= SHORT && l !== text).sort((x, y) => y.length - x.length) : [];
+  for (const part of parts) { const at = find(part, line, AROUND); if (at) return { ...at, changed: true }; }
+  return { from: line || 0, to: line || 0, gone: !!text || f.line > doc.lines.length };
+}
+function placed(f) {
+  const key = JSON.stringify([f.id, f.line, codeOf(f)]);
+  if (!doc.places.has(key)) doc.places.set(key, placeOf(f));
+  return doc.places.get(key);
+}
+function drawPath() {
+  const ok = cur.file && doc?.lines;
+  $('file').innerHTML = cur.file ? `<button data-open title="Preview the file on the board"><bdi>${esc(relative(cur.file))}</bdi></button>${ok ? '<button data-reload title="Read the file again">Reload</button>' : ''}` : isAsk(cur) ? '' : 'No file';
+}
+const el = (cls, text) => { const e = document.createElement('div'); e.className = cls; if (text) e.textContent = text; return e; };
+const columns = (l) => { let n = 0; for (let i = 0; i < l.length; i++) { const c = l.charCodeAt(i); n += c === 9 ? 4 - (n % 4) : c < 0x1100 ? 1 : 2; } return n; };
+function runs(places) {
+  const cuts = new Set();
+  for (let i = 1; i <= doc.lines.length; i += RUN) cuts.add(i);
+  for (const p of places) if (p.from) { cuts.add(p.from); cuts.add(p.to + 1); }
+  const at = [...cuts].filter((n) => n <= doc.lines.length).sort((a, b) => a - b);
+  return at.map((from, i) => ({ from, to: (at[i + 1] ?? doc.lines.length + 1) - 1 }));
+}
+function build(places) {
+  const page = el('page'), col = el('col'), margin = el('margin'), digits = String(doc.lines.length).length;
+  page.style.setProperty('--gut', `${digits * 8 + 36}px`);
+  page.style.minWidth = `calc(${doc.wide + digits + 2}ch + 60px + var(--mar))`;
+  notes.clear();
+  margin.append(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+  for (const p of places) { const n = el('note'); n.dataset.n = p.f.id; notes.set(p.f.id, { el: n, place: p }); margin.append(n); }
+  page.append(col, margin);
+  const late = doc.lines.length > LATE;
+  segs = runs(places);
+  for (const s of segs) {
+    s.el = el('seg');
+    const n = s.to - s.from + 1;
+    s.el.append(el('ln', Array.from({ length: n }, (_, i) => s.from + i).join('\n')), (s.tx = el('code', `${doc.lines.slice(s.from - 1, s.to).join('\n')}\n`)));
+    s.el.style.containIntrinsicSize = `auto ${n * LINE}px`;
+    if (late) s.el.classList.add('late');
+    s.el.seg = s;
+    s.ids = places.filter((p) => p.from && p.from <= s.to && p.to >= s.from).map((p) => p.f.id);
+    col.append(s.el);
+  }
+  const box = el('doc'); box.tabIndex = -1; box.append(page);
+  $('one').className = 'file'; $('one').replaceChildren(box);
+  hidden ||= !scroller().clientHeight;
+  seen.observe(scroller());
+  scroller().addEventListener('scroll', paint, { passive: true });
+  if (late) requestIdleCallback(() => layOut(segs, 0));
+}
+// A very large file opens with only its visible part laid out. The rest follows while the page is idle,
+// because a piece that is still late when the user scrolls to it is blank for a frame.
+function layOut(of, i) {
+  if (of !== segs || i >= of.length) return;
+  of[i].el.classList.remove('late');
+  requestIdleCallback(() => layOut(of, i + 1));
+}
+function drawMain() {
+  const f = cur;
+  drawPath();
+  if (!f.file) return drawCard(f);
+  const file = relative(f.file);
+  if (doc?.file !== file || doc.root !== root() || doc.session !== state.sessionId) return void openFile(file);
+  if (doc.error) return drawCard(f);
+  if (!doc.lines) return;
+  const places = inDoc().map((x) => ({ f: x, ...placed(x) })).sort((a, b) => a.from - b.from || a.to - b.to);
+  const key = JSON.stringify(places.map((p) => [p.f.id, p.from, p.to]));
+  const fresh = doc.key !== key || !scroller(), at = scroller()?.scrollTop ?? 0;
+  if (fresh) { build(places); doc.key = key; }
+  for (const [k, p] of places.entries()) {
+    const n = notes.get(p.f.id).el, on = p.f.id === f.id, code = codeOf(p.f);
+    const moved = p.f.line && p.from !== p.f.line;
+    const place = p.gone || p.changed ? `<p class="warn">The text of this ${isMine(p.f) ? 'comment' : 'finding'} ${p.gone ? 'is no longer in the file' : 'has changed in the file'}.${p.f.line ? ` It was on line ${p.f.line}.` : ''}</p>${code ? `<pre>${esc(code)}</pre>` : ''}`
+      : moved ? `<p class="hint">Now on line ${p.from}, it was on line ${p.f.line}</p>` : '';
+    n.className = `note ${kindOf(p.f)}${on ? ' on' : ''}`;
+    notes.get(p.f.id).place = p;
+    n.innerHTML = on ? `<div class="open">${isMine(p.f) ? mineHtml(p.f, place) : bodyHtml(p.f, place)}</div>`
+      : `<button class="line${tagOf(p.f) ? ' set' : ''}" data-n="${esc(p.f.id)}" data-k="${k + 1}" title="${esc(titleOf(p.f).slice(0, 300))}"><span>${esc(titleOf(p.f).slice(0, 300))}</span>${tagOf(p.f)}</button>`;
+  }
+  for (const s of segs) if (s.ids.length) {
+    const on = s.ids.includes(f.id);
+    s.el.className = `seg mark ${kindOf(on ? f : notes.get(s.ids[0]).place.f)}${on ? ' on' : ''}${s.el.classList.contains('late') ? ' late' : ''}`;
+  }
+  layout();
+  if (fresh) { scroller().scrollTop = at; paint(); }
+  grown.disconnect(); grown.observe(notes.get(f.id).el);
+}
+
+const topOf = (e) => e.getBoundingClientRect().top;
+const PAD = 6;
+const lineY = (line) => PAD + (line - 1) * LINE;
+const lineTop = (line) => topOf(scroller().firstChild) + lineY(line);
+// Puts each note beside its line. The open one keeps its place, and the others move up or down to make room.
+const NARROW = 760, GAP = 6;
+function layout() {
+  const s = scroller(), open = notes.get(cur?.id); if (!s?.clientHeight || !open) return;
+  const page = s.firstChild, narrow = document.body.clientWidth <= NARROW;
+  const all = [...notes.values()], want = all.map(({ place: p }) => (p.from ? lineY(p.from) : PAD)), tall = all.map((n) => n.el.offsetHeight);
+  const top = [...want], on = all.indexOf(open);
+  if (narrow) {
+    const { from, to } = open.place;
+    top[on] = from ? lineY((to - from < 8 ? to : from) + 1) + 4 : PAD;
+    let free = 0;
+    for (let i = 0; i < all.length; i++) if (i !== on) { top[i] = Math.max(want[i], free); free = top[i] + tall[i] + 2; }
+  } else {
+    for (let i = on + 1; i < all.length; i++) top[i] = Math.max(want[i], top[i - 1] + tall[i - 1] + GAP);
+    for (let i = on - 1; i >= 0; i--) top[i] = Math.min(want[i], top[i + 1] - tall[i] - GAP);
+    // No room above the first line: move only what overlaps down again.
+    let free = 6;
+    for (let i = 0; i < all.length && top[i] < free; i++) { top[i] = free; free += tall[i] + GAP; }
+  }
+  all.forEach((n, i) => { n.el.style.top = `${top[i]}px`; });
+  page.style.minHeight = `${Math.max(...top.map((t, i) => t + tall[i])) + 40}px`;
+  page.querySelector('svg').innerHTML = narrow ? '' : all.map(({ place: p }, i) => (p.from ? `<path class="${kindOf(p.f)}${i === on ? ' on' : ''}" d="M0 ${want[i] + LINE / 2}L18 ${top[i] + 15}"/>` : '')).join('');
+}
+const grown = new ResizeObserver(() => layout());
+// Redraws with this annotation's line, or else this line, at the same height on the screen.
+function steady(id, line, change) {
+  const at = () => (scroller() ? lineTop(notes.get(id)?.place.from || line || 1) : 0), before = at();
+  change();
+  if (scroller()) scroller().scrollTop += at() - before;
+}
+function nearest() {
+  const n = notes.get(cur?.id), box = scroller()?.getBoundingClientRect(); if (!n || !box) return;
+  const r = n.el.getBoundingClientRect();
+  if (r.bottom > box.bottom) scroller().scrollTop += Math.min(r.bottom - box.bottom + 8, r.top - box.top - LINE * 2);
+  else if (r.top < box.top) scroller().scrollTop += r.top - box.top - LINE * 2;
+}
+function reveal() {
+  const n = notes.get(cur?.id), s = scroller(); if (!n || !s) return;
+  const box = s.getBoundingClientRect(), card = n.el.getBoundingClientRect();
+  hidden = !box.height;
+  const lines = n.place.from ? lineTop(n.place.from) - box.height * .2 : card.top;
+  s.scrollTop += Math.max(lines, Math.min(card.bottom + 12 - box.bottom, card.top - LINE * 2) + box.top) - box.top;
+  s.scrollLeft = 0;
+}
+// The board keeps a page loaded while another tab hides it, and a page without a size cannot scroll.
+const seen = new ResizeObserver(([e]) => { layout(); if (hidden && e.contentRect.height) reveal(); });
+
+// Colors come from the highlight.js build that the board itself loads. It runs in a worker, because a very large file takes about 0.3 s.
+// Without a network the text stays plain.
+const HLJS = 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.12.0/build/highlight.min.js';
+const HLJS_HASH = 'sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix';
+const LANG = { jsonc: 'json', csproj: 'xml', props: 'xml', targets: 'xml', slnx: 'xml', cshtml: 'xml', vue: 'xml', svelte: 'xml', bash_profile: 'bash', bashrc: 'bash' };
+const MAX_WIDE = 5000, AHEAD = 100;
+function inWorker() {
+  onmessage = ({ data: { n, text, lang } }) => {
+    if (!hljs.getLanguage(lang)) return;
+    // A span over several lines is closed at each line end and opened again, so each line stands alone.
+    const open = [];
+    const html = hljs.highlight(text, { language: lang, ignoreIllegals: true }).value.replace(/<span[^>]*>|<\/span>|\n/g, (t) => {
+      if (t === '\n') return `${'</span>'.repeat(open.length)}\n${open.join('')}`;
+      if (t === '</span>') open.pop(); else open.push(t);
+      return t;
+    });
+    postMessage({ n, lines: html.split('\n') });
+  };
+}
+let painter = null, asked = 0;
+async function startPainter() {
+  const res = await fetch(HLJS, { integrity: HLJS_HASH });
+  const url = URL.createObjectURL(new Blob([await res.text(), `\n(${inWorker})()`], { type: 'text/javascript' }));
+  const w = new Worker(url);
+  w.onmessage = ({ data }) => { if (doc?.asked === data.n && data.lines.length === doc.lines.length) { doc.colors = data.lines; paint(); } };
+  return w;
+}
+async function colorize(d) {
+  if (d.wide > MAX_WIDE) return;
+  const ext = d.file.split('/').at(-1).split('.').at(-1).toLowerCase();
+  d.asked = ++asked;
+  try { (await (painter ??= startPainter())).postMessage({ n: d.asked, text: d.lines.join('\n'), lang: LANG[ext] ?? ext }); } catch { painter = null; }
+}
+// Colors only the runs near the screen: spans for a whole large file would make each layout slow.
+function paint() {
+  const s = scroller(); if (!doc?.colors || !s?.clientHeight || s.classList.contains('selecting')) return;
+  const from = s.scrollTop / LINE - AHEAD, to = (s.scrollTop + s.clientHeight) / LINE + AHEAD, sel = getSelection();
+  for (const g of segs) {
+    if (g.painted || g.to < from || g.from > to) continue;
+    // New nodes would drop the user's selection.
+    if (!sel.isCollapsed && sel.containsNode(g.tx, true)) continue;
+    g.tx.innerHTML = `${doc.colors.slice(g.from - 1, g.to).join('\n')}\n`;
+    g.painted = true;
+  }
+}
+
+// The user's own comments
+const MAX_QUOTE = 4000;
+function selected() {
+  const sel = getSelection(); if (sel.isCollapsed || !sel.rangeCount || !scroller()) return null;
+  const range = sel.getRangeAt(0), page = scroller();
+  if (!page.contains(range.startContainer) || !page.contains(range.endContainer)) return null;
+  const parts = segs.filter((s) => range.intersectsNode(s.tx)).map((s) => {
+    const r = document.createRange(); r.selectNodeContents(s.tx);
+    const lead = r.cloneRange();
+    if (s.tx.contains(range.startContainer)) { r.setStart(range.startContainer, range.startOffset); lead.setEnd(range.startContainer, range.startOffset); } else lead.collapse(true);
+    if (s.tx.contains(range.endContainer)) r.setEnd(range.endContainer, range.endOffset);
+    return { s, r, text: r.toString(), line: s.from + lead.toString().split('\n').length - 1 };
+  }).filter((p) => p.text.trim());
+  if (!parts.length) return null;
+  const text = parts.map((p) => p.text).join(''), lead = /^\s*\n/.exec(text)?.[0] ?? '';
+  return { line: parts[0].line + lead.split('\n').length - 1, quote: text.slice(lead.length).trimEnd(), r: parts.at(-1).r };
+}
+function comment({ line, quote }) {
+  const file = doc.file, id = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  leave();
+  drafts.comments.push({ id, file, line, quote: quote.length > MAX_QUOTE ? `${quote.slice(0, MAX_QUOTE - 1)}…` : quote, comment: '' });
+  getSelection().removeAllRanges(); $('pick')?.remove();
+  collect(); cur = findings.find((f) => f.id === id); result = '';
+  steady(null, line, draw); nearest(); showRow(); $('note').focus({ preventScroll: true });
+}
+// Drops the comment the user opened but did not write.
+function leave() {
+  if (!cur || !isMine(cur) || cur.state === 'sent' || cur.comment.trim()) return false;
+  drafts.comments = drafts.comments.filter((c) => c.id !== cur.id);
+  save(); collect();
+  return true;
+}
+function drop() {
+  const { id, line, file } = cur;
+  const next = inDoc().filter((f) => f.id !== id).sort((a, b) => Math.abs(a.line - line) - Math.abs(b.line - line))[0] ?? findings.find((f) => f.id !== id && f.file && relative(f.file) === file);
+  drafts.comments = drafts.comments.filter((c) => c.id !== id);
+  save(); collect(); cur = findings.find((f) => f.id === next?.id) ?? ordered()[0]; result = '';
+  steady(null, line, draw);
+}
+
+function collect() {
+  const { data, requests } = state.record;
+  const solved = (id) => (Object.hasOwn(data?.solved ?? {}, id) ? data.solved[id] : undefined);
+  findings = Object.entries(requests).map(([id, r]) => ({ round: 1, ...r.data, id, input: r.input, state: r.state, answer: r.response?.data, solved: solved(id) }));
+  const mine = (c, at) => ({ ...c, input: 'comment', state: at, solved: solved(c.id) });
+  findings.push(...sentComments().map((c) => mine(c, 'sent')), ...drafts.comments.map((c) => mine(c, 'draft')));
+  if (dropped) findings = findings.filter((f) => (isMine(f) ? !dropped.comments.includes(f.id) : !Object.hasOwn(dropped.seen, f.id)));
+}
+function draw() {
+  $('title').textContent = state.record.data?.title || 'Review'; $('sum').textContent = summary();
+  const rs = rounds();
+  $('rounds').innerHTML = rs.length > 1 ? rs.map((r) => `<button data-r="${r}" aria-pressed="${r === round}">Round ${r}</button>`).join('') : '';
+  drawList(); drawMain();
+}
+// Draws again and keeps the user's place in the text they type.
+function redraw(change = draw) {
+  const was = document.activeElement?.id === 'note' ? $('note') : null;
+  const at = was && [was.selectionStart, was.selectionEnd, was.scrollTop];
+  change();
+  if (!was || was.dataset.of !== $('note')?.dataset.of) return;
+  $('note').focus({ preventScroll: true }); $('note').setSelectionRange(at[0], at[1]); $('note').scrollTop = at[2];
+}
+function show(next) {
+  // The page asks for the state each time it gets the focus. A redraw then would lose the click that gave it the focus.
+  if (state && next.sessionId === state.sessionId && next.record.addedAt === state.record.addedAt && next.record.rev === state.record.rev) return;
+  open(next);
+}
+function open(next) {
+  const was = state && { key: store(), title: state.record.data?.title, last: cur && rounds().at(-1), cur, solved: JSON.stringify(state.record.data?.solved) };
+  state = next;
+  if (next.record.rev) load();
+  loadDropped(); collect();
+  if (!findings.some((f) => !isMine(f))) return drawStart();
+  $('drop').hidden = false;
+  document.body.classList.remove('blank');
+  const last = rounds().at(-1), same = was?.key === store() && was.title === next.record.data?.title && was.last === last;
+  if (!same) { round = last; result = ''; }
+  cur = found().find((f) => same && f.id === was.cur?.id) || first();
+  const kept = same && cur.id === was.cur.id;
+  if (kept) steady(cur.id, cur.line, () => redraw()); else { redraw(); reveal(); }
+  if (same && was.solved !== JSON.stringify(next.record.data?.solved) && doc && cur.file && relative(cur.file) === doc.file) openFile(doc.file, true);
+}
+function pick(i) {
+  const answer = cur.options?.[i];
+  if (!answer || !canDecide(cur)) return;
+  drafts.answers[cur.id] = { answer: drafts.answers[cur.id]?.answer === answer ? '' : answer };
+  result = ''; save(); draw();
+}
+function decide(k) {
+  if (!cur || !canDecide(cur) || isAsk(cur)) return;
+  const a = drafts.answers[cur.id] || {};
+  drafts.answers[cur.id] = { ...a, choice: a.choice === k ? undefined : k };
+  result = ''; save(); steady(cur.id, cur.line, draw);
+}
+function listOpen(yes) {
+  $('list').hidden = !yes; $('all').setAttribute('aria-expanded', yes);
+  if (yes) showRow();
+}
+const showRow = () => document.querySelector('.row[aria-current=true]')?.scrollIntoView({ block: 'nearest' });
+function select(id, inPlace) {
+  if (cur.id !== id) leave();
+  cur = findings.find((f) => f.id === id);
+  if (inPlace) { steady(id, cur.line, draw); nearest(); } else { draw(); reveal(); }
+  showRow();
+}
+function step(n) {
+  const o = $('list').hidden ? reading() : ordered(), i = o.findIndex((f) => f.id === cur.id);
+  select(o[Math.max(0, Math.min(o.length - 1, i + n))].id);
+}
+const SENT = { terminal: 'In the terminal: press Enter there to send it' };
+async function send() {
+  const items = batch(), failed = unsent();
+  sending = true; drawSend();
+  const r = items.length ? await addon.push(items) : await addon.deliver(failed.id);
+  sending = false;
+  result = !r.ok ? `Not sent: ${r.errors.map((e) => `${e.at} ${e.message}`.trim()).join('; ')}`
+    : r.delivered ? SENT[r.delivered] || 'Sent' : '';
+  drawSend();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b?.id === 'copy') return void copyPrompt();
+  if (b?.id === 'undrop') { localStorage.removeItem(dropKey()); return open(state); }
+  if (!cur) return;
+  if (!$('list').hidden && !e.target.closest('#list, .go')) listOpen(false);
+  if (!b) {
+    const ids = e.target.closest('.seg')?.seg.ids;
+    if (ids?.length && !ids.includes(cur.id) && getSelection().isCollapsed) select(ids[0], true);
+    return;
+  }
+  const d = b.dataset;
+  if (b.id === 'drop') dropReview();
+  else if (b.id === 'all') listOpen($('list').hidden);
+  else if (d.step) step(+d.step);
+  else if (d.f !== undefined) { listOpen(false); select(d.f); }
+  else if (d.n !== undefined) select(d.n, true);
+  else if (d.d) decide(d.d);
+  else if (d.o) pick(d.o);
+  else if (d.r) { leave(); round = +d.r; cur = first(); draw(); reveal(); }
+  else if ('drop' in d) drop();
+  else if ('reload' in d) openFile(relative(cur.file), true);
+  else if ('open' in d) {
+    parent.postMessage({ type: 'cck-addon:open', path: /^([a-z]:|\/)/i.test(cur.file) || !root() ? cur.file : `${root()}/${cur.file}` }, '*');
+  }
+  else if (b.id === 'plus') comment({ line: +d.line, quote: doc.lines[d.line - 1] });
+  else if (b.id === 'pick') { const s = selected(); if (s) comment(s); }
+  else if (b.id === 'send') send();
+});
+const floating = (id, text) => { const b = $(id) ?? document.createElement('button'); b.id = id; b.textContent = text; scroller().firstChild.append(b); return b; };
+// While the user drags over the text, the margin lets the mouse through. Else a drag that ends over it selects the rest of the file.
+document.addEventListener('mousedown', (e) => { if (e.target.closest('.seg')) scroller().classList.add('selecting'); });
+document.addEventListener('mousemove', (e) => {
+  if (!e.buttons) scroller()?.classList.remove('selecting');
+  if (e.buttons || e.target.id === 'plus') return;
+  const s = e.target.closest?.('.seg')?.seg;
+  if (!s) return $('plus')?.remove();
+  const line = Math.min(s.to, s.from + Math.max(0, Math.floor((e.clientY - topOf(s.el)) / LINE)));
+  if ($('plus')?.dataset.line === String(line)) return;
+  const b = floating('plus', '');
+  b.title = 'Comment here'; b.dataset.line = line;
+  b.style.top = `${lineY(line) + 1}px`;
+  b.style.left = `${scroller().scrollLeft + 5}px`;
+});
+// The browser changes the selection after the event, so read it one frame later.
+for (const type of ['mouseup', 'keyup']) document.addEventListener(type, (e) => {
+  if (type === 'mouseup') scroller()?.classList.remove('selecting');
+  if (e.target.id === 'pick') return;
+  requestAnimationFrame(() => {
+    const s = selected();
+    if (!s) return $('pick')?.remove();
+    const b = floating('pick', 'Comment (C)'), r = [...s.r.getClientRects()].at(-1), page = scroller().firstChild.getBoundingClientRect(), box = scroller().getBoundingClientRect();
+    if (!r) return b.remove();
+    b.style.top = `${r.bottom - page.top + 4}px`;
+    b.style.left = `${Math.max(box.left + 60, Math.min(r.right, box.right - 120)) - page.left}px`;
+  });
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'note') return;
+  const { value } = e.target;
+  if (isMine(cur)) { drafts.comments.find((c) => c.id === cur.id).comment = value; cur.comment = value; save(); result = ''; return drawList(); }
+  drafts.answers[cur.id] = isAsk(cur) ? { answer: value } : { ...drafts.answers[cur.id], note: value };
+  save();
+  if (!isAsk(cur)) return;
+  for (const b of document.querySelectorAll('[data-o]')) b.setAttribute('aria-pressed', cur.options[b.dataset.o] === value);
+  result = ''; drawList();
+});
+document.addEventListener('keydown', (e) => {
+  if (!cur || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target.matches('input, textarea')) {
+    if (e.key === 'Escape' || (e.key === 'Enter' && e.target.matches('input'))) { e.target.blur(); if (isMine(cur) && !cur.comment.trim()) drop(); }
+    return;
+  }
+  if (!$('list').hidden && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); listOpen(false); }
+  else if (e.key === 'l') { e.preventDefault(); listOpen($('list').hidden); }
+  else if (isAsk(cur) && /^[1-6]$/.test(e.key)) { e.preventDefault(); pick(e.key - 1); }
+  else if (KEY[e.key]) { e.preventDefault(); decide(KEY[e.key]); }
+  else if (e.key === 'n' && $('note')) { e.preventDefault(); $('note').focus(); }
+  else if (e.key === 'c') { const s = selected(); if (s) { e.preventDefault(); comment(s); } }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); step(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+});
+addon.onState(show);
+addon.onAvailable((yes) => {
+  offline = !yes;
+  if (!cur) { if (offline) empty('Second Opinion', 'This page works only as an add-on on the board, with its contract registered.'); }
+  else drawSend();
+});
+</script>
+<script>
+addEventListener('message', (e) => {
+  if (e.source !== parent || e.data?.type !== 'cck-show:tokens') return;
+  for (const [k, v] of Object.entries(e.data.tokens)) document.documentElement.style.setProperty(k, v);
+});
+let boardKeys = new Set();
+let board = null;
+const sigs = (e) => {
+  const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'meta'].filter(Boolean).join('+');
+  return [e.code && `${mods}|c:${e.code}`, e.key && e.key !== 'Unidentified' && `${mods}|k:${e.key.toLowerCase()}`];
+};
+addEventListener('message', (e) => {
+  if (e.source !== parent || e.data?.type !== 'hub:hostKeys') return;
+  board = e.origin;
+  boardKeys = new Set(e.data.keys.map((k) => sigs(k).find(Boolean)));
+  parent.postMessage({ type: 'hub:hostReady' }, board);
+});
+addEventListener('keydown', (e) => {
+  if (!board || !sigs(e).some((s) => boardKeys.has(s))) return;
+  e.preventDefault();
+  parent.postMessage({ type: 'hub:hostKey', key: e.key, code: e.code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, board);
+}, true);
+for (const on of [true, false]) addEventListener(on ? 'focus' : 'blur', () => parent.postMessage({ type: 'cck-show:focus', on }, '*'));
+</script>
+</body>
+</html>

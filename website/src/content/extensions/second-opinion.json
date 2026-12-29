@@ -1,0 +1,6 @@
+{
+  "source": "github:NikiforovAll/claude-code-hub/examples/second-opinion",
+  "official": true,
+  "order": 3,
+  "scope": "session"
+}

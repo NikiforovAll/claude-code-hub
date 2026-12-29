@@ -98,11 +98,12 @@ const ld = {
           </>
         ) : addon ? (
           <>
-            <p class="next">No restart is needed. Open it from the dock rail beside Kanban's terminal.</p>
+            {x.scope && <p class="next">Recommended: run it in the session that needs {x.name}, so only that session gets the tab. For every session, leave out <code>--scope session</code>.</p>}
+            <p class="next">No restart is needed. Open it in Kanban, from the dock rail beside the terminal or from its tab.</p>
             <details>
               <summary>How the install works</summary>
               <p>
-                <code>ext install</code> finds {x.id} in this registry, clones it into the hub dir with git and puts it on the Kanban dock of your Claude config dir.
+                <code>ext install</code> finds {x.id} in this registry, clones it into the hub dir with git and adds it to Kanban, in {x.scope ? 'the session' : 'your Claude config dir'}.
                 An add-on with a server says so and asks <code>y/N</code> first. Kanban starts its server the first time you open it.{' '}
                 <a href={url('extensibility/extensions/#add-ons')}>Read how add-ons work</a>.
               </p>
@@ -198,7 +199,7 @@ const ld = {
           : mod
             ? <>This {x.plugin && <>removes the {x.plugin} plugin, </>}takes {x.id} out of the hub's <code>config.json</code> and deletes its clone, if it has one. Restart the hub.</>
             : addon
-              ? <>This takes {x.id} off the Kanban dock and deletes its clone. No restart is needed.</>
+              ? <>This takes {x.id} out of Kanban and deletes its clone. No restart is needed.</>
               : <>This removes {x.plugin ? <>the {x.plugin} plugin, </> : ''}the app's entry and its clone. Restart the hub, and the tab is gone.</>
       }
     </p>
@@ -288,6 +289,9 @@ const ld = {
   }
   .body p.next {
     color: var(--c-ink1);
+  }
+  .next + .next {
+    margin-top: 0.5rem;
   }
   details {
     margin-top: 0.75rem;

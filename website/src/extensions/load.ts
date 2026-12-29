@@ -11,6 +11,7 @@ const SITE = process.cwd();
 const REGISTRY = path.join(SITE, 'src', 'content', 'extensions');
 const CACHE = path.join(SITE, 'node_modules', '.cache', 'extensions');
 const { manifestError, listedPlugin, APPS } = createRequire(path.join(SITE, 'package.json'))('../lib/apps.js');
+const { fromManifest } = createRequire(path.join(SITE, 'package.json'))('../lib/addon-picker.js');
 
 const SOURCE_RE = /^github:([\w.-]+)\/([\w.-]+)(?:\/(.+))?$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
@@ -43,6 +44,14 @@ export interface Extension {
   sha: string;
   pinned: boolean;
   tree: string;
+  // The recommended scope of an add-on, when it is not every session.
+  scope?: 'session';
+  // Of an add-on, for the hub's add-on list: where it opens, its rail glyph and its URL's values to ask for.
+  place?: 'rail' | 'pane';
+  icon?: string;
+  needs?: string[];
+  hints?: Record<string, string>;
+  url?: string;
   install: string;
 }
 
@@ -140,6 +149,7 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
       card: s.card === true,
     }),
   );
+  if (entry.scope !== undefined && (kind !== 'addon' || entry.scope !== 'session')) throw new Error(`${file}: scope is not "session" on an add-on`);
   const name = (kind === 'app' ? manifest.name : manifest.title) ?? id;
   const readJson = async (rel: string) => {
     const json = await readAt(src, sha, rel, dir);
@@ -169,6 +179,7 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     mod && 'Mod',
     theme && 'Theme',
   ].filter(Boolean) as string[];
+  const { needs, hints, url } = fromManifest(manifest);
   return {
     id,
     pluginId,
@@ -193,14 +204,17 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     sha,
     pinned,
     tree: `https://github.com/${src.owner}/${src.repo}/tree/${pinned ? sha : 'HEAD'}/${src.subdir}`,
-    install: `claude-code-hub ext install ${id}`,
+    scope: entry.scope,
+    ...(kind === 'addon' && { place: manifest.place ?? 'rail', icon: manifest.icon, needs, hints, url }),
+    install: `claude-code-hub ext install ${id}${entry.scope ? ` --scope ${entry.scope}` : ''}`,
   };
 }
 
-function addonError(m: { kind?: unknown; id?: unknown; title?: unknown; url?: unknown }, id: string): string | null {
+function addonError(m: { kind?: unknown; id?: unknown; title?: unknown; url?: unknown; place?: unknown }, id: string): string | null {
   if (m.kind !== 'addon') return 'addon.json kind is not "addon"';
   if (m.id !== id) return `addon.json id is not ${id}`;
   if (typeof m.title !== 'string' || typeof m.url !== 'string') return 'addon.json needs title and url';
+  if (m.place !== undefined && m.place !== 'rail' && m.place !== 'pane') return 'addon.json place is not "rail" or "pane"';
   return null;
 }
 

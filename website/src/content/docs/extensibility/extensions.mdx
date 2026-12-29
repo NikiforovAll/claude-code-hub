@@ -3,6 +3,8 @@ title: Extensions
 description: Package a hub app with its Claude Code plugin, and add it to the hub with one command.
 ---
 
+import Shot from '../../../kit/Shot.astro';
+
 An extension is a hub app that the hub does not ship. It is a folder with a `hub-app.json`, and it can ship one Claude Code plugin. `claude-code-hub ext` adds it to the hub, installs its plugin and removes both again.
 
 Use an extension when you want to share a [new app](/claude-code-hub/extensibility/new-app/), or when your app needs a skill or a hook in Claude Code to work.
@@ -161,7 +163,7 @@ An extension that needs more steps sets [`plugin.install`](/claude-code-hub/exte
 
 ## Add-ons
 
-An add-on is a page on the dock rail beside Kanban's embedded terminal, not a hub app. It has no tab, and the hub does not run it: Kanban starts its server the first time you open it from the rail and stops it with the board. The board fills the page's URL for the session in the terminal, so the page can follow that session's folder. The [Extensions page](/claude-code-hub/extensions/) lists add-ons next to apps, with an **Add-on** badge.
+An add-on is a page in Kanban, not a hub app: a button on the dock rail beside the embedded terminal, or a tab of the session. It has no hub tab, and the hub does not run it: Kanban starts its server the first time you open it and stops it with the board. The board fills the page's URL for the session in the terminal, so the page can follow that session's folder. The [Extensions page](/claude-code-hub/extensions/) lists add-ons next to apps, with an **Add-on** badge.
 
 The folder of an add-on holds an `addon.json` in place of `hub-app.json`:
 
@@ -173,6 +175,7 @@ The folder of an add-on holds an `addon.json` in place of `hub-app.json`:
   "title": "Changes",
   "icon": "±",
   "url": "http://localhost:4117/?cwd={cwd}",
+  "place": "rail",
   "run": "node server.js",
   "requires": { "node": "20.0.0", "apps": ["kanban"] },
   "listing": { "tagline": "The session's git changes, beside its terminal" }
@@ -183,6 +186,7 @@ The folder of an add-on holds an `addon.json` in place of `hub-app.json`:
 | --- | --- |
 | `url` | The page. Kanban fills `{cwd}`, `{sessionId}` and `{project}` for each session. The port is fixed: pick one that no other add-on uses |
 | `title`, `icon` | The rail button: the title, and one or two characters |
+| `place` | Where the add-on shows when it is first installed: `rail` (the default) or `pane`, a tab of the session. When you move the add-on, an update keeps your place |
 | `run` | The command that starts the server, run in the add-on folder with `PORT` set. Kanban runs it only when nothing answers on the port |
 | `requires`, `listing` | As in an [app manifest](/claude-code-hub/extensibility/reference/manifest/) |
 
@@ -192,20 +196,77 @@ Kanban's plugin has an `addon` skill that builds an add-on for you. In a Claude 
 
 ### Install an add-on
 
+#### From the app launcher
+
+1. Open a session in Kanban, press <kbd>Ctrl+Alt+A</kbd> and type `+`. The **+** at the end of the dock rail opens the same list. It shows the add-ons of the registry and the ones that your other sessions use. Text after the `+` filters the list.
+2. Press <kbd>Enter</kbd> to add the selected add-on to the open session. Press <kbd>Ctrl+Enter</kbd> to add it to every session. The **This session** and **Every session** buttons do the same.
+3. The first time, the launcher shows the source and the command that the add-on runs. Confirm it, or press <kbd>Esc</kbd> to go back. If the add-on needs a value, such as a folder, type it in the same step.
+
+The add-on opens after you add it to the session. In the list, <kbd>Enter</kbd> opens one that the session has. <kbd>Delete</kbd> takes it off this session only, and the hub keeps it installed. **Every session** on an add-on of single sessions moves it to every session, after a confirm. With no session open, you can add an add-on to every session only.
+
+#### From a terminal
+
 `ext install` takes an add-on in the same forms as an app: a registry name, a `github:` source or a local folder.
 
 ```bash
 claude-code-hub ext install git-changes
 claude-code-hub ext install file-explorer
+claude-code-hub ext install second-opinion --scope session
 claude-code-hub ext install ./my-addon
 ```
 
-The two official add-ons are [Changes](/claude-code-hub/extensions/git-changes/), the session's git changes, and [Files](/claude-code-hub/extensions/file-explorer/), a tree of the session's folder that previews a file or opens it as a pane.
+The official add-ons are [Changes](/claude-code-hub/extensions/git-changes/), the session's git changes, [Files](/claude-code-hub/extensions/file-explorer/), a tree of the session's folder that previews a file or opens it as a pane, and [Second Opinion](/claude-code-hub/extensions/second-opinion/), the findings of a review beside the code, with your decisions sent to the session.
 
-In place of a plugin, `ext install` puts the add-on on the Kanban dock of the config dir (`--dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`). It writes `.cck/addons.json` there through Kanban's CLI, so it needs no board running, and a running board shows the add-on at once, with no restart. Every session on that config dir shows it. The hub keeps the add-on in `addons` of `config.json`, not in `apps`, because it does not run it. For another config dir, run `ext install <id>` with that `--dir`.
+In place of a plugin, `ext install` adds the add-on to Kanban in the config dir (`--dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`). It writes `.cck/addons.json` there through Kanban's CLI, so it needs no board running, and a running board shows the add-on at once, with no restart. Every session on that config dir shows it. The hub keeps the add-on in `addons` of `config.json`, not in `apps`, because it does not run it. For another config dir, run `ext install <id>` with that `--dir`.
 
-- **Update.** `claude-code-hub ext update <id>` gets the latest code of a GitHub add-on and updates its dock entry. Then restart its server: <kbd>Ctrl+R</kbd> on its row under Kanban in the app launcher.
-- **Remove.** `claude-code-hub ext remove <id>` takes it off the dock of the config dir, removes its entry and deletes the clone of a GitHub add-on. <kbd>Ctrl+D</kbd> on its row in the app launcher takes it off the dock only.
+To put an add-on in one session and not in all of them, run this in that session:
+
+```bash
+claude-code-hub ext install git-changes --scope session
+```
+
+The default is `--scope global`. With `session`, the hub gets the code once, and you run the same command in each session that needs the add-on. It needs a running board. From another terminal, name the session with `--session <id>`. The add-on leaves a session when that session expires, but `ext list` still shows it. An add-on has one scope. To move it from single sessions to every session, run `ext install <id> --from-sessions`. For the other way, run `ext remove <id>` and install it again.
+
+If the add-on's URL needs a value, give it with `--param <name>=<value>`, once for each value. The author of an add-on can say what each value is with `"paramHints": {"root": "Folder with your meeting notes"}` in `addon.json`. The app launcher shows that text. It also reads the `addon.json` in the folder of an add-on that you added to Kanban with a URL, `--run` and `--cwd`, if the `url` there is the same.
+
+- **Update.** `claude-code-hub ext update <id>` gets the latest code of a GitHub add-on and updates its dock entry. An add-on with the session scope keeps its entry in each session: if its `addon.json` changed, run the install command there again. Then restart its server: <kbd>Ctrl+R</kbd> on its row under Kanban in the app launcher.
+- **Remove.** `claude-code-hub ext remove <id>` takes it out of Kanban in the config dir, removes its entry and deletes the clone of a GitHub add-on. <kbd>Ctrl+D</kbd> on its row in the app launcher only takes it out of Kanban.
+
+### Review findings beside the code
+
+[Second Opinion](/claude-code-hub/extensions/second-opinion/) shows the findings of a code or document review in the margin, each beside its line. You decide on each one, and the session gets all your answers as one prompt.
+
+<Shot src="shots/extensibility/second-opinion.webp" alt="Second Opinion with a JavaScript file and its findings in the margin: one finding is open beside the marked lines, with the views of the reviewer and the author, a suggestion, and the Fix, Skip and Discuss buttons" width={3010} height={1792} />
+
+1. Run this in the session that you review in. The session scope is the recommended one for Second Opinion, because only the sessions with a review need the tab:
+
+   ```bash
+   claude-code-hub ext install second-opinion --scope session
+   ```
+
+2. Ask the session for the review, for example: *Review my changes and send the findings to the Second Opinion add-on.* If a review is already in the conversation, ask the session to send that one. The **Second Opinion** tab of the session shows the findings, and it has a text that you can copy into the session.
+3. For each finding, choose **Fix**, **Skip** or **Discuss**, and add a note if you want. The session can also ask you questions here.
+4. To add a comment of your own, select the text and press **Comment**.
+
+   <Shot src="shots/extensibility/second-opinion-comment.webp" alt="Second Opinion with a comment by the user in the margin beside line 4, two findings below it, and a button that sends one answer and one comment" width={3010} height={1792} />
+
+5. Press **Send**. The session fixes, skips or discusses each finding as you chose, and marks what it closed. It can send a new round of findings to the same tab.
+
+| Key | Action |
+|---|---|
+| <kbd>↓</kbd>, <kbd>↑</kbd> | Next or previous finding |
+| <kbd>F</kbd>, <kbd>S</kbd>, <kbd>D</kbd> | Fix, skip or discuss |
+| <kbd>N</kbd> | Write a note |
+| <kbd>C</kbd> | Comment on the selected text |
+| <kbd>L</kbd> | List all findings |
+
+To keep the terminal in view, show the **Second Opinion** and **Terminal** tabs side by side in a [split](/claude-code-kanban/guides/panes/#split-view).
+
+<Shot src="shots/extensibility/second-opinion-dock.webp" alt="Kanban with a Claude Code session in the embedded terminal on the left and Second Opinion on the right, with a finding marked Fix" width={3840} height={2060} />
+
+Answers that you did not send stay in the browser for 30 days. The review itself goes when the session expires or when you remove the add-on. **Drop review** only hides it: you can show it again until the session sends a new one.
+
+Second Opinion reads files only inside the folder that the session names, and it never changes them. It loads the code that colors the syntax from a public CDN. Without a connection, the text has no colors.
 
 ## Features
 
@@ -283,7 +344,7 @@ An extension runs as you, with no sandbox. It can read the hub token and every f
 | Case | What happens |
 | --- | --- |
 | A program on your machine edits `config.json` | It already runs as you, so the hub adds no new risk. The prompt does not help here |
-| An agent in a session runs `ext install` after a prompt injection | The command needs your `y`. Do not let an agent pass `--yes` |
+| An agent in a session runs `ext install` after a prompt injection | The command needs your `y`. An agent passes `--yes` only after you approve the source in the chat |
 | A source you trusted turns hostile | Nothing changes until you run `ext update`, and the update shows the commit count first |
 
 A mod's page gets a content security policy of `connect-src 'self'`. It stops a careless mod from sending data to other hosts, not a hostile one: image loads and navigation still go out.

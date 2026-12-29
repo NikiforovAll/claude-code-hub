@@ -52,7 +52,7 @@ const sections = [
                   )}
                 </a>
                 <div class="install">
-                  <code>{x.install}</code>
+                  <code>{x.install.split(' ').map((w) => <><span>{w}</span>{' '}</>)}</code>
                   <button type="button" data-copy={x.install} aria-label={`Copy the install command for ${x.name}`}>Copy</button>
                 </div>
               </li>
@@ -164,10 +164,11 @@ const sections = [
   .install code {
     flex: 1;
     min-width: 0;
-    overflow-x: auto;
-    white-space: nowrap;
-    font: 500 0.8125rem var(--font-mono);
+    font: 500 0.8125rem/1.5 var(--font-mono);
     color: var(--c-ink1);
+  }
+  .install code span {
+    white-space: nowrap;
   }
   .install button {
     flex: none;
