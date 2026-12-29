@@ -100,12 +100,12 @@ const ld = {
         ) : addon ? (
           <>
             {x.scope && <p class="next">Recommended: run it in the session that needs {x.name}, so only that session gets the tab. For every session, leave out <code>--scope session</code>.</p>}
-            <p class="next">No restart is needed. Open it in Kanban, from the dock rail beside the terminal or from its tab.</p>
+            <p class="next">No restart is needed. Open it in Kanban, from the dock rail beside the terminal or from its tab.{x.plugin && <> Its skills need a new Claude Code session.</>}</p>
             <details>
               <summary>How the install works</summary>
               <p>
-                <code>ext install</code> finds {x.id} in this registry, clones it into the hub dir with git and adds it to Kanban, in {x.scope ? 'the session' : 'your Claude config dir'}.
-                An add-on with a server says so and asks <code>y/N</code> first. Kanban starts its server the first time you open it.{' '}
+                <code>ext install</code> finds {x.id} in this registry, clones it into the hub dir with git and adds it to Kanban, in {x.scope ? 'the session' : 'your Claude config dir'}.{x.plugin && <> It installs the {x.plugin} plugin for every session of your Claude config dir.</>}
+                An add-on with a server{x.plugin && <> or a plugin</>} says so and asks <code>y/N</code> first. Kanban starts its server the first time you open it.{' '}
                 <a href={url('extensibility/add-ons/')}>Read how add-ons work</a>.
               </p>
             </details>
@@ -200,7 +200,7 @@ const ld = {
           : mod
             ? <>This {x.plugin && <>removes the {x.plugin} plugin, </>}takes {x.id} out of the hub's <code>config.json</code> and deletes its clone, if it has one. {onlyPlugin ? 'No hub restart is needed.' : 'Restart the hub.'}</>
             : addon
-              ? <>This takes {x.id} out of Kanban and deletes its clone. No restart is needed.</>
+              ? <>This takes {x.id} out of Kanban{x.plugin && <>, removes the {x.plugin} plugin</>} and deletes its clone. No hub restart is needed.</>
               : <>This removes {x.plugin ? <>the {x.plugin} plugin, </> : ''}the app's entry and its clone. Restart the hub, and the tab is gone.</>
       }
     </p>

@@ -218,7 +218,15 @@ describe('hub extensions of the + list', () => {
     addReview();
     config.configDirs = [DIR, 'C:/work'];
     const { goes, stays } = await refused(make().remove({ dir: DIR, id: 'review' }), 409);
-    assert.deepEqual([goes.kind, goes.usage, goes.copy, stays], ['addon', { every: false, sessions: 3 }, false, { folder: 'review', otherDirs: true }]);
+    assert.deepEqual([goes.kind, goes.usage, goes.copy, goes.otherDirs, stays], ['addon', { every: false, sessions: 3 }, false, true, { folder: 'review' }]);
+  });
+
+  it('names the plugin of an add-on among what goes', async () => {
+    addReview();
+    write('review', 'addon.json', { manifest: 1, kind: 'addon', id: 'review', url: 'http://localhost:1/', plugin: { marketplace: '.', name: 'p' } });
+    write('review/.claude-plugin', 'marketplace.json', { name: 'm', plugins: [{ name: 'p', source: './p' }] });
+    const { goes } = await refused(make().remove({ dir: DIR, id: 'review' }), 409);
+    assert.deepEqual(goes.code, ['Claude Code plugin p@m, in your sessions']);
   });
 
   it('removes the skill of a built-in tool and leaves the tool running', async () => {

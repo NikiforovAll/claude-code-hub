@@ -328,6 +328,7 @@ describe('resolvePlugin', () => {
     assert.deepEqual(resolvePlugin({ marketplace: 'plugin', name: 'swarm' }, root, 'swarm'), {
       id: 'swarm@claude-code-swarm',
       dir: path.join(root, 'plugin', 'plugins', 'swarm'),
+      listed: { name: 'swarm', source: './plugins/swarm' },
       bundled: null,
       marketplace: { dir: path.join(root, 'plugin'), name: 'claude-code-swarm' },
       install: 'claude-code-hub ext install swarm',

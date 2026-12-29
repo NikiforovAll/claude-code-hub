@@ -193,6 +193,37 @@ describe('add-on picker', () => {
       assert.deepEqual(calls, [[['ext', 'install', 'github:o/r/review', '--at', SHA, '--yes', '--scope', 'session', '--session', S1], { dir: DIR, scope: 'session' }]]);
     });
 
+    it('names the plugin of an add-on that brings skills', async () => {
+      const plugin = { marketplace: 'plugin', name: 'review-skill' };
+      const brought = { id: 'review-skill@m', runs: ['hooks'] };
+      brings.review = { ...about('review', { plugin }), plugin: brought };
+      web[REGISTRY].extensions = [listed('review', { plugin: 'review-skill' }), listed('daily')];
+      const p = picker();
+      const skills = async () => (await p.list({ dir: DIR, session: S1, wait: true })).addons.map((a) => a.skills);
+      assert.deepEqual((await refused(add(p), 409)).plugin, brought);
+      assert.equal((await refused(add(p, { ref: 'ext:daily' }), 409)).plugin, null);
+      assert.deepEqual(await skills(), [true, false]);
+      installed('review');
+      assert.deepEqual(await skills(), [false, false], 'the installed copy says what it brings, not the registry');
+    });
+
+    it('asks about the plugin of an installed add-on in a config dir that does not have it', async () => {
+      const dir = path.join(hubDir, 'cfg');
+      installed('review', { entry: { scope: 'session' }, manifest: { plugin: { marketplace: '.', name: 'p' } } });
+      const write = (file, value) => {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify(value));
+      };
+      write(path.join(hubDir, 'review', '.claude-plugin', 'marketplace.json'), { name: 'm', plugins: [{ name: 'p', source: './p' }] });
+      const body = await refused(add(picker(), { dir }), 409);
+      assert.deepEqual([body.ask, body.plugin, body.run], [['plugin'], { id: 'p@m', runs: [] }, undefined]);
+      await add(picker(), { dir, confirm: ['plugin'] });
+      assert.equal(calls.length, 1);
+      write(path.join(dir, 'plugins', 'installed_plugins.json'), { plugins: { 'p@m': [{ scope: 'user', version: '1.0.0' }] } });
+      await add(picker(), { dir });
+      assert.equal(calls.length, 2, 'the dir has the plugin, so it does not ask');
+    });
+
     it('needs no confirm in a later session, and opens what the board then has', async () => {
       installed('review', { entry: { scope: 'session' } });
       const p = picker();

@@ -148,6 +148,7 @@ The hub keeps its settings in `config.json` in the hub folder, `~/.claude-hub` b
 - `keys` is for you to edit. It changes the hub's keys. See [Change the keys](/claude-code-hub/reference/shortcuts/#change-the-keys). The hub keeps this block when it writes the file.
 - `onboarding` is `"done"` or `"skipped"`. The setup checklist writes it when you finish or skip it. Until then, the hub page opens the checklist on each load if a step is not done. Delete the key to see the checklist again, or open it from the [hub settings](#hub-settings).
 - `mods` is the list of installed mods. `ext install` and `ext remove` write it. A mod with `"enabled": false` does not load. `"modsEnabled": false` turns off every mod, as `--no-mods` does. Use it when a mod breaks a page. To check without a restart, open the hub at `/?nomods`: that page loads no mod.
+- `extFolders` is the list of [your own folders of extensions](/claude-code-hub/extensibility/extensions/#from-your-own-folder-of-extensions). `ext register` and `ext unregister` write it.
 
 Restart the hub after you edit the file by hand.
 

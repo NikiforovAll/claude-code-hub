@@ -111,7 +111,24 @@ Keep these rules when you add to it:
 | `agent` | How Claude uses the add-on, in 600 characters or fewer. Kanban's CLI prints it when it adds or lists the add-on |
 | `contract` | The data that the session and the page exchange. See [Exchange data with the session](#exchange-data-with-the-session) |
 | `paramHints` | What each `{name}` of your own is, for example `{"root": "Folder with your meeting notes"}`. The app launcher shows the text when it asks for the value |
+| `plugin` | The Claude Code plugin with the add-on's skills. See [Bring skills](#bring-skills) |
 | `requires`, `listing` | As in an [app manifest](/claude-code-hub/extensibility/reference/manifest/#requires) |
+
+## Bring skills
+
+When Claude only needs to know how to use the page, the `agent` text is enough. For more, such as a longer workflow or a hook, an add-on can bring a Claude Code plugin. Put the plugin in the add-on's folder and name it in `addon.json`, as in an [app manifest](/claude-code-hub/extensibility/reference/manifest/#plugin):
+
+```json
+"requires": { "hub": "1.50.0" },
+"plugin": { "marketplace": "plugin", "name": "session-folder" }
+```
+
+- The skills are for every session of the config dir, also when the add-on is in one session only.
+- Start a new Claude Code session to use them.
+- They also load in a session that does not have the add-on. Say in the skill's `description` when to use it, and in the skill what to do when the page is not there.
+- When you take the add-on off a session or off every session, or its session expires, the skills stay. `ext remove` takes both away.
+- An update that renames or drops the plugin removes the old one.
+- A hub older than 1.50.0 ignores `plugin` and installs the add-on without its skills, so set `requires.hub`. It is one version, `x.y.z`, and means that version or a later one.
 
 ## Install an add-on
 
@@ -119,7 +136,7 @@ Keep these rules when you add to it:
 
 1. Open a session in Kanban, press <kbd>Ctrl+Alt+A</kbd> and type `+`. The **+** at the end of the dock rail opens the same list with add-ons only. The first group shows the add-ons of the registry and the ones that your other sessions use. Text after the `+` filters the list.
 2. Press <kbd>Enter</kbd> to add the selected add-on to the open session. Press <kbd>Ctrl+Enter</kbd> to add it to every session. The **This session** and **Every session** buttons do the same.
-3. The first time, the launcher shows the source and the command that the add-on runs. Confirm it, or press <kbd>Esc</kbd> to go back. If the add-on needs a value, such as a folder, type it in the same step.
+3. The first time, the launcher shows the source, the command that the add-on runs and the plugin that it brings. Confirm it, or press <kbd>Esc</kbd> to go back. If the add-on needs a value, such as a folder, type it in the same step. In a config dir that does not have the plugin yet, the launcher asks about the plugin again.
 
 The add-on opens after you add it to the session. With no session open, you can add an add-on to every session only.
 
@@ -130,7 +147,7 @@ In the list, these keys work on an add-on that you have:
 | <kbd>Enter</kbd> | | Open it |
 | <kbd>Delete</kbd> | **Off this session** | Take it off this session. The hub keeps an add-on that it installed. Any other is deleted with its last session, after a second <kbd>Delete</kbd>. For an add-on in every session, the button is **Off every session** and asks first |
 | <kbd>Ctrl+Enter</kbd> | **Every session** | Move it from single sessions to every session, after a confirm |
-| <kbd>Shift+Delete</kbd> | **Uninstall** | Remove it from the hub and from each session of this config dir that has it, after a confirm |
+| <kbd>Shift+Delete</kbd> | **Uninstall** | Remove it from the hub and from each config dir and session that has it, after a confirm |
 
 ### From a terminal
 
@@ -159,8 +176,8 @@ If the URL needs a value, give it with `--param <name>=<value>`, once for each v
 
 ### Update or remove it
 
-- **Update.** `claude-code-hub ext update <id>` gets the latest code of an add-on from GitHub and updates its entry in Kanban. Then restart its server: <kbd>Ctrl+R</kbd> on its row under Kanban in the app launcher. An add-on in single sessions keeps its entry in each one. If its `addon.json` changed, run the install command there again.
-- **Remove.** `claude-code-hub ext remove <id>` takes it out of Kanban in the config dir, removes its entry from the hub, and deletes the clone of an add-on from GitHub. <kbd>Ctrl+D</kbd>, pressed twice, on its row in the app launcher only takes it out of Kanban.
+- **Update.** `claude-code-hub ext update <id>` gets the latest code of an add-on from GitHub, installs its plugin again and updates its entry in Kanban. Then restart its server: <kbd>Ctrl+R</kbd> on its row under Kanban in the app launcher. An add-on in single sessions keeps its entry in each one. If its `addon.json` changed, run the install command there again.
+- **Remove.** `claude-code-hub ext remove <id>` takes it out of Kanban and removes its plugin, in each config dir that you added it to. It also removes its entry from the hub and the clone of an add-on from GitHub. <kbd>Ctrl+D</kbd>, pressed twice, on its row in the app launcher only takes it out of Kanban.
 
 ## Exchange data with the session
 
@@ -238,5 +255,5 @@ sendButton.onclick = async () => {
 ## Limits and trust
 
 - An add-on's server runs as you, with no sandbox. Install only an add-on whose source you trust. See [Trust](/claude-code-hub/extensibility/extensions/#trust).
-- An add-on cannot bring a Claude Code plugin. Publish its skills as [an extension of their own](/claude-code-hub/extensibility/skills/).
+- The hooks of a plugin that an add-on brings run as you, in every session of the config dir.
 - The buttons of the dock and the keys that move between add-ons are in [Add-ons in the dock](https://nikiforovall.blog/claude-code-kanban/guides/show-cards-use/#add-ons-in-the-dock) in the Kanban docs.

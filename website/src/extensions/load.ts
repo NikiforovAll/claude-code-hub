@@ -118,11 +118,10 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
   let kind: Extension['kind'] | undefined;
   let text: string | null = null;
   for (const [k, name] of [['app', 'hub-app.json'], ['addon', 'addon.json'], ['feature', 'feature.json'], ['mod', 'mod.json']] as const) {
-    text = await readAt(src, sha, name, dir);
-    if (text !== null) {
-      kind = k;
-      break;
-    }
+    const found = await readAt(src, sha, name, dir);
+    if (found === null) continue;
+    if (kind) throw new Error(`${file}: ${entry.source}@${sha} has two main manifests, of kind ${kind} and ${k}`);
+    [kind, text] = [k, found];
   }
   if (text === null || !kind) throw new Error(`${file}: no hub-app.json, addon.json, feature.json or mod.json at ${entry.source}@${sha}`);
   const manifest = JSON.parse(text);

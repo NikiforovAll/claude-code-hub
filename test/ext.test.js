@@ -32,7 +32,12 @@ describe('ext', () => {
   const ctx = (more) => ({ hubDir, configDir: () => configDir, hubVersion: '1.11.0', nodeVersion: '22.13.0', exec, execFile, registry: registry(), ask: () => 'y', ...more });
   const ext = (...argv) => runExt(argv, ctx());
   const configFile = () => path.join(hubDir, 'config.json');
-  const config = () => JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+  const saved = () => JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+  // Without what an entry keeps of its parts, which `saved` has: the plugin and the config dirs.
+  const config = () => {
+    const bare = ({ plugin: _plugin, dirs: _dirs, ...entry }) => entry;
+    return Object.fromEntries(Object.entries(saved()).map(([k, v]) => [k, ['apps', 'addons', 'mods'].includes(k) ? v.map(bare) : v]));
+  };
   const manifest = (fields) => writeJson(path.join(root, 'hub-app.json'), { manifest: 1, id: 'probe', run: { entry: 'server.js' }, ...fields });
   const marketDir = (dir = root) => path.join(dir, 'plugin');
   const PLUGIN = { marketplace: 'plugin', name: 'probe' };
@@ -44,6 +49,7 @@ describe('ext', () => {
     ...registerCmds(dir),
     'claude plugin install probe@probe-market',
   ];
+  const updateCmds = (dir) => [...installCmds(dir).slice(0, -1), 'claude plugin uninstall probe@probe-market', 'claude plugin install probe@probe-market'];
   const kanbanDir = () => path.join(configDir, 'kanban');
   const addonManifest = (fields) => {
     fs.rmSync(path.join(root, 'hub-app.json'), { force: true });
@@ -224,6 +230,17 @@ describe('ext', () => {
 
     afterEach(() => fs.rmSync(remote, { recursive: true, force: true }));
 
+    it('previews what the plugin and the mod of a clone bring, and keeps no clone', () => {
+      manifest({ plugin: PLUGIN, mod: 'mod' });
+      writeJson(path.join(root, 'mod', 'mod.json'), { manifest: 1, kind: 'mod', id: 'probe', targets: { kanban: { surface: 1, js: ['kanban.js'] } } });
+      fs.writeFileSync(path.join(root, 'mod', 'kanban.js'), '');
+      writeJson(path.join(marketDir(), 'plugins', 'probe', 'hooks', 'hooks.json'), {});
+      commit('one');
+      assert.equal(gh('install', 'github:o/r/ext', '--preview'), true);
+      assert.deepEqual(JSON.parse(out.at(-1)).code, ['a server the hub starts', 'Claude Code plugin probe@probe-market with hooks, in your sessions', 'JS in kanban']);
+      assert.deepEqual(fs.readdirSync(extensions()), []);
+    });
+
     it('clones only the folder into the hub dir and writes an entry with a path relative to it', () => {
       const sha = commit('one');
       assert.equal(gh('install', 'github:o/r/ext'), true);
@@ -300,7 +317,7 @@ describe('ext', () => {
       assert.equal(gh('update', 'probe'), true);
       assert.equal(config().apps[0].sha, two);
       assert.equal(JSON.parse(fs.readFileSync(path.join(extRoot(), 'hub-app.json'), 'utf8')).name, 'Two');
-      assert.deepEqual(commands, ['claude --version', ...registerCmds(extRoot()), 'claude plugin uninstall probe@probe-market', 'claude plugin install probe@probe-market']);
+      assert.deepEqual(commands, updateCmds(extRoot()));
     });
 
     it('asks again on an update that moves the code, and keeps the old commit on no', () => {
@@ -487,12 +504,7 @@ describe('ext', () => {
     ext('install', root);
     commands = [];
     assert.equal(ext('update', 'probe'), true);
-    assert.deepEqual(commands, [
-      'claude --version',
-      ...registerCmds(),
-      'claude plugin uninstall probe@probe-market',
-      'claude plugin install probe@probe-market',
-    ]);
+    assert.deepEqual(commands, updateCmds());
   });
 
   it("runs the manifest's own install command to install and update, and the plugin commands to remove", () => {
@@ -851,6 +863,301 @@ describe('ext', () => {
       assert.equal(ext('install', root), false);
       assert.match(out.join('\n'), /addon\.json: an add-on manifest needs "kind": "addon" and an id/);
       assert.deepEqual(commands, []);
+    });
+
+    describe('with a plugin', () => {
+      const SESSION = '11111111-1111-4111-8111-111111111111';
+      const session = ['--scope', 'session', '--session', SESSION];
+      const here = (id = SESSION) => kanbanCmd(`addon add --manifest "${root}" --session ${id}`);
+      const uninstallCmds = ['claude --version', 'claude plugin uninstall probe@probe-market', 'claude plugin marketplace remove probe-market'];
+      const record = (name, value) => writeJson(path.join(configDir, 'plugins', name), value);
+      const recordPlugin = (on) => record('installed_plugins.json', { version: 2, plugins: on ? { 'probe@probe-market': [{ scope: 'user', version: '0.1.0' }] } : {} });
+      const recordMarket = (on) => record('known_marketplaces.json', on ? { 'probe-market': {} } : {});
+      // Keeps the records of the config dir as the claude CLI does.
+      const recorded = (...argv) =>
+        runExt(argv, ctx({
+          exec: (cmd) => {
+            const res = exec(cmd);
+            if (!res.ok) return res;
+            if (cmd.startsWith('claude plugin marketplace add')) recordMarket(true);
+            if (cmd.startsWith('claude plugin marketplace remove')) recordMarket(false);
+            if (cmd.startsWith('claude plugin install')) recordPlugin(true);
+            if (cmd.startsWith('claude plugin uninstall')) recordPlugin(false);
+            return res;
+          },
+        }));
+
+      beforeEach(() => addonManifest({ plugin: PLUGIN }));
+
+      it('installs the plugin, then the dock entry, again on a repeat, and removes both', () => {
+        assert.equal(recorded('install', root), true);
+        assert.deepEqual(commands, [...installCmds(), dockAdd()]);
+        assert.match(out.join('\n'), /with your rights:\n {4}a server Kanban starts\n {4}Claude Code plugin probe@probe-market, in your sessions/);
+        assert.match(out.at(-1), /on the Kanban dock of every session[\s\S]*Start a new Claude Code session to use them/);
+        const entries = config().addons;
+        commands = [];
+        assert.equal(recorded('install', 'probe'), true);
+        assert.deepEqual(commands, [...installCmds(), dockAdd()]);
+        assert.deepEqual(config().addons, entries);
+        out = [];
+        recorded('list');
+        assert.match(out[0], / {2}dock add-on, probe@probe-market ok$/);
+        commands = [];
+        assert.equal(recorded('update', 'probe'), true);
+        assert.deepEqual(commands, [...updateCmds(), dockAdd()]);
+        assert.match(out.at(-1), /Start a new Claude Code session to load plugin changes/);
+        commands = [];
+        assert.equal(recorded('remove', 'probe'), true);
+        assert.deepEqual(commands, [dockRm(), ...uninstallCmds]);
+        assert.match(out.at(-1), /no longer in Kanban[\s\S]*keeps its skills until you restart the session/);
+        assert.deepEqual(config().addons, []);
+      });
+
+      it('puts it in one more session without installing the plugin again, unless the plugin is gone', () => {
+        const other = '22222222-2222-4222-8222-222222222222';
+        assert.equal(recorded('install', root, ...session), true);
+        assert.deepEqual(commands, [...installCmds(), here()]);
+        assert.match(out.at(-1), /of this session[\s\S]*Its skills are for every session/);
+        commands = [];
+        assert.equal(recorded('install', 'probe', '--scope', 'session', '--session', other), true);
+        assert.deepEqual(commands, [here(other)]);
+        recordPlugin(false);
+        commands = [];
+        assert.equal(recorded('install', 'probe', '--scope', 'session', '--session', other), true);
+        assert.deepEqual(commands, [...installCmds(), here(other)]);
+        out = [];
+        recorded('list');
+        assert.match(out[0], / {2}dock add-on, in single sessions, probe@probe-market ok$/);
+        commands = [];
+        assert.equal(recorded('install', 'probe', '--from-sessions'), true);
+        assert.deepEqual(commands, [kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)]);
+      });
+
+      it('updates the plugin of an add-on in single sessions, and leaves the docks alone', () => {
+        recorded('install', root, ...session);
+        commands = [];
+        assert.equal(recorded('update', 'probe'), true);
+        assert.deepEqual(commands, updateCmds());
+        assert.match(out.at(-1), /load plugin changes\. If its addon\.json changed/);
+      });
+
+      it('takes the plugin out again when the dock step fails', () => {
+        results[dockAdd()] = { ok: false, error: 'boom' };
+        assert.equal(recorded('install', root), false);
+        assert.deepEqual(commands, [...installCmds(), dockAdd(), ...uninstallCmds.slice(1)]);
+        assert.match(out.join('\n'), /boom[\s\S]*Adding it to Kanban failed, so probe is not added/);
+        assert.equal(config().addons, undefined);
+      });
+
+      it('takes out only what the run added when the dock step fails', () => {
+        results[dockAdd()] = { ok: false, error: 'boom' };
+        recordMarket(true);
+        assert.equal(recorded('install', root), false);
+        assert.deepEqual(commands.slice(installCmds().length + 1), ['claude plugin uninstall probe@probe-market']);
+        recordPlugin(true);
+        commands = [];
+        assert.equal(recorded('install', root), false);
+        assert.deepEqual(commands, [...installCmds(), dockAdd()]);
+      });
+
+      it('does not touch the dock when the plugin fails, and takes its marketplace out again', () => {
+        results['claude plugin install probe@probe-market'] = { ok: false, error: 'boom' };
+        assert.equal(recorded('install', root), false);
+        assert.deepEqual(commands, [...installCmds(), 'claude plugin marketplace remove probe-market']);
+        assert.match(out.join('\n'), /Plugin install failed, so probe is not added/);
+        assert.equal(config().addons, undefined);
+      });
+
+      it('keeps the entry and the plugin when Kanban does not let it go', () => {
+        recorded('install', root);
+        results[dockRm()] = { ok: false, error: 'boom' };
+        commands = [];
+        assert.equal(recorded('remove', 'probe'), false);
+        assert.deepEqual(commands, [dockRm()]);
+        assert.match(out.at(-1), /Taking it out of Kanban failed in .+, so probe keeps its entry/);
+        assert.equal(config().addons.length, 1);
+      });
+
+      it('names the plugin in the preview, and asks for an add-on whose only code is its plugin', () => {
+        addonManifest({ plugin: PLUGIN, run: undefined });
+        const before = rawConfig();
+        assert.equal(ext('install', root, '--preview'), true);
+        const about = JSON.parse(out.at(-1));
+        assert.deepEqual([about.kind, about.skills, about.onlyPlugin, about.code], ['addon', true, false, ['Claude Code plugin probe@probe-market, in your sessions']]);
+        const asked = [];
+        assert.equal(runExt(['install', root], ctx({ ask: (q) => (asked.push(q), 'n') })), false);
+        assert.deepEqual([asked.length, commands, rawConfig()], [1, [], before]);
+      });
+
+      for (const [why, plugin, message] of [
+        ['a plugin that is not an object', 'probe', /addon\.json: plugin is not an object/],
+        ['a marketplace outside the folder', { marketplace: '../x', name: 'probe' }, /addon\.json: plugin\.marketplace is outside/],
+        ['a plugin that the marketplace does not list', { marketplace: 'plugin', name: 'other' }, /does not list plugin "other"/],
+      ]) {
+        it(`refuses ${why} before it runs anything`, () => {
+          addonManifest({ plugin });
+          assert.equal(ext('install', root), false);
+          assert.match(out.join('\n'), message);
+          assert.deepEqual([commands, config().addons], [[], undefined]);
+        });
+      }
+    });
+
+    describe('with a plugin, in two config dirs', () => {
+      const OLD = 'probe@probe-market';
+      const NEW = 'notes@probe-market';
+      let other;
+      const installsOf = (dir) => path.join(dir, 'plugins', 'installed_plugins.json');
+      const plugins = (dir) => (fs.existsSync(installsOf(dir)) ? Object.keys(JSON.parse(fs.readFileSync(installsOf(dir), 'utf8')).plugins) : []);
+      const setPlugins = (dir, ids) => writeJson(installsOf(dir), { plugins: Object.fromEntries(ids.map((id) => [id, [{ scope: 'user', version: '0.1.0' }]])) });
+      const fakeClaude = (dir) => (cmd, env) => {
+        const at = env?.CLAUDE_CONFIG_DIR ?? dir;
+        const res = exec(cmd);
+        const [, verb, id] = /^claude plugin (install|uninstall) (\S+)/.exec(cmd) ?? [];
+        if (res.ok && verb) setPlugins(at, [...plugins(at).filter((p) => p !== id), ...(verb === 'install' ? [id] : [])]);
+        return res;
+      };
+      const at = (dir, ...argv) => runExt(argv, ctx({ configDir: () => dir, exec: fakeClaude(dir) }));
+      const setPlugin = (plugin) => {
+        const file = path.join(root, 'addon.json');
+        writeJson(file, { ...JSON.parse(fs.readFileSync(file, 'utf8')), plugin });
+      };
+      const pluginNamed = (name) => {
+        writeJson(path.join(marketDir(), '.claude-plugin', 'marketplace.json'), { name: 'probe-market', plugins: [{ name, source: './plugins/probe' }] });
+        setPlugin({ marketplace: 'plugin', name });
+      };
+      const dropPlugin = () => setPlugin(undefined);
+
+      beforeEach(() => {
+        other = tmp('hub-ext-cfg2-');
+        addonManifest({ plugin: PLUGIN });
+        assert.equal(at(configDir, 'install', root), true);
+        assert.equal(at(other, 'install', 'probe'), true);
+      });
+      afterEach(() => fs.rmSync(other, { recursive: true, force: true }));
+
+      it('keeps the plugin and each config dir in the entry, and one removal clears them all', () => {
+        assert.deepEqual([saved().addons[0].plugin, saved().addons[0].dirs], [OLD, [configDir, other]]);
+        assert.deepEqual([plugins(configDir), plugins(other)], [[OLD], [OLD]]);
+        commands = [];
+        assert.equal(at(configDir, 'remove', 'probe'), true);
+        assert.deepEqual([plugins(configDir), plugins(other)], [[], []]);
+        assert.equal(commands.filter((c) => c === dockRm()).length, 2);
+        assert.deepEqual(saved().addons, []);
+      });
+
+      it('keeps the entry when the removal fails in one config dir, and a second removal ends it', () => {
+        results[`claude plugin uninstall ${OLD}`] = { ok: false, error: 'boom' };
+        assert.equal(at(configDir, 'remove', 'probe'), false);
+        assert.ok(out.at(-1).includes(`Plugin removal failed in ${other}, so probe keeps its entry`), out.at(-1));
+        results = {};
+        assert.equal(at(configDir, 'remove', 'probe'), true);
+        assert.deepEqual([plugins(configDir), plugins(other)], [[], []]);
+      });
+
+      it('skips a config dir that is gone', () => {
+        fs.rmSync(other, { recursive: true, force: true });
+        assert.equal(at(configDir, 'remove', 'probe'), true);
+        assert.equal(fs.existsSync(other), false);
+      });
+
+      it('moves each config dir to the new plugin when an update renames it', () => {
+        pluginNamed('notes');
+        assert.equal(at(configDir, 'update', 'probe'), true);
+        assert.deepEqual([plugins(configDir), plugins(other), saved().addons[0].plugin], [[NEW], [NEW], NEW]);
+      });
+
+      it('takes the plugin out of each config dir when an update drops it', () => {
+        dropPlugin();
+        assert.equal(at(configDir, 'update', 'probe'), true);
+        assert.deepEqual([plugins(configDir), plugins(other)], [[], []]);
+        assert.equal('plugin' in saved().addons[0], false);
+        assert.deepEqual(saved().addons[0].dirs, [configDir, other]);
+      });
+
+      it('takes the old plugin out before the new one goes in', () => {
+        pluginNamed('notes');
+        commands = [];
+        at(configDir, 'update', 'probe');
+        const [gone, added] = [`claude plugin uninstall ${OLD}`, `claude plugin marketplace add "${marketDir()}"`].map((c) => commands.indexOf(c));
+        assert.ok(gone >= 0 && gone < added, commands.join('\n'));
+      });
+
+      it('keeps the old plugin when the new marketplace name is taken', () => {
+        writeJson(path.join(marketDir(), '.claude-plugin', 'marketplace.json'), { name: 'taken', plugins: [{ name: 'probe', source: './plugins/probe' }] });
+        marketplaces = [{ name: 'taken', path: other }];
+        assert.equal(at(configDir, 'update', 'probe'), false);
+        assert.deepEqual([plugins(configDir), plugins(other), saved().addons[0].plugin], [[OLD], [OLD], OLD]);
+      });
+
+      it('adds a plugin that an update brings to each config dir', () => {
+        dropPlugin();
+        at(configDir, 'update', 'probe');
+        pluginNamed('notes');
+        assert.equal(at(configDir, 'update', 'probe'), true);
+        assert.deepEqual([plugins(configDir), plugins(other)], [[NEW], [NEW]]);
+      });
+
+      for (const [where, fails] of [['the first', 1], ['the second', 2]]) {
+        it(`keeps the old plugin on record when the move fails in ${where} config dir, so the next update ends it`, () => {
+          pluginNamed('notes');
+          let n = 0;
+          Object.defineProperty(results, `claude plugin install ${NEW}`, { get: () => (++n === fails ? { ok: false, error: 'boom' } : undefined) });
+          assert.equal(at(configDir, 'update', 'probe'), false);
+          assert.equal(saved().addons[0].plugin, OLD);
+          assert.equal(at(configDir, 'update', 'probe'), true);
+          assert.deepEqual([plugins(configDir), plugins(other), saved().addons[0].plugin], [[NEW], [NEW], NEW]);
+        });
+      }
+
+      it('removes the plugin by its record when the manifest is not readable', () => {
+        fs.writeFileSync(path.join(root, 'addon.json'), '{');
+        assert.equal(at(configDir, 'remove', 'probe'), true);
+        assert.deepEqual([plugins(configDir), plugins(other)], [[], []]);
+        assert.doesNotMatch(out.join('\n'), /plugin that it brought stays/);
+      });
+
+      it('looks in every config dir of the hub for an entry of an older hub', () => {
+        const old = { ...saved(), configDirs: [configDir, other] };
+        for (const key of ['plugin', 'dirs']) delete old.addons[0][key];
+        writeJson(configFile(), old);
+        assert.equal(at(configDir, 'remove', 'probe'), true);
+        assert.deepEqual([plugins(configDir), plugins(other)], [[], []]);
+      });
+    });
+
+    it('names the hooks and the MCP servers of a plugin in the question', () => {
+      const about = () => {
+        assert.equal(ext('install', root, '--preview'), true);
+        return JSON.parse(out.at(-1));
+      };
+      addonManifest({ plugin: PLUGIN });
+      const dir = path.join(marketDir(), 'plugins', 'probe');
+      assert.deepEqual(about().plugin, { id: 'probe@probe-market', runs: [] });
+      writeJson(path.join(dir, 'hooks', 'hooks.json'), {});
+      assert.deepEqual(about().code[1], 'Claude Code plugin probe@probe-market with hooks, in your sessions');
+      writeJson(path.join(dir, '.claude-plugin', 'plugin.json'), { name: 'probe', version: '0.1.0', mcpServers: { x: {} } });
+      assert.deepEqual(about().plugin.runs, ['hooks', 'MCP servers']);
+    });
+
+    it('refuses a requires.hub that is not a version, and a hub that is too old', () => {
+      for (const [hub, message] of [['>=1.50.0', /requires\.hub is not a version x\.y\.z/], ['1.50.0', /it needs hub 1\.50\.0, this hub is 1\.11\.0/]]) {
+        addonManifest({ requires: { hub } });
+        assert.equal(ext('install', root), false);
+        assert.match(out.at(-1), message);
+      }
+      assert.deepEqual(commands, []);
+    });
+
+    it('refuses a folder with two main manifests', () => {
+      const before = rawConfig();
+      for (const [file, names] of [['mod.json', /has addon\.json and mod\.json\. An extension has one of them/], ['hub-app.json', /has hub-app\.json and addon\.json/]]) {
+        writeJson(path.join(root, file), {});
+        assert.equal(ext('install', root), false);
+        assert.match(out.at(-1), names);
+        fs.rmSync(path.join(root, file));
+      }
+      assert.deepEqual([commands, rawConfig()], [[], before]);
     });
   });
 

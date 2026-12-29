@@ -2,11 +2,12 @@
 
 An extension is a folder that `claude-code-hub ext` installs, updates and removes: an add-on (`addon.json`), a mod (`mod.json`), an app (`hub-app.json`) or skills (`mod.json` with a `plugin`). To make one, pick its kind in [`extensibility.md`](extensibility.md#pick-the-kind). Page: `extensibility/extensions/`.
 
-- `ext install <name>` finds the extension in the registry and installs the GitHub source it lists, as below. For a folder in the current dir, use `./<name>`.
+- `ext install <name>` finds the extension in a registered folder, else in the registry, and then installs the GitHub source it lists, as below. For a folder in the current dir, use `./<name>`.
 - `ext install github:<owner>/<repo>[/<folder>][@<commit or branch>]` clones it into `<hub dir>/extensions/<id>` (needs `git`), installs its npm dependencies with install scripts off, and installs its plugin.
 - `ext install <dir>` makes it a *linked* extension: the hub runs it from that folder in place and copies nothing.
+- `ext register <folder>` shows the user's own extensions in the `+` list of the app launcher, marked **Local**, and installs nothing. The folder is one extension, or has one in each direct subfolder. The user then installs one from the list, or with `ext install <id>`. `ext list` shows what is left out and why. `ext unregister <folder>` takes the folder off the list and keeps what is installed. Use it when the user keeps personal extensions in one place, such as dotfiles.
 
-A dock add-on (`"kind": "addon"`) goes in every session. When the user wants it in this session only, add `--scope session`, and run the same command in each other session that needs it. `ext list` shows the add-ons that are already downloaded.
+A dock add-on (`"kind": "addon"`) goes in every session. When the user wants it in this session only, add `--scope session`, and run the same command in each other session that needs it. The skills that an add-on brings are for every session of the config dir in both cases. `ext list` shows the add-ons that are already downloaded.
 
 `claude-code-hub ext` prints the commands and their options. In a clone of the hub, run `node server.js ext …` from the clone.
 
@@ -45,7 +46,7 @@ Push the folder to a public GitHub repo and give others `claude-code-hub ext ins
 
 - **Another config dir.** Claude Code loads plugins per config dir: `ext install <id> --dir <config dir>`. It works for a built-in tool too (`ext install kanban`), and is safe to run again.
 - **Update.** `ext update <id>` moves a GitHub extension to the tip of its branch (a pinned commit stays), installs its dependencies and plugin again, and goes back to the old commit when a check fails. Then load it as the Develop table says for what changed.
-- **Remove.** `ext remove <id>` removes the plugin, its marketplace (unless another plugin from it is installed) and the `apps` entry, deletes the clone of a GitHub extension, and keeps a linked folder. An app or a mod needs a hub restart after it, an add-on does not.
+- **Remove.** `ext remove <id>` takes an add-on out of Kanban and removes the plugin and its marketplace (unless another plugin from it is installed), in each config dir it was added to. It also removes the entry in the hub, deletes the clone of a GitHub extension, and keeps a linked folder. An app or a mod needs a hub restart after it, an add-on does not.
 - `ext update` acts only on entries that `ext install` added. `ext remove` also takes a built-in tool's id (`cost`, `memory`, `kanban`): it removes only the plugin from the config dir, and the tool stays.
 
 ## Failures

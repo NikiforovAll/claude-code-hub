@@ -205,6 +205,7 @@ function resolveHubConfig() {
   if (Array.isArray(saved.apps)) config.apps = saved.apps;
   if (Array.isArray(saved.addons)) config.addons = saved.addons;
   if (Array.isArray(saved.mods)) config.mods = saved.mods;
+  if (Array.isArray(saved.extFolders)) config.extFolders = saved.extFolders;
   if (typeof saved.modsEnabled === 'boolean') config.modsEnabled = saved.modsEnabled;
   if (saved.keys !== undefined) config.keys = saved.keys;
   if (saved.voice && typeof saved.voice === 'object') config.voice = saved.voice;
@@ -1760,8 +1761,10 @@ function getPlusList() {
   const { createExtCatalog } = require('./lib/ext-catalog');
   const { createAddonPicker } = require('./lib/addon-picker');
   const { createHubExtensions } = require('./lib/hub-extensions');
+  const { localExtensions } = require('./lib/ext');
   const readConfig = readSavedConfig;
-  const catalog = createExtCatalog({ run: runExtChild, registry: process.env.CLAUDE_HUB_REGISTRY || undefined });
+  const local = () => localExtensions(readConfig(), HUB_DIR);
+  const catalog = createExtCatalog({ run: runExtChild, local, registry: process.env.CLAUDE_HUB_REGISTRY || undefined });
   const addons = createAddonPicker({ hubDir: HUB_DIR, readConfig, board: callBoard, catalog });
   const hub = createHubExtensions({
     hubDir: HUB_DIR,

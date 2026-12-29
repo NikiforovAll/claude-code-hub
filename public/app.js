@@ -2386,6 +2386,7 @@ function addonHead(li, row, q) {
   li.classList.add('addon');
   li.append(el('span', 'addon-glyph', [...(row.icon || row.name)].slice(0, row.icon ? 2 : 1).join('')), text);
   const name = markedSpan('name', row.name, q);
+  if (row.local) name.append(el('span', 'addon-kind', 'Local'));
   if (isHubRow(row)) {
     name.append(el('span', 'addon-kind', hubKind(row)));
     text.append(name, el('span', 'addon-sub', row.tagline ?? ''));
@@ -2394,7 +2395,9 @@ function addonHead(li, row, q) {
   const asks = row.needs.map((n) => (row.hints?.[n] ? `${n} (${row.hints[n]})` : n)).join(', ');
   const needs = asks && row.state === 'none' ? `Asks for ${asks}` : null;
   const used = row.group === 'sessions' ? 'Used in your sessions' : null;
-  const sub = [ADDON_PLACES[row.place], used, needs, row.tagline].filter(Boolean).join(' · ');
+  const sub = [ADDON_PLACES[row.place], row.skills && 'Brings skills', used, needs, row.tagline]
+    .filter(Boolean)
+    .join(' · ');
   text.append(name, el('span', 'addon-sub', sub));
   if (row.place === 'pane' && row.state !== 'global')
     text.append(el('span', 'addon-sub addon-note', 'Every session: each one gets the tab'));
@@ -2508,7 +2511,7 @@ async function addAddon(row, scope, step = null) {
   } else if (scope === 'session' && answer.data.addon) {
     palette.addonStep = null;
     openAddon({ open: answer.data.addon }, view.session);
-  } else plusDone(`${row.name} is in every session.`);
+  } else plusDone(`${row.name} is in every session.${row.skills ? ` ${SKILLS_NOTE}` : ''}`);
 }
 
 // An op that asks once: `op.request(false)` gets what to show, and `op.request(true)` does it.
@@ -2529,6 +2532,7 @@ const bullets = (items) => {
 };
 
 const SKILLS_NOTE = 'Its skills start in new Claude Code sessions.';
+const SKILLS_STAY = 'Its skills stay until you uninstall it.';
 
 function installLines(row, { brings }) {
   const { kind, code, looks, skills, notes, source, sha } = brings;
@@ -2556,7 +2560,7 @@ const REMOVE_NOTES = {
 };
 
 function removeLines(row, { goes, stays }) {
-  const { kind, code, looks, copy, usage } = goes;
+  const { kind, code, looks, copy, usage, otherDirs } = goes;
   const n = usage?.sessions ?? 0;
   const parts = [
     kind === 'feature' && 'the feature, turned off',
@@ -2565,12 +2569,16 @@ function removeLines(row, { goes, stays }) {
     n > 0 && (n === 1 ? 'its place in one session' : `its place in ${n} sessions`),
     ...code,
     ...looks,
+    otherDirs &&
+      (kind === 'addon'
+        ? `its place${row.skills ? ' and its skills' : ''} in your other config dirs`
+        : 'its plugin in your other config dirs'),
     copy && "the hub's copy of its files",
   ].filter(Boolean);
   const kept = [
     stays.folder && `the linked folder ${stays.folder}`,
     kind === 'skill' ? 'the tool and its tab' : kind === 'feature' ? 'its settings' : 'data that it saved',
-    stays.otherDirs && 'its plugin or dock entry in your other config dirs',
+    stays.otherDirs && 'its plugin in your other config dirs',
   ].filter(Boolean);
   return [
     el('div', '', `${kind === 'addon' ? 'Uninstall' : 'Remove'} ${row.name}? This goes:`),
@@ -2578,7 +2586,8 @@ function removeLines(row, { goes, stays }) {
     el('div', '', 'This stays:'),
     bullets(kept),
     el('div', '', REMOVE_NOTES[kind]),
-  ];
+    kind === 'addon' && row.skills && el('div', '', 'Open Claude Code sessions keep its skills until they restart.'),
+  ].filter(Boolean);
 }
 
 function installHubRow(row) {
@@ -2628,7 +2637,9 @@ function offEverySession(row) {
       el(
         'div',
         '',
-        stays ? 'It stays installed, so you can add it again.' : 'Nothing else keeps it, so this deletes it.',
+        stays
+          ? `It stays installed, so you can add it again.${row.skills ? ` ${SKILLS_STAY}` : ''}`
+          : 'Nothing else keeps it, so this deletes it.',
       ),
     ],
   });
@@ -2651,6 +2662,14 @@ function addonStepButtons(step) {
   return buttons;
 }
 
+const pluginLines = ({ id, runs }) =>
+  [
+    el('div', '', 'It brings skills. Their plugin runs with your rights in every session of this config dir:'),
+    el('code', '', id),
+    runs.length && el('div', '', `The plugin also has ${runs.join(' and ')}, which run programs on their own.`),
+    el('div', '', SKILLS_NOTE),
+  ].filter(Boolean);
+
 function fillAddStep(box, step) {
   const { row } = step;
   if (step.ask.includes('first')) {
@@ -2664,8 +2683,10 @@ function fillAddStep(box, step) {
       ),
     );
     if (step.run) box.append(el('code', '', step.run));
+    if (step.plugin) box.append(...pluginLines(step.plugin));
     box.append(el('div', 'addon-source', `Source: ${step.source.replace(/^github:/, '')}`));
   }
+  if (step.ask.includes('plugin')) box.append(...pluginLines(step.plugin));
   if (step.ask.includes('move')) {
     const n = step.sessions;
     const from = n === 1 ? 'one session' : `${n} sessions`;
@@ -2764,7 +2785,7 @@ async function removeAddon(row) {
   const url = `/api/addons/${encodeURIComponent(row.open)}?session=${encodeURIComponent(view.session)}`;
   try {
     await withPaletteBusy(() => sendJson('DELETE', url));
-    setPaletteHint(`Removed ${row.name} from this session.`);
+    setPaletteHint(`Removed ${row.name} from this session.${row.installed && row.skills ? ` ${SKILLS_STAY}` : ''}`);
     loadAddonList();
   } catch (err) {
     setPaletteHint(`Could not remove ${row.name}: ${err.message}`);

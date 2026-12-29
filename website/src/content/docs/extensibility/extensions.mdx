@@ -9,11 +9,11 @@ The [Extensions page](/claude-code-hub/extensions/) is the registry. Official ex
 
 ## Install or remove from the app launcher
 
-1. Press <kbd>Ctrl+Alt+A</kbd> and type `+`. **For this session** lists [add-ons](/claude-code-hub/extensibility/add-ons/#from-the-app-launcher). **For the hub** lists apps, mods, themes, features and skills from the registry. Text after the `+` filters both.
+1. Press <kbd>Ctrl+Alt+A</kbd> and type `+`. **For this session** lists [add-ons](/claude-code-hub/extensibility/add-ons/#from-the-app-launcher). **For the hub** lists apps, mods, themes, features and skills. The rows come from the registry and from [your own folders](#from-your-own-folder-of-extensions). Text after the `+` filters both.
 2. Press <kbd>Enter</kbd> on a row, or click **Install**. The launcher shows what the extension brings, for example a server or code in the Kanban page, and its source. Confirm it, or press <kbd>Esc</kbd> to go back.
 3. Install more if you want. The line under the list says how many changes wait for a restart. Click **Restart hub**, or press <kbd>Ctrl+R</kbd>. If terminals are open, the launcher asks a second time.
 
-The launcher installs the commit that it showed. Skills start in new Claude Code sessions.
+The launcher installs the commit that it showed, or links the folder of a local extension. Skills start in new Claude Code sessions.
 
 To remove an extension, click **Remove** on its row, or press <kbd>Delete</kbd>. The launcher says what goes and what stays, then asks. A folder that you linked stays in place. For the skills of a built-in tool, only its plugin goes from the active config dir. The tool and its tab stay.
 
@@ -33,7 +33,7 @@ Restart the hub after you install an app or a mod. An add-on needs no restart. S
 
 ### By name
 
-The command finds the name in the registry and installs the GitHub source that it lists. The hub keeps that source, not the name, so a later change to the registry does not move an installed extension.
+When no [folder that you registered](#from-your-own-folder-of-extensions) has the name, the command finds it in the registry and installs the GitHub source that it lists. The hub keeps that source, not the name, so a later change to the registry does not move an installed extension.
 
 When the current folder also has a folder with that name, the registry wins. Write `./<name>` for the folder. To use another registry, set `CLAUDE_HUB_REGISTRY` to the URL of its `extensions.json`.
 
@@ -55,6 +55,24 @@ An app starts with the hub and gets the next tab. To start it only when you open
 
 The hub links the folder and copies nothing, so use this for an extension that you are writing. Run `npm install` in the folder first when it has dependencies. The row of a linked app in the launcher has a **linked** badge.
 
+### From your own folder of extensions
+
+Keep your own extensions in one folder, for example in your dotfiles, and register it once on each computer:
+
+```bash
+claude-code-hub ext register ~/my-extensions
+```
+
+This installs nothing and runs nothing. Each extension in the folder then shows in the `+` list of the app launcher with the word **Local**, and you install it there when you need it. In a terminal, `ext install <id>` finds it too, before the registry. The hub links the folder, as for `ext install <dir>`.
+
+- **What it finds.** The folder is one extension when it has an `addon.json`, a `mod.json` or a `hub-app.json`. If not, each direct subfolder with one of them is an extension. The hub does not look deeper.
+- **Dependencies.** The hub does not run `npm install` for a linked extension. When one has dependencies, run it in its folder first.
+- **Changes.** The list reads the folder each time you open it, so a new extension needs no restart. The launcher shows what the extension brings before it installs it, and asks again when that changed.
+- **Same id.** An extension that is installed comes first, then your folders in the order that you registered them, then the registry. An id of a tool, a feature or an extension that ships with the hub is left out.
+- **What is missing.** `ext list` shows each registered folder, what is not installed from it, and what is left out and why.
+
+To take the folder off the list, run `claude-code-hub ext unregister ~/my-extensions`. What you installed from it stays installed.
+
 ## Update an extension
 
 ```bash
@@ -64,6 +82,8 @@ claude-code-hub ext update <id>
 For an extension from GitHub, this gets the latest commit of its branch and installs the dependencies and the plugin again. An extension pinned to a commit stays there. When the new code fails a check, the hub goes back to the commit it had.
 
 For a linked extension, it installs the plugin again, also when the plugin's version did not change. Claude Code runs a copy from its cache, so an edit to a skill reaches it only this way.
+
+An update covers the plugin in each config dir that you added the extension to.
 
 After an update or an edit:
 
@@ -94,13 +114,15 @@ claude-code-hub ext <command> [--hub-dir <path>] [--dir <config dir>]
 
 | Command | Action |
 | --- | --- |
-| `ext install <name>` | Install an extension from the registry |
+| `ext install <name>` | Install an extension from a registered folder, else from the registry |
 | `ext install github:<owner>/<repo>[/<folder>][@<ref>]` | Install an extension from GitHub |
 | `ext install <dir>` | Link the extension in `<dir>` |
-| `ext install <id>` | For something the hub has: install or update its plugin, or its add-on, in the config dir |
-| `ext list` | List the extensions with their source or folder and the state of their plugin in the config dir |
+| `ext install <id>` | For something the hub has: install or update its plugin and its add-on in the config dir |
+| `ext list` | List the extensions with their source or folder and the state of their plugin in the config dir, then the registered folders with what is not installed from them |
 | `ext update <id>` | Get the latest code from GitHub, and install the plugin again |
-| `ext remove <id>` | Remove the plugin and its marketplace, or the add-on, from the config dir (a marketplace with other installed plugins stays), and the entry from the hub. The clone of an extension from GitHub is deleted. A linked folder stays. For a built-in tool, only its plugin goes |
+| `ext remove <id>` | Remove the entry from the hub, and the plugin with its marketplace and the add-on from each config dir that you added them to. A marketplace with other installed plugins stays. The clone of an extension from GitHub is deleted. A linked folder stays. For a built-in tool, only its plugin goes, from one config dir |
+| `ext register <folder>` | Show the extensions of the folder in the `+` list. It installs nothing |
+| `ext unregister <folder>` | Take the folder off the list. What you installed from it stays |
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -152,7 +174,7 @@ An extension runs as you, with no sandbox. It can read the hub token and every f
 
 | Kind | What it lists |
 | --- | --- |
-| Add-on | Its server, when it has one |
+| Add-on | Its server, when it has one, and its plugin when it has one |
 | Mod | The pages its JS runs in, and its plugin when it has one. A mod with only CSS or themes does not ask |
 | App | Its server, its plugin when it has one, and the pages the JS of its mod runs in |
 | Skills | The plugin |
