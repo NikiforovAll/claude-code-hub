@@ -2094,6 +2094,11 @@ function setPaletteHint(message) {
 
 // The plugin in the active config dir: its version, or a ⚠ that opens the update window.
 function pluginNode(p) {
+  if (p.optional && p.state === 'missing') {
+    const note = el('span', 'ver', 'skill not installed');
+    note.title = `${p.id} is optional. Type + in the app launcher to install it.`;
+    return note;
+  }
   const problem = {
     missing: { label: 'plugin not installed', cause: `${p.id} is not installed in this config dir.` },
     disabled: {
@@ -3665,18 +3670,19 @@ function hubStep(step) {
 
 function pluginNote(p) {
   if (p.state === 'mismatch') return `${p.name}: ${p.installed} → ${p.bundled}`;
-  return `${p.name}: ${p.state === 'missing' ? 'not installed' : 'turned off'}`;
+  if (p.state !== 'missing') return `${p.name}: turned off`;
+  return `${p.name}: not installed${p.optional ? ' (optional)' : ''}`;
 }
 
 function pluginsStep(step, s) {
   const update = setupModal.mode === 'update';
+  const hasWork = (d) => (update ? d.pending : d.offered);
+  const install = (where) => sendJson('POST', '/api/setup/plugins', { ...where, optional: !update });
   const list = el('div', 'setup-list');
   for (const d of s.dirs) {
     const item = el('div', 'setup-item');
-    const right = d.pending
-      ? setupButton(update ? 'Update' : 'Install', `plugins:${d.path}`, () =>
-          sendJson('POST', '/api/setup/plugins', { dir: d.path }),
-        )
+    const right = hasWork(d)
+      ? setupButton(update ? 'Update' : 'Install', `plugins:${d.path}`, () => install({ dir: d.path }))
       : el('span', 'setup-ok good', update ? '✓ up to date' : '✓ installed');
     item.append(el('code', '', d.path), right);
     const notes = d.plugins.filter((p) => p.state !== 'ok').map(pluginNote);
@@ -3692,11 +3698,11 @@ function pluginsStep(step, s) {
       ),
     );
   const action =
-    s.dirs.filter((d) => d.pending).length > 1
+    s.dirs.filter(hasWork).length > 1
       ? setupButton(
           update ? 'Update all dirs' : 'Install in all dirs',
           'plugins:all',
-          () => sendJson('POST', '/api/setup/plugins', { all: true }),
+          () => install({ all: true }),
           true,
         )
       : null;

@@ -48,6 +48,23 @@ describe('onboarding', () => {
     assert.deepEqual(pluginsToInstall(a, [plugin]), []);
   });
 
+  it('asks for no missing optional plugin, but offers it, and updates one that is old', () => {
+    const a = path.join(home, 'a');
+    const optional = { ...plugin, optional: true };
+    const status = () => {
+      const s = setupStatus({ tray: {}, configDirs: [a], activeConfigDir: a, candidates: [], plugins: [optional] });
+      return [s.pluginsDone, s.dirs[0].pending, s.dirs[0].offered, s.dirs[0].plugins[0].optional];
+    };
+    assert.deepEqual(status(), [true, false, true, true]);
+    assert.deepEqual(pluginsToInstall(a, [optional]), []);
+    assert.deepEqual(pluginsToInstall(a, [optional], { optional: true }), [optional]);
+    install(a, '0.9.0');
+    assert.deepEqual(status(), [false, true, true, true]);
+    assert.deepEqual(pluginsToInstall(a, [optional]), [optional]);
+    install(a, '1.0.0', false);
+    assert.deepEqual(status(), [true, false, false, true]);
+  });
+
   it('reports plugins done only when every dir is settled', () => {
     const a = path.join(home, 'a');
     const b = path.join(home, 'b');

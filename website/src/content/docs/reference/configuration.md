@@ -98,7 +98,7 @@ The hub creates the folder, the config file and a new token on the first run. Se
 
 On start, the hub asks npm for the latest `claude-code-hub` version and keeps the answer for 12 hours. If a newer stable version exists, the hub page shows a notice in the bottom-right corner when it loads. The notice hides after 10 seconds, or when you click ×, and shows again on the next start. Click **Skip this version** to hide it until a later version ships. The hub skips the check when it runs from a git checkout.
 
-Click **Review update…** in the notice, or open the hub settings and choose **Updates**, to see the update window. It shows the command that updates the hub, with a Copy button. Stop the hub, run the command, then start the hub again. The window also shows the plugins in each config dir. Click **Update** for one dir, or **Update all dirs**. Then restart the open Claude Code sessions in those dirs. After a hub update, the window opens once on the first load if a plugin is out of date.
+Click **Review update…** in the notice, or open the hub settings and choose **Updates**, to see the update window. It shows the command that updates the hub, with a Copy button. Stop the hub, run the command, then start the hub again. The window also shows the plugins in each config dir. Click **Update** for one dir, or **Update all dirs**. Then restart the open Claude Code sessions in those dirs. After a hub update, the window opens once on the first load if a plugin is out of date. A missing skill of Cost or Memory does not count, because it is optional.
 
 ## Hub settings
 

@@ -1503,20 +1503,22 @@ app.post('/api/setup/tray', (req, res) => {
   setupJob(req, res, () => runHub(['--autostart', '--port', String(hubPort), ...(appId ? ['--app-id', appId] : [])]));
 });
 
-async function installPlugins(dir) {
+async function installPlugins(dir, which) {
   const outputs = [];
-  let pending = pluginsToInstall(dir, SETUP_PLUGINS);
+  let pending = pluginsToInstall(dir, SETUP_PLUGINS, which);
   while (pending.length) {
     const next = pending[0];
     const r = await runHub([...next.args, '--dir', dir]);
     outputs.push(r.output);
-    pending = pluginsToInstall(dir, SETUP_PLUGINS);
+    pending = pluginsToInstall(dir, SETUP_PLUGINS, which);
     if (!r.ok || pending[0]?.id === next.id) return { dir, ok: false, output: outputs.join('\n') };
   }
   return { dir, ok: true, output: outputs.join('\n') };
 }
 
+// `optional: true` also installs the optional plugins that are missing.
 app.post('/api/setup/plugins', (req, res) => {
+  const which = { optional: req.body?.optional === true };
   const all = req.body?.all === true;
   const dir = req.body?.dir;
   if (!all && !hubConfig.configDirs.includes(dir)) {
@@ -1524,9 +1526,9 @@ app.post('/api/setup/plugins', (req, res) => {
     return;
   }
   setupJob(req, res, async () => {
-    const dirs = all ? hubConfig.configDirs.filter((d) => pluginsToInstall(d, SETUP_PLUGINS).length) : [dir];
+    const dirs = all ? hubConfig.configDirs.filter((d) => pluginsToInstall(d, SETUP_PLUGINS, which).length) : [dir];
     const results = [];
-    for (const d of dirs) results.push(await installPlugins(d));
+    for (const d of dirs) results.push(await installPlugins(d, which));
     return {
       ok: results.every((r) => r.ok),
       output: results

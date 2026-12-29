@@ -50,7 +50,7 @@ Push the folder to a public GitHub repo and give others `claude-code-hub ext ins
 
 ## Failures
 
-- **⚠ on the app's row in the app launcher**, or a plugin state other than `ok` in `ext list` (`missing`, `disabled`, `mismatch`): a click on the ⚠ opens the update window, which fixes it. So does `ext install <id>`.
+- **⚠ on the app's row in the app launcher**, or a plugin state other than `ok` in `ext list` (`missing`, `disabled`, `mismatch`): a click on the ⚠ opens the update window, which fixes it. So does `ext install <id>`. The skills of Cost and Memory are optional, so a missing one shows no ⚠.
 - **`Cannot register the plugin: marketplace "<name>" is registered from <path>`**: another folder already uses that marketplace name. The line ends with a `claude plugin marketplace remove` command; ask the user before running it, because it removes that marketplace's plugins.
 - **`it needs hub <x>` or `it needs Node <x>`**: upgrade the hub (`npm i -g claude-code-hub`) or Node. When it names an app that is off, turn that app on in the `apps` list of `config.json`.
 - **`git is not on PATH`**: install git, or clone the repo by other means and pass the folder.

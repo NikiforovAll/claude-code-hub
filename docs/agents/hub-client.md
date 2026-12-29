@@ -8,7 +8,7 @@
 
 ## App launcher (`Ctrl+Alt+A`)
 
-- Each row and the footer show the app's or the hub's version and plugin from `GET /api/apps/stats`. An app names its plugin in `plugin` of `hub-app.json`, and `lib/plugin-status.js` checks it in the window's config dir: a ⚠ for missing, disabled or not the shipped version. A click on the ⚠ (not for disabled) opens update mode of the setup overlay.
+- Each row and the footer show the app's or the hub's version and plugin from `GET /api/apps/stats`. An app names its plugin in `plugin` of `hub-app.json`, and `lib/plugin-status.js` checks it in the window's config dir: a ⚠ for missing, disabled or not the shipped version. A missing plugin of an app with `optionalPlugin` in `APPS` (Cost, Memory) gets a plain "skill not installed" instead: nothing records that the user removed it, because `claude plugin install` and `uninstall` would leave a record wrong. A click on the ⚠ (not for disabled) opens update mode of the setup overlay.
 - The cursor starts on the previous tab. Each row shows the app's host and port; `Ctrl+C` with no text selected in the input copies its URL.
 - An app's own rows (`launcher.items`) come from `lib/launcher-items.js` (`cleanLauncherItems`). Enter on such a row runs its `open` action through `onInvoke` when the row's own app handles that action (`itemOpen`), else switches to the app. Kanban's session add-on rows use it for `session.open` with `addon`.
 - `Ctrl+R` restarts the selected app's process through `POST /api/apps/:id/restart`, which answers 409 for the terminal provider while it has live terminals unless the body has `force: true`.
@@ -27,7 +27,7 @@ The hub settings modal (`#settings`, `renderSettings`; `GET/POST /api/settings`,
 
 ## Setup checklist
 
-The `#setup` overlay (`renderSetup`) opens on load while `onboarding` in `config.json` is unset and a step is not done, and from Settings → Setup checklist. `GET /api/setup` (`lib/onboarding.js`) reads every step from the machine on each call, so a step done by hand shows as done; only `POST /api/setup {onboarding: done | skipped}` is saved. With every step done on load, the page saves `done` and shows nothing.
+The `#setup` overlay (`renderSetup`) opens on load while `onboarding` in `config.json` is unset and a step is not done, and from Settings → Setup checklist. `GET /api/setup` (`lib/onboarding.js`) reads every step from the machine on each call, so a step done by hand shows as done; only `POST /api/setup {onboarding: done | skipped}` is saved. With every step done on load, the page saves `done` and shows nothing. In each dir, `pending` leaves out a missing optional plugin and `offered` counts it: the checklist installs what is offered (`POST /api/setup/plugins` with `optional: true`), and the update window only what is pending.
 
 - **Install as an app**: done when the page runs as `display-mode: standalone`. Chrome and Edge give a `beforeinstallprompt` event for the Install button; other browsers get text.
 - **Start with the system**: Windows and macOS only. `POST /api/setup/tray` runs `--autostart` in a child hub process; `trayState` in `lib/tray.js` checks it.

@@ -432,7 +432,7 @@ describe('loadApp', () => {
     fs.writeFileSync(marketFile, JSON.stringify({ name: 'cost-market', plugins: [{ name: 'cost', source: './plugins/cost' }] }));
     const app = loadApp(COST, { hubRoot, resolve: noPackage, log });
     assert.equal(app.version, '1.3.0');
-    assert.deepEqual(app.plugin, { id: 'cost@cost-market', bundled: '0.5.0', install: 'claude-code-hub ext install cost' });
+    assert.deepEqual(app.plugin, { id: 'cost@cost-market', bundled: '0.5.0', install: 'claude-code-hub ext install cost', optional: true });
     fs.writeFileSync(marketFile, JSON.stringify({ name: 'cost-market', plugins: [] }));
     assert.equal(loadApp(COST, { hubRoot, resolve: noPackage, log }), null);
     assert.match(logs[1], /does not list plugin "cost"\. cost is skipped/);

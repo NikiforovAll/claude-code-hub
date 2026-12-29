@@ -534,12 +534,20 @@ describe('ext', () => {
       assert.equal(ext('remove', 'cost'), true);
       assert.deepEqual(commands, ['claude --version', 'claude plugin uninstall probe@probe-market', 'claude plugin marketplace remove probe-market']);
       assert.equal(rawConfig(), before);
+      assert.doesNotMatch(out.join('\n'), /needs its plugin/);
     }
     results['claude plugin uninstall probe@probe-market'] = { ok: false, error: 'boom' };
     assert.equal(ext('remove', 'cost'), false);
     manifest({ id: 'cost' });
     assert.equal(ext('remove', 'cost'), false);
     assert.match(out.at(-1), /no plugin/);
+  });
+
+  it('says that the hub offers a removed plugin of kanban again', () => {
+    manifest({ id: 'kanban', plugin: PLUGIN });
+    writeJson(configFile(), { apps: [{ id: 'kanban', path: root }] });
+    assert.equal(ext('remove', 'kanban'), true);
+    assert.match(out.at(-1), /kanban needs its plugin/);
   });
 
   it('--install installs the plugins of the enabled built-in apps and not of extensions', () => {
