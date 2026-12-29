@@ -90,16 +90,18 @@ describe('hub extensions of the + list', () => {
   });
   afterEach(() => fs.rmSync(hubDir, { recursive: true, force: true }));
 
-  it('lists every kind but add-ons, and never a built-in tool as removable', () => {
+  it('lists every kind but add-ons, and an installed skill of a built-in tool as removable', () => {
     toolState = 'ok';
     const r = list(make());
     assert.deepEqual(r.hub.map((x) => [x.id, x.kind, x.installed, x.removable, x.theme, x.skills]), [
       ['notes', 'app', false, false, false, true],
       ['snow', 'mod', false, false, true, false],
       ['voice', 'feature', false, false, false, false],
-      ['cost', 'skill', true, false, false, false],
+      ['cost', 'skill', true, true, false, false],
     ]);
     assert.deepEqual(r.restart, []);
+    toolState = 'missing';
+    assert.deepEqual([rowOf(list(make()), 'cost').installed, rowOf(list(make()), 'cost').removable], [false, false]);
   });
 
   it('keeps what is installed when the registry does not answer', () => {
@@ -204,9 +206,23 @@ describe('hub extensions of the + list', () => {
     assert.deepEqual([goes.kind, goes.usage, goes.copy, stays], ['addon', { every: false, sessions: 3 }, false, { folder: 'review', otherDirs: true }]);
   });
 
+  it('removes the skill of a built-in tool and leaves the tool running', async () => {
+    toolState = 'ok';
+    config.configDirs = [DIR, 'C:/work'];
+    const h = make();
+    const { goes, stays } = await refused(h.remove({ dir: DIR, id: 'cost' }), 409);
+    assert.deepEqual([goes.kind, stays.otherDirs, calls], ['skill', true, []]);
+    await h.remove({ dir: DIR, id: 'cost', confirm: true });
+    assert.deepEqual([calls, stopped, list(h).restart], [[['ext', 'remove', 'cost', '--dir', DIR]], [], []]);
+    result = { ok: false, output: 'claude failed' };
+    assert.equal((await refused(h.remove({ dir: DIR, id: 'cost', confirm: true }), 500)).error, 'claude failed');
+  });
+
   it('never removes a built-in tool, an entry that ext did not write, or what is not there', async () => {
     const h = make();
-    for (const id of ['kanban', 'cost']) assert.match((await refused(h.remove({ dir: DIR, id, confirm: true }), 409)).error, /built-in/);
+    await refused(h.remove({ dir: DIR, id: 'cost', confirm: true }), 404);
+    toolState = 'ok';
+    await refused(h.remove({ dir: DIR, id: 'kanban', confirm: true }), 404);
     config.apps.push({ id: 'mine', path: 'mine' });
     for (const id of ['mine', 'voice', 'gone']) await refused(h.remove({ dir: DIR, id, confirm: true }), 404);
     assert.deepEqual(calls, []);

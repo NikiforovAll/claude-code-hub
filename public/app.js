@@ -2436,6 +2436,7 @@ const REMOVE_NOTES = {
   mod: 'It goes from the pages after a hub restart.',
   feature: 'It stops after a hub restart.',
   addon: 'It goes at once.',
+  skill: 'New Claude Code sessions start without it.',
 };
 
 function removeLines(row, { goes, stays }) {
@@ -2443,6 +2444,7 @@ function removeLines(row, { goes, stays }) {
   const n = usage?.sessions ?? 0;
   const parts = [
     kind === 'feature' && 'the feature, turned off',
+    kind === 'skill' && 'its Claude Code plugin, from this config dir',
     usage?.every && 'its place in every session',
     n > 0 && (n === 1 ? 'its place in one session' : `its place in ${n} sessions`),
     ...code,
@@ -2451,7 +2453,7 @@ function removeLines(row, { goes, stays }) {
   ].filter(Boolean);
   const kept = [
     stays.folder && `the linked folder ${stays.folder}`,
-    kind === 'feature' ? 'its settings' : 'data that it saved',
+    kind === 'skill' ? 'the tool and its tab' : kind === 'feature' ? 'its settings' : 'data that it saved',
     stays.otherDirs && 'its plugin or dock entry in your other config dirs',
   ].filter(Boolean);
   return [

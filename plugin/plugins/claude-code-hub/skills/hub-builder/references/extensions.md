@@ -46,7 +46,7 @@ Push the folder to a public GitHub repo and give others `claude-code-hub ext ins
 - **Another config dir.** Claude Code loads plugins per config dir: `ext install <id> --dir <config dir>`. It works for a built-in tool too (`ext install kanban`), and is safe to run again.
 - **Update.** `ext update <id>` moves a GitHub extension to the tip of its branch (a pinned commit stays), installs its dependencies and plugin again, and goes back to the old commit when a check fails. Then load it as the Develop table says for what changed.
 - **Remove.** `ext remove <id>` removes the plugin, its marketplace and the `apps` entry, deletes the clone of a GitHub extension, and keeps a linked folder. An app or a mod needs a hub restart after it, an add-on does not.
-- `ext update` and `ext remove` act only on entries that `ext install` added.
+- `ext update` acts only on entries that `ext install` added. `ext remove` also takes a built-in tool's id (`cost`, `memory`, `kanban`): it removes only the plugin from the config dir, and the tool stays.
 
 ## Failures
 

@@ -525,6 +525,23 @@ describe('ext', () => {
     assert.deepEqual(commands, installCmds());
   });
 
+  it('removes only the plugin of a built-in app, also of one that is off', () => {
+    manifest({ id: 'cost', plugin: { ...PLUGIN, install: 'probe --install' } });
+    for (const enabled of [true, false]) {
+      writeJson(configFile(), { apps: [{ id: 'cost', path: root, enabled }] });
+      const before = rawConfig();
+      commands = [];
+      assert.equal(ext('remove', 'cost'), true);
+      assert.deepEqual(commands, ['claude --version', 'claude plugin uninstall probe@probe-market', 'claude plugin marketplace remove probe-market']);
+      assert.equal(rawConfig(), before);
+    }
+    results['claude plugin uninstall probe@probe-market'] = { ok: false, error: 'boom' };
+    assert.equal(ext('remove', 'cost'), false);
+    manifest({ id: 'cost' });
+    assert.equal(ext('remove', 'cost'), false);
+    assert.match(out.at(-1), /no plugin/);
+  });
+
   it('--install installs the plugins of the enabled built-in apps and not of extensions', () => {
     manifest({ id: 'kanban', plugin: PLUGIN });
     const swarm = tmp('hub-ext-swarm-');

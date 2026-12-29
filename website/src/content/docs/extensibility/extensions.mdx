@@ -15,7 +15,7 @@ The [Extensions page](/claude-code-hub/extensions/) is the registry. Official ex
 
 The launcher installs the commit that it showed. Skills start in new Claude Code sessions.
 
-To remove an extension, click **Remove** on its row, or press <kbd>Delete</kbd>. The launcher says what goes and what stays, then asks. A folder that you linked stays in place. You cannot remove the built-in tools.
+To remove an extension, click **Remove** on its row, or press <kbd>Delete</kbd>. The launcher says what goes and what stays, then asks. A folder that you linked stays in place. For the skills of a built-in tool, only its plugin goes from the active config dir. The tool and its tab stay.
 
 ## Install from a terminal
 
@@ -82,7 +82,7 @@ The hub runs an app or a mod once, for every config dir. A plugin and an add-on 
 claude-code-hub ext install swarm --dir ~/.claude-work
 ```
 
-This also works for the plugin of a built-in tool. For example, `ext install cost` and `ext install memory` let Claude read your costs and the saved memory analysis in a session.
+This also works for the plugin of a built-in tool. For example, `ext install cost` and `ext install memory` let Claude read your costs and the saved memory analysis in a session. `ext remove cost` takes the plugin out of the config dir again, and the tool stays in the hub.
 
 When the plugin of the active config dir is missing, off or not the version that the app ships, the app launcher shows a ⚠ on the app's row. A click opens the update window, which runs this command for you in each config dir. The command is safe to run again.
 
@@ -100,7 +100,7 @@ claude-code-hub ext <command> [--hub-dir <path>] [--dir <config dir>]
 | `ext install <id>` | For something the hub has: install or update its plugin, or its add-on, in the config dir |
 | `ext list` | List the extensions with their source or folder and the state of their plugin in the config dir |
 | `ext update <id>` | Get the latest code from GitHub, and install the plugin again |
-| `ext remove <id>` | Remove the plugin and its marketplace, or the add-on, from the config dir, and the entry from the hub. The clone of an extension from GitHub is deleted. A linked folder stays |
+| `ext remove <id>` | Remove the plugin and its marketplace, or the add-on, from the config dir, and the entry from the hub. The clone of an extension from GitHub is deleted. A linked folder stays. For a built-in tool, only its plugin goes |
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -108,7 +108,7 @@ claude-code-hub ext <command> [--hub-dir <path>] [--dir <config dir>]
 | `--dir <path>` | `CLAUDE_CONFIG_DIR`, else `~/.claude` | The config dir for a plugin or an add-on |
 | `--yes` | | Install or update without the question |
 
-`ext update` and `ext remove` work only on what `ext install` added. The options of add-ons are in [Install an add-on](/claude-code-hub/extensibility/add-ons/#from-a-terminal).
+`ext update` works only on what `ext install` added. `ext remove` also takes the plugin of a built-in tool. The options of add-ons are in [Install an add-on](/claude-code-hub/extensibility/add-ons/#from-a-terminal).
 
 ### How a plugin installs
 
