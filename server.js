@@ -30,6 +30,7 @@ const { killChild } = require('./lib/kill-child');
 const { createPortHealth } = require('./lib/port-health');
 const { readRegistry, themeConfig, modThemes } = require('./lib/themes');
 const { resolveMods, modAssets, appModEnv, readSurface, hubModScript } = require('./lib/mods');
+const { pageManifest } = require('./lib/page-manifest');
 const { createUpdateCheck } = require('./lib/update-check');
 const { liveHub, removeRecord, writeRecord } = require('./lib/hub-record');
 const { HUB_PLUGIN, claudeEnv } = require('./lib/install');
@@ -2018,6 +2019,8 @@ app.get(['/', '/index.html'], (req, res, next) => {
   const html = MOD_TAGS.reduce((page, tag) => page.replace(tag, ''), fs.readFileSync(HUB_PAGE, 'utf8'));
   res.type('html').set('Cache-Control', 'no-cache').send(html);
 });
+const PAGE_MANIFEST = pageManifest(ENABLED_APPS, ACTIONS);
+app.get('/manifest.json', (_req, res) => res.set('Cache-Control', 'no-cache').json(PAGE_MANIFEST));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Children get HUB_URL at spawn and trust only that origin, so the first pool waits for the port

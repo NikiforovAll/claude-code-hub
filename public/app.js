@@ -366,6 +366,32 @@ async function init() {
   showUpdateToast();
   if (!config.onboarding) maybeShowSetup();
   listenHubEvents();
+  listenLaunches();
+}
+
+// The app window's right-click menu on the taskbar (lib/page-manifest.js) opens /?open=<app id>, or
+// /?open=inbox. Any page can link here, so nothing else in the address may name an action.
+function openLaunch(url) {
+  const open = url.searchParams.get('open');
+  if (!open) return;
+  if (open === 'inbox') invokeWhenLive({ id: 'launch', action: 'inbox.open' });
+  else switchTab(open);
+}
+
+// With `launch_handler` focus-existing, Chrome hands the address to this page and loads nothing.
+function listenLaunches() {
+  const url = new URL(location.href);
+  openLaunch(url);
+  if (url.searchParams.has('open')) {
+    url.searchParams.delete('open');
+    history.replaceState(null, '', url);
+  }
+  // Chrome hands over the last launch again after a reload, at once from setConsumer.
+  let replay = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+  window.launchQueue?.setConsumer(({ targetURL }) => {
+    if (targetURL && !replay) openLaunch(new URL(targetURL));
+  });
+  replay = false;
 }
 
 // EventSource reconnects by itself while the hub is down, but gives up for good on a non-200 answer.
@@ -1255,6 +1281,7 @@ function bindAttentionToast() {
 // dir; the hub's own projectState is cleared for the same reason.
 function reloadIframes() {
   loadedApps.clear();
+  callOnHello.clear();
   projectState = null;
   published.clear();
   attention.clear();
@@ -1474,6 +1501,9 @@ function onHello(appId, data) {
   if (!linkLoads.delete(appId)) sendProject(appId);
   sendPublished(appId);
   postActiveTo(appId);
+  const call = callOnHello.get(appId);
+  callOnHello.delete(appId);
+  if (call) onInvoke(call, () => {});
 }
 
 // A url such as '@evil.example/' turns the app host into userinfo, and the token rides in the fragment.
@@ -1502,6 +1532,14 @@ function fillUrl(template, params) {
   const slot = /\{([^}]+)\}/g;
   if ([...template.matchAll(slot)].some(([, name]) => !Object.hasOwn(params, name))) return null;
   return template.replace(slot, (_, name) => encodeURIComponent(params[name]));
+}
+
+// For a call of the hub's own: the last one for an app that is still loading waits for its hello.
+const callOnHello = new Map();
+function invokeWhenLive(call) {
+  const handler = actions[call.action]?.app;
+  if (handler && !liveApps.has(handler)) callOnHello.set(handler, call);
+  onInvoke(call, () => {});
 }
 
 // Protocol §7. The result does not wait for the handler: the hub queues nothing.

@@ -3,6 +3,7 @@
   "short_name": "CC Hub",
   "description": "Unified hub for Claude Code tools",
   "start_url": "/",
+  "launch_handler": { "client_mode": "focus-existing" },
   "display": "standalone",
   "display_override": ["window-controls-overlay"],
   "background_color": "#1a1a2e",
