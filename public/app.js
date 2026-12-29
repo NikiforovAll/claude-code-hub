@@ -182,6 +182,7 @@ function applyHubTheme() {
   } catch {}
   root.style.cssText = '';
   for (const [name, value] of Object.entries(vars ?? {})) root.style.setProperty(name, value);
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
 }
 
 // Claude's on-disk project-directory name: every non-alphanumeric character becomes a dash. The hub
@@ -287,6 +288,7 @@ function onPublish(appId, { topic, payload }) {
       : payload;
   published.set(topic, { from: appId, payload: event });
   if (topic === 'attention.changed') onAttention(appId, event);
+  if (topic === 'session.changed') applyTitle();
   for (const id of Object.keys(iframes)) {
     if (id === appId) continue;
     if (id === activeApp) sendTopic(id, topic, event);
@@ -1075,14 +1077,24 @@ function bindErrorToast() {
   document.getElementById('error-reload').addEventListener('click', reloadHub);
 }
 
-// The hub has no visible chrome, so the window/tab title is the only place the active config dir
-// shows. Only a non-default dir is named, and by basename alone — the PWA window prepends the
-// manifest name, so a product name here would read as "Claude Code Hub - .claude-eom · Hub".
+// What the app on screen shows, in the page title and the installed app's own title bar: the open
+// session and its project for the app that published it, else the app's name. Then the config dir,
+// by basename, when it is not the default one.
 function applyTitle(dir = titleDir) {
   titleDir = dir;
-  const name = dir && dir !== defaultConfigDir ? dirName(dir) : 'Claude Code Hub';
+  const last = published.get('session.changed');
+  const open = last && last.from === activeApp ? last.payload : null;
+  const text = (s) => (typeof s === 'string' ? s : '');
+  const name = open ? text(open.name) || 'Unnamed session' : (apps[activeApp]?.name ?? 'Claude Code Hub');
+  const other = dir && dir !== defaultConfigDir && dirName(dir);
+  const detail = [text(open?.projectName), other].filter(Boolean).join(' · ');
   const n = attentionCount();
-  document.title = n ? `(${n}) ${name}` : name;
+  document.title = `${n ? `(${n}) ` : ''}${[name, detail].filter(Boolean).join(' · ')}`;
+  document.getElementById('titlebar-name').textContent = name;
+  document.getElementById('titlebar-detail').textContent = detail;
+  const waiting = document.getElementById('titlebar-waiting');
+  waiting.hidden = !n;
+  waiting.textContent = `${n} waiting`;
 }
 
 // attention.changed lists the sessions whose terminal reports blocked. With no tab strip, the
@@ -1176,6 +1188,9 @@ function bindAttentionToast() {
   toast.addEventListener('mouseenter', () => clearTimeout(attentionTimer));
   toast.addEventListener('mouseleave', () => (attentionTimer = setTimeout(hideAttentionToast, ATTENTION_TOAST_MS / 2)));
   document.getElementById('attention-close').addEventListener('click', hideAttentionToast);
+  document
+    .getElementById('titlebar-waiting')
+    .addEventListener('click', () => onInvoke({ id: 'titlebar', action: 'inbox.open' }, () => {}));
   document.getElementById('attention-open').addEventListener('click', () => {
     hideAttentionToast();
     onInvoke({ id: 'attention', action: 'session.open', params: { session: toast.dataset.session } }, () => {});
@@ -1189,6 +1204,7 @@ function reloadIframes() {
   loadedApps.clear();
   projectState = null;
   published.clear();
+  applyTitle();
   missed.clear();
   nestedApps.clear();
   // A new element, because assigning src is only a fragment navigation when the app's URL
@@ -1312,6 +1328,7 @@ function switchTab(appId) {
   if (!iframes[appId]) addIframe(appId);
   if (appId !== activeApp) previousApp = activeApp;
   activeApp = appId;
+  applyTitle();
   if (document.getElementById('attention-toast').dataset.app === appId) hideAttentionToast();
   rememberTab();
 

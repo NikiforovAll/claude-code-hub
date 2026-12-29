@@ -353,6 +353,56 @@ describe('add-on list of the launcher', () => {
   });
 });
 
+describe('window title', () => {
+  it('names the open session or the app on screen, the config dir and the waiting count', async () => {
+    const context = await openHub('win');
+    try {
+      const { seen, first, second } = await page.evaluate(() => {
+        apps.e2e1.publishes = ['session.changed', 'attention.changed'];
+        const seen = [];
+        const publish = (topic, payload) => {
+          onPublish('e2e1', { topic, payload });
+          seen.push(document.title);
+        };
+        const s = { sessionId: 's-1', project: 'C:\\demo\\api', name: 'notes' };
+        publish('session.changed', s);
+        publish('session.changed', { ...s, name: null });
+        publish('attention.changed', { blocked: [{ id: 's-2', name: 'x', kind: 'question' }] });
+        publish('session.changed', { ...s, name: 'renamed' });
+        applyTitle('C:/other/.claude-two');
+        seen.push(document.title);
+        applyTitle(defaultConfigDir);
+        publish('attention.changed', { blocked: [] });
+        publish('session.changed', null);
+        publish('session.changed', s);
+        publish('attention.changed', { blocked: [{ id: 's-2', name: 'x', kind: 'question' }] });
+        const bar = () => ['name', 'detail', 'waiting'].map((k) => document.getElementById(`titlebar-${k}`).textContent);
+        seen.push(bar().join('|'));
+        switchTab('e2e2');
+        seen.push(document.title, bar().join('|'));
+        const first = apps.e2e1.name;
+        return { seen, first, second: apps.e2e2.name };
+      });
+      assert.deepEqual(seen, [
+        'notes · api',
+        'Unnamed session · api',
+        '(1) Unnamed session · api',
+        '(1) renamed · api',
+        '(1) renamed · api · two',
+        'renamed · api',
+        first,
+        'notes · api',
+        '(1) notes · api',
+        'notes|api|1 waiting',
+        `(1) ${second}`,
+        `${second}||1 waiting`,
+      ]);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
 describe('tab of each config dir', () => {
   let context;
   let first;

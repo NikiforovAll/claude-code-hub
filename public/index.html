@@ -58,11 +58,66 @@
       background: var(--bg);
       height: 100vh;
       overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .titlebar { display: none; }
+
+    /* The installed app with its own title bar hidden. Chrome leaves only the window buttons, on the
+       theme-color that applyHubTheme sets. */
+    @media (display-mode: window-controls-overlay) {
+      .titlebar {
+        flex: none;
+        display: grid;
+        grid-template-columns: 1fr minmax(0, auto) 1fr;
+        align-items: center;
+        gap: 12px;
+        height: env(titlebar-area-height, 33px);
+        background: var(--bg);
+        color: var(--text-dim);
+        font: 12px system-ui, sans-serif;
+        user-select: none;
+        app-region: drag;
+      }
+      .titlebar svg { margin-left: calc(env(titlebar-area-x, 0px) + 12px); width: 14px; height: 14px; fill: none; stroke: var(--accent); stroke-width: 2; }
+      .titlebar-text { display: flex; gap: 8px; min-width: 0; }
+      .titlebar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #titlebar-name { color: var(--text); font-weight: 600; }
+      #titlebar-detail { flex-shrink: 4; }
+      #titlebar-waiting {
+        padding: 2px 10px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--text);
+        font: inherit;
+        cursor: pointer;
+        app-region: no-drag;
+      }
+      /* Holds the third column open, so the text stays in the middle of the window with no badge. */
+      .titlebar-end {
+        justify-self: end;
+        white-space: nowrap;
+        margin-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 12px);
+      }
+      #titlebar-waiting:hover { background: var(--surface-hover); }
+      #titlebar-waiting::before {
+        content: '';
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin-right: 6px;
+        border-radius: 50%;
+        background: var(--warn);
+      }
+      #titlebar-waiting[hidden] { display: none; }
     }
 
     .iframe-container {
       width: 100%;
-      height: 100%;
+      flex: 1;
+      min-height: 0;
       position: relative;
     }
 
@@ -1034,6 +1089,11 @@
         <div class="stack doc">
           <i class="h"></i><i></i><i></i><i style="width:70%"></i><i></i><i style="width:85%"></i><i style="width:40%"></i>
         </div>
+  <div class="titlebar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    <div class="titlebar-text"><span id="titlebar-name">Claude Code Hub</span><span id="titlebar-detail"></span></div>
+    <div class="titlebar-end"><button type="button" id="titlebar-waiting" tabindex="-1" title="Open the session inbox" hidden></button></div>
+  </div>
       </div>
       <div class="ghost ghost-marketplace">
         <i></i>

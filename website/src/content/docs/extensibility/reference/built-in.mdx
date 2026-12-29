@@ -17,7 +17,7 @@ The hub ships four tools. This page lists what each tool gives to other apps and
 <BuiltinLinks />
 
 - **Topics.** The hub publishes `project.changed` when you pick a project. Kanban filters its sessions to the project, Marketplace and Memory Diagnoser show that project, and Cost limits its totals to it. Kanban publishes [`session.changed`](#sessionchanged) when you open a session. No built-in tool subscribes to it, but your own apps can, as the Inspector does. Kanban also publishes [`voice.context`](#voicecontext), which the hub's voice help reads, and [`attention.changed`](#attentionchanged), which the hub shows as a count and a toast.
-- **Actions.** Kanban calls [`project.plugins`](#projectplugins), [`session.cost`](#sessioncost) and [`project.memory`](#projectmemory) from the session view, and [`agent.cost`](#agentcost) from its CLI. The **+** on its dock rail calls the hub's own [`hub.addons`](/claude-code-hub/reference/protocol/#7-actions). Kanban handles [`session.open`](#sessionopen), [`session.find`](#sessionfind), [`session.approve`, `session.deny`](#sessionapprove-sessiondeny), [`session.next`](#sessionnext), [`session.paste`](#sessionpaste), [`session.live`](#sessionlive), [`session.new`](#sessionnew), [`task.add`](#taskadd) and [`task.live`](#tasklive). Any app can call them.
+- **Actions.** Kanban calls [`project.plugins`](#projectplugins), [`session.cost`](#sessioncost) and [`project.memory`](#projectmemory) from the session view, and [`agent.cost`](#agentcost) from its CLI. The **+** on its dock rail calls the hub's own [`hub.addons`](/claude-code-hub/reference/protocol/#7-actions). Kanban handles [`session.open`](#sessionopen), [`session.find`](#sessionfind), [`session.approve`, `session.deny`](#sessionapprove-sessiondeny), [`session.next`](#sessionnext), [`inbox.open`](#inboxopen), [`session.paste`](#sessionpaste), [`session.live`](#sessionlive), [`session.new`](#sessionnew), [`task.add`](#taskadd) and [`task.live`](#tasklive). Any app can call them.
 - **Capabilities.** The hub reads [`projects`](#projects) and [`terminal`](#terminal) from Kanban.
 - **Kept keys.** Kanban keeps <kbd>Ctrl+Alt+N</kbd> (new session), <kbd>Ctrl+Alt+R</kbd> (resume session) and <kbd>Ctrl+Alt+S</kbd> (swap to the previous session) in `keys.keeps`. See [Kept keys](/claude-code-hub/extensibility/reference/manifest/#kept-keys).
 
@@ -27,7 +27,7 @@ A fork or patch wrapper of a built-in tool starts from that tool's manifest. The
 
 ### `session.changed`
 
-Kanban publishes the session that is open in it.
+Kanban publishes the session that is open in it, when you switch sessions and when the open session gets a new name.
 
 ```json
 {
@@ -185,6 +185,21 @@ await hub.invoke('session.next');
 ```
 
 The queue is the sessions that wait on the user, then the unread ones, each with the most recently active first, without dismissed sessions. The session after the open one opens, and the queue wraps round. With no other session in the queue, Kanban shows a toast. The hub's voice control calls it for "Hub, next".
+
+### `inbox.open`
+
+| | |
+| --- | --- |
+| Handler | Kanban |
+| Params | none |
+| Mode | `message` |
+| Shows | Kanban comes on screen with the session inbox open |
+
+```js
+await hub.invoke('inbox.open');
+```
+
+An inbox that is already open stays open. The waiting badge in the hub's title bar calls it.
 
 ### `session.paste`
 

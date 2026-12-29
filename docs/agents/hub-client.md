@@ -42,6 +42,8 @@ On load, `openUpdateAfterUpgrade` compares the hub version with `hub-last-versio
 ## Attention toast
 
 `onAttention` handles `attention.changed` (`{blocked: [{id, name, kind}]}`) from any app. It checks the payload, puts `(n) ` before the title (`applyTitle`) and sets the app badge. The first payload only seeds the state. After that, a newly blocked session shows `#attention-toast` when its app is not on screen, at most once per id in `ATTENTION_GAP_MS`. The toast hides when its session stops waiting, when its app comes on screen, or after `ATTENTION_TOAST_MS`; hover pauses the countdown. **Open session** invokes the `session.open` action for that id.
+`applyTitle` names what is on screen: the open session and its project while the app that published `session.changed` is active, else the app's name, then the config dir when it is not the default one. It writes the page title and `.titlebar`. Chrome 159 on Windows draws only the app's name in an installed-app window, whatever `document.title` or `<meta name="application-title">` says, so the manifest asks for `window-controls-overlay`, and `.titlebar` shows once the user picks **Hide title bar** in that window. Its waiting badge invokes `inbox.open`. `applyHubTheme` sets `theme-color`, which paints the window buttons.
+
 
 ## Shortcuts and user keymap
 
