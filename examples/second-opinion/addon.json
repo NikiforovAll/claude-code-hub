@@ -3,7 +3,7 @@
   "kind": "addon",
   "id": "second-opinion",
   "title": "Second Opinion",
-  "icon": "S",
+  "icon": "◐",
   "url": "http://localhost:4171/?session={sessionId}",
   "place": "pane",
   "run": "node server.js",
@@ -36,7 +36,7 @@
     "author": "NikiforovAll",
     "license": "MIT"
   },
-  "agent": "Shows files with a reviewer's findings on their lines for the user to decide, and your questions. Send data {title, root}, one finding request per finding with file, line, the exact code and your view in author and agree, and one question request per question. Use plain words. The answers arrive as a prompt that names a file: do the fixes, leave the skipped ones, talk about the ones to discuss, act on each comment. Then send data again, with root and solved {<request or comment id>: what you did}. Ask again with a new id and the next round. For another review, add reset true.",
+  "agent": "Shows plans, specs, other documents and code with a reviewer's notes beside the words to decide on. Send data {title, root}, one note per point with file, line, the exact words in quote and your view in author and agree, and your questions. A note on the whole file has no line or quote. Use plain words. The answers arrive as a prompt that names a file: make the accepted changes, leave the skipped, talk about the ones to discuss, act on comments. Then send data with root and solved {<id>: what you did}. Ask again with a new id and the next round. New review: reset true.",
   "contract": {
     "version": 1,
     "data": {
@@ -66,8 +66,8 @@
       }
     },
     "inputs": {
-      "finding": {
-        "description": "One finding of the reviewer, with your own view of it",
+      "note": {
+        "description": "One note of the reviewer on a plan, a spec, another document or code, with your own view of it",
         "actions": [
           "decide"
         ],
@@ -75,7 +75,7 @@
           "type": "object",
           "required": [
             "title",
-            "severity",
+            "priority",
             "why"
           ],
           "additionalProperties": false,
@@ -85,12 +85,13 @@
               "minimum": 1,
               "description": "1 when left out"
             },
-            "severity": {
+            "priority": {
               "enum": [
-                "high",
-                "mid",
-                "low"
-              ]
+                "must",
+                "should",
+                "minor"
+              ],
+              "description": "Must change, should change, or minor"
             },
             "title": {
               "type": "string",
@@ -99,7 +100,7 @@
             "why": {
               "type": "string",
               "maxLength": 2000,
-              "description": "What the user would notice"
+              "description": "What goes wrong if it stays as it is"
             },
             "reviewer": {
               "type": "string",
@@ -108,7 +109,7 @@
             "author": {
               "type": "string",
               "maxLength": 2000,
-              "description": "Your view of the finding"
+              "description": "Your view of the note"
             },
             "agree": {
               "type": "boolean",
@@ -117,16 +118,17 @@
             "file": {
               "type": "string",
               "maxLength": 500,
-              "description": "Under root"
+              "description": "Under root. With no line and no quote, the note is about the whole file"
             },
             "line": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "description": "First line of the quote"
             },
-            "code": {
+            "quote": {
               "type": "string",
               "maxLength": 4000,
-              "description": "The exact text at line, so the page finds it again after a change"
+              "description": "The exact words or code the note is about, copied from the file. The page highlights them and finds them again after a change"
             },
             "suggestion": {
               "type": "string",
@@ -178,7 +180,7 @@
     },
     "actions": {
       "decide": {
-        "description": "The user's decision on one finding: fix it, skip it, or talk about it first",
+        "description": "The user's decision on one note. accept: make the change the note asks for. skip: leave it. discuss: talk about it first",
         "schema": {
           "type": "object",
           "required": [
@@ -188,14 +190,15 @@
           "properties": {
             "choice": {
               "enum": [
-                "fix",
+                "accept",
                 "skip",
                 "discuss"
               ]
             },
             "note": {
               "type": "string",
-              "maxLength": 2000
+              "maxLength": 2000,
+              "description": "What the user adds to the decision"
             }
           }
         }
@@ -218,7 +221,7 @@
         }
       },
       "comment": {
-        "description": "The user's own comment on a file of the review. Act on it as on a finding, then report it in solved by its id",
+        "description": "The user's own comment on a file of the review. Act on it as on an accepted note, then report it in solved by its id",
         "schema": {
           "type": "object",
           "required": [
@@ -237,12 +240,17 @@
             "file": {
               "type": "string",
               "maxLength": 500,
-              "description": "As in the finding, or relative to root"
+              "description": "As in the note, or relative to root"
             },
             "line": {
               "type": "integer",
               "minimum": 1,
               "description": "First line of the quote"
+            },
+            "column": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Where the quote starts in that line"
             },
             "quote": {
               "type": "string",

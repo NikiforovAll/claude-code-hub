@@ -18,8 +18,8 @@ async function ask(route) {
   return res.json();
 }
 
-// The root and the file come from the board's record, never from the caller: a caller can only name a finding.
-async function findingOf(session, request) {
+// The root and the file come from the board's record, never from the caller: a caller can only name a note.
+async function noteOf(session, request) {
   if (!board) throw fail(502, 'board');
   if (!UUID.test(session)) throw fail(400, 'session');
   const lists = await ask(`/api/addons?session=${session}`);
@@ -68,7 +68,7 @@ http
       if (url.pathname === '/file') {
         if ((req.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin') throw fail(403, 'site');
         const q = url.searchParams;
-        return send(200, 'text/plain', await read(await findingOf(q.get('session') ?? '', q.get('request') ?? '')));
+        return send(200, 'text/plain', await read(await noteOf(q.get('session') ?? '', q.get('request') ?? '')));
       }
       const [file, type] = (Object.hasOwn(FILES, url.pathname) && FILES[url.pathname]) || [];
       if (!file) throw fail(404, 'route');

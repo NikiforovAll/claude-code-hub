@@ -32,29 +32,32 @@
   .rounds { margin-left: auto; display: flex; border: 1px solid var(--color-border); border-radius: 7px; overflow: hidden; }
   .rounds:empty { display: none; } .rounds:empty + #drop { margin-left: auto; }
   .rounds button { padding: 5px 13px; font-size: 13px; color: var(--color-text-muted); }
-  .rounds button[aria-pressed=true] { background: var(--color-text); color: var(--color-bg); }
   main { position: relative; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
   nav { position: absolute; z-index: 5; top: 40px; right: 10px; width: min(380px, 100% - 20px); max-height: calc(100% - 52px); overflow: auto; padding: 14px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg); box-shadow: 0 10px 30px var(--color-border); }
   nav[hidden] { display: none; }
   nav h2 { font-size: 12px; font-weight: 600; color: var(--color-text-muted); padding: 12px 10px 5px; display: flex; justify-content: space-between; }
   nav h2:first-child { padding-top: 0; }
+  nav h2 { gap: 12px; } nav h2 bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } nav h2.path-name { font-family: var(--font-mono); }
   .row { width: 100%; display: grid; grid-template-columns: 14px 1fr auto; gap: 9px; padding: 9px 10px; border-radius: 8px; align-items: start; line-height: 1.4; }
   .row:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
   .row[aria-current=true] { background: var(--color-bg-subtle); box-shadow: inset 0 0 0 1px var(--color-border); font-weight: 550; }
+  small { display: block; font-size: 12px; font-weight: 400; color: var(--color-text-muted); }
   .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; border: 2px solid var(--c); }
-  .high { --c: var(--color-danger); } .mid { --c: var(--color-warning); } .low { --c: var(--color-text-muted); } .ask { --c: var(--color-info); }
-  .dot:is(.high, .mid) { background: var(--c); }
-  .tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; color: var(--color-bg); background: var(--k); }
-  .fix { --k: var(--color-danger); } .skip { --k: var(--color-text-muted); } .discuss { --k: var(--color-info); } .done { --k: var(--color-success); }
+  .must { --c: var(--color-danger); } .should { --c: var(--color-warning); } .minor { --c: var(--color-text-muted); } .ask { --c: var(--color-info); }
+  .dot.must { background: var(--c); } .dot.should { background: linear-gradient(90deg, var(--c) 50%, transparent 50%); }
+  .line .dot { flex: none; margin: 0; }
+  .tag { flex: none; white-space: nowrap; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; color: var(--color-bg); background: var(--k); }
+  .accept { --k: var(--color-success); } .skip { --k: var(--color-text-muted); } .discuss { --k: var(--color-info); } .done { --k: var(--color-success); }
+  .tag.todo { background: none; color: var(--color-text-muted); font-weight: 400; padding: 1px 0; }
   .tag.draft { background: none; color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-text-muted); }
   .blank :is(.path, footer) { display: none; }
   .blank header { padding: 30px 32px 0; border: 0; background: none; } .blank header > div:first-child { width: 100%; max-width: 720px; margin: 0 auto; } .blank h1 { font-size: 20px; } .blank .card { padding-top: 18px; }
   article { grid-row: 2; min-width: 0; min-height: 0; }
   article.card { overflow: auto; padding: 26px 32px 34px; }
-  article.file { display: grid; }
+  article.file { display: grid; grid-template-rows: minmax(0, 1fr); }
   .in { max-width: 900px; margin: 0 auto; }
   .meta { font-size: 13px; color: var(--color-text-muted); display: flex; gap: 8px; align-items: center; }
-  .meta .dot { margin: 0; }
+  .meta .dot { margin: 0; } .meta .tag { margin-left: auto; }
   h3 { font-size: 23px; line-height: 1.28; font-weight: 650; letter-spacing: -.01em; margin: 6px 0 8px; text-wrap: balance; }
   .why { font-size: 15px; max-width: 68ch; }
   .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
@@ -80,17 +83,43 @@
   .go button { padding: 3px 8px; border-radius: 6px; } .go [data-step] { width: 28px; height: 28px; padding: 0; text-align: center; font-size: 15px; color: var(--color-text); } .go button:hover, .go [aria-expanded=true] { background: color-mix(in srgb, var(--color-text) 8%, transparent); }
   .path [data-open] { font: 12.5px var(--font-mono); color: var(--color-info); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; flex: 0 1 auto; margin-right: auto; }
   .path button { white-space: nowrap; } .path button:hover { color: var(--color-text); }
-  .doc { overflow: auto; container-type: inline-size; overflow-anchor: none; }
-  .page { --mar: clamp(290px, 36cqw, 420px); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--mar); font: 12.5px/20px var(--font-mono); }
+  /* A fixed height and a scrollbar that is always there: else each layout wraps the whole text twice. */
+  .doc { overflow: auto scroll; container-type: inline-size; overflow-anchor: none; }
+  .page { --mar: clamp(290px, 36cqw, 600px); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--mar); font: 12.5px/20px var(--font-mono); }
   .col { grid-area: 1 / 1 / 2 / 3; padding: 6px 0 40vh; }
   .seg { position: relative; display: grid; grid-template-columns: var(--gut) 1fr; }
   .late { content-visibility: auto; }
   .ln, .code { white-space: pre; tab-size: 4; }
   .ln { position: sticky; left: 0; z-index: 1; padding-right: 12px; text-align: right; color: var(--color-text-muted); background: var(--color-bg); user-select: none; border-left: 3px solid transparent; }
-  .mark .code { background: color-mix(in srgb, var(--c) 10%, transparent); }
-  .mark .ln { background: color-mix(in srgb, var(--c) 10%, var(--color-bg)); border-left-color: color-mix(in srgb, var(--c) 55%, transparent); }
-  .mark.on .code { background: color-mix(in srgb, var(--c) 15%, transparent); }
-  .mark.on .ln { background: color-mix(in srgb, var(--c) 15%, var(--color-bg)); border-left-color: var(--c); color: var(--color-text); }
+  .mark { --tint: 10%; --edge: color-mix(in srgb, var(--c) 55%, transparent); } .mark.on { --tint: 15%; --edge: var(--c); }
+  .mark .code, .prose .mark { background: color-mix(in srgb, var(--c) var(--tint), transparent); }
+  .mark .ln { background: color-mix(in srgb, var(--c) var(--tint), var(--color-bg)); border-left-color: var(--edge); } .mark.on .ln { color: var(--color-text); }
+  .wrap .col { grid-area: 1 / 1; } .wrap .code { grid-column: 1 / 3; }
+  .l { position: relative; padding: 0 14px 0 var(--gut); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .l::before { content: attr(data-l); position: absolute; left: 0; width: calc(var(--gut) - 12px); text-align: right; color: var(--color-text-muted); }
+  .wrap .mark .code, .prose .mark { box-shadow: inset 3px 0 var(--edge); }
+  .prose .seg { display: block; padding: 0 28px 0 var(--gut); }
+  .md { max-width: 75em; font: 14px/1.6 var(--font-sans); overflow-wrap: break-word; }
+  .md :is(p, ul, ol, pre, table, blockquote) { margin: 0 0 12px; } .md li > :is(ul, ol, p) { margin: 2px 0; } .md :is(ul, ol) { padding-left: 24px; } .md li { margin: 3px 0; }
+  .md :is(h1, h2, h3, h4, h5, h6) { font-size: 1em; font-weight: 650; line-height: 1.35; letter-spacing: 0; margin: 0; padding: 14px 0 7px; } .md h1 { font-size: 1.57em; } .md h2 { font-size: 1.29em; } .md h3 { font-size: 1.11em; }
+  .md a { color: var(--color-info); } .md hr { border: 0; border-top: 1px solid var(--color-border); margin: 14px 0; }
+  .md code { font: .9em var(--font-mono); background: var(--color-bg-subtle); border-radius: 4px; padding: 1px 4px; }
+  .md pre { padding: 10px 13px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg-subtle); white-space: pre-wrap; } .md pre code { font-size: 1em; padding: 0; background: none; }
+  .md blockquote { padding-left: 13px; border-left: 3px solid var(--color-border); color: color-mix(in srgb, var(--color-text-muted) 50%, var(--color-text)); }
+  .md table { display: block; overflow-x: auto; border-collapse: collapse; } .md :is(th, td) { border: 1px solid var(--color-border); padding: 5px 10px; text-align: left; vertical-align: top; } .md th { background: var(--color-bg-subtle); font-weight: 600; }
+  .path [aria-pressed] { padding: 3px 9px; border-radius: 6px; } :is(.rounds, .path) button[aria-pressed=true] { background: var(--color-text); color: var(--color-bg); }
+  ::highlight(must-0), ::highlight(must-1), ::highlight(must-2) { background-color: color-mix(in srgb, var(--color-danger) 16%, transparent); }
+  ::highlight(should-0), ::highlight(should-1), ::highlight(should-2) { background-color: color-mix(in srgb, var(--color-warning) 18%, transparent); }
+  ::highlight(minor-0), ::highlight(minor-1), ::highlight(minor-2) { background-color: color-mix(in srgb, var(--color-text-muted) 18%, transparent); }
+  ::highlight(ask-0), ::highlight(ask-1), ::highlight(ask-2) { background-color: color-mix(in srgb, var(--color-info) 16%, transparent); }
+  ::highlight(must-over) { text-decoration: underline 2px dotted var(--color-danger); }
+  ::highlight(should-over) { text-decoration: underline 2px dotted var(--color-warning); }
+  ::highlight(minor-over) { text-decoration: underline 2px dotted var(--color-text-muted); }
+  ::highlight(ask-over) { text-decoration: underline 2px dotted var(--color-info); }
+  ::highlight(must-open) { color: var(--color-text); background-color: color-mix(in srgb, var(--color-danger) 30%, transparent); text-decoration: underline 1px var(--color-danger); }
+  ::highlight(should-open) { color: var(--color-text); background-color: color-mix(in srgb, var(--color-warning) 34%, transparent); text-decoration: underline 1px var(--color-warning); }
+  ::highlight(minor-open) { color: var(--color-text); background-color: color-mix(in srgb, var(--color-text-muted) 32%, transparent); text-decoration: underline 1px var(--color-text-muted); }
+  ::highlight(ask-open) { color: var(--color-text); background-color: color-mix(in srgb, var(--color-info) 28%, transparent); text-decoration: underline 1px var(--color-info); }
   .margin { grid-area: 1 / 2; position: sticky; right: 0; z-index: 2; background: var(--color-bg-subtle); border-left: 1px solid var(--color-border); font: 13px/1.5 var(--font-sans); }
   .selecting .margin { pointer-events: none; }
   .margin svg { position: absolute; left: 0; top: 0; width: 18px; height: 1px; overflow: visible; pointer-events: none; }
@@ -98,8 +127,9 @@
   .note { position: absolute; left: 18px; right: 10px; }
   .note.on { z-index: 1; }
   .line { width: 100%; display: flex; gap: 9px; align-items: center; padding: 4px 10px; border: 1px solid var(--color-border); border-left: 3px solid var(--c); border-radius: 7px; background: var(--color-bg); }
+  .over { background: none; } .over > span:not(.tag) { color: var(--color-text-muted); font-weight: 400; }
   .line:hover { border-color: var(--c); }
-  .line span:not(.tag) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: auto; }
+  .line > :where(span:not(.tag)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.4; margin-right: auto; } .line span:has(small) { -webkit-line-clamp: 3; }
   .open { border: 1px solid var(--c); border-left-width: 3px; border-radius: 9px; background: var(--color-bg); padding: 10px 13px; box-shadow: 0 2px 10px var(--color-border); }
   .open h3 { font-size: 15px; margin: 2px 0 4px; } .open .why { font-size: 13px; }
   .open .sides { grid-template-columns: 1fr; margin: 9px 0; gap: 7px; } .open .side { padding: 7px 10px; } .open .side b { margin: 0; font-size: 12px; }
@@ -109,8 +139,9 @@
   .why, .side, .sug, .said { white-space: pre-wrap; overflow-wrap: anywhere; }
   textarea { display: block; width: 100%; min-height: 58px; max-height: 260px; field-sizing: content; resize: vertical; font: 14px/1.5 var(--font-sans); padding: 8px 11px; margin: 6px 0 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); color: inherit; }
   .hint { color: var(--color-text-muted); font-size: 12px; } .hint button { color: var(--color-danger); margin-right: 12px; font-weight: 600; }
-  #plus, #pick { position: absolute; z-index: 3; background: var(--color-info); color: var(--color-bg); font: 600 12px/18px var(--font-sans); border-radius: 5px; }
-  #plus { left: 5px; width: 18px; height: 18px; padding: 0; --bar: no-repeat linear-gradient(var(--color-bg) 0 0) center; background: var(--bar) / 8px 2px, var(--bar) / 2px 8px, var(--color-info); } #pick { padding: 4px 11px; }
+  #plus, #pick { position: absolute; z-index: 3; }
+  #plus { left: 5px; width: 18px; height: 18px; padding: 0; background: var(--color-text-muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4' stroke-linejoin='round'%3E%3Cpath d='M2 2.5h12v8.5H7.5l-3 3v-3H2z'/%3E%3C/svg%3E") center / 16px no-repeat; } #plus:hover { background: var(--color-info); }
+  #pick { padding: 4px 11px; background: var(--color-info); color: var(--color-bg); font: 600 12px/18px var(--font-sans); border-radius: 5px; }
   .hljs-comment, .hljs-quote { color: var(--color-text-muted); font-style: italic; }
   .hljs-keyword, .hljs-literal, .hljs-selector-tag, .hljs-meta { color: var(--color-series-5); }
   .hljs-string, .hljs-regexp, .hljs-addition, .hljs-code { color: var(--color-success); }
@@ -127,30 +158,35 @@
   footer { border-top: 1px solid var(--color-border); background: var(--color-bg-subtle); padding: 10px 150px 10px 22px; display: flex; gap: 14px; align-items: center; }
   .bar { width: 130px; height: 6px; border-radius: 9px; background: var(--color-border); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--color-success); transition: width .2s; }
   .send { background: var(--color-text); color: var(--color-bg); padding: 8px 17px; border-radius: 8px; font-weight: 600; } .send:disabled { background: color-mix(in srgb, var(--color-text) 9%, transparent); color: color-mix(in srgb, var(--color-text-muted) 75%, var(--color-text)); cursor: default; }
+  @container page (min-width: 1300px) { .md { font-size: 16px; } .md pre { font-size: 14px; } .margin { font-size: 14px; } }
   @container page (max-width: 760px) {
     .page { --mar: 34px; } .margin { background: var(--color-bg); } .margin svg { display: none; }
     .note { left: 4px; right: 4px; } .line { height: 22px; padding: 0; justify-content: center; border: 1px solid var(--c); border-radius: 11px; } .line > * { display: none; }
     .line::after { content: attr(data-k); font: 600 11px/1 var(--font-sans); color: var(--c); } .line.set { background: var(--c); } .line.set::after { color: var(--color-bg); }
-    .note.on { left: auto; right: 38px; width: calc(100cqw - 38px - var(--gut)); } .open { box-shadow: 0 6px 22px var(--color-border); }
+    .must .line { border-radius: 4px; } .ask .line { border-radius: 11px 11px 11px 2px; }
+    .note.on { left: auto; right: 38px; width: calc(100cqw - 38px - var(--gut)); } .open { box-shadow: 0 2px 6px var(--color-border); }
+    .open .meta::before { counter-reset: n var(--n); content: counter(n); font-weight: 600; color: var(--color-text); }
+    .open .sides { gap: 4px; margin: 6px 0; } .open .side { padding: 4px 10px; } .open .side b { display: inline; margin-right: 8px; } .open .dec { margin-top: 7px; padding-top: 7px; }
     .open .dec input { flex-basis: 180px; } article.card { padding: 20px 18px; } .blank header { padding: 20px 18px 0; } .sides { grid-template-columns: 1fr; } h3 { font-size: 19px; } .bar { display: none; } .rounds { margin-left: 0; }
   }
 </style>
 </head>
 <body>
 <header><div><h1 id="title">Second Opinion</h1><p id="sum"></p></div><div class="rounds" id="rounds"></div><button id="drop" title="Take this review off the page. You can bring it back" hidden>Drop review</button></header>
-<main><div class="path"><div id="file"></div><div class="go"><button id="all" aria-controls="list" aria-expanded="false" title="All findings (L)"><span id="pos"></span> ▾</button><button data-step="-1" aria-label="Previous finding" title="Previous (↑)">↑</button><button data-step="1" aria-label="Next finding" title="Next (↓)">↓</button></div></div>
-<nav id="list" aria-label="Findings" hidden></nav><article id="one" class="card"></article></main>
-<footer><span class="bar"><i id="prog"></i></span><span id="count"></span><span id="state" role="status"></span><button class="send" id="send">Send to the session</button></footer>
+<main><div class="path"><div id="file"></div><div class="go"><button id="all" aria-controls="list" aria-expanded="false" title="All notes (L)"><span id="pos"></span> ▾</button><button data-step="-1" aria-label="Previous note" title="Previous (↑)">↑</button><button data-step="1" aria-label="Next note" title="Next (↓)">↓</button></div></div>
+<nav id="list" aria-label="Notes" hidden></nav><article id="one" class="card"></article></main>
+<footer><span class="bar"><i id="prog"></i></span><span id="count"></span><span id="state" role="status"></span><button class="send" id="send">Send to the agent</button></footer>
 <script src="cck-addon.js"></script>
 <script>
-const G = { ask: 'Questions for you', split: 'They disagree: you decide', open: 'Reviewer only', agree: 'Both agree', mine: 'Your comments', done: 'Closed' };
-const D = { fix: 'Fix', skip: 'Skip', discuss: 'Discuss' };
-const KEY = { f: 'fix', s: 'skip', d: 'discuss' };
-const SEV = { high: 'Users will notice', mid: 'Worth fixing', low: 'Small' };
+const INPUTS = ['note', 'question'];
+const G = { ask: '', split: 'they disagree', open: 'reviewer only', agree: 'both agree', mine: '', done: '' };
+const D = { accept: 'Accept', skip: 'Skip', discuss: 'Discuss' };
+const KEY = { a: 'accept', s: 'skip', d: 'discuss' };
+const PRIORITY = { must: 'Must change', should: 'Should change', minor: 'Minor' };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const addon = CckAddon.connect();
-let state = null, findings = [], round = 1, cur = null, sending = false, offline = false, result = '';
+let state = null, entries = [], round = 1, cur = null, sending = false, offline = false, result = '';
 
 // What the user chose or wrote but did not send yet, so a page the board loads again keeps it.
 const DRAFT_DAYS = 30;
@@ -169,7 +205,10 @@ function load() {
   const saved = parse(store());
   drafts = saved && !replaced(saved) ? { answers: saved.answers, comments: saved.comments } : blank();
   const sent = new Set(sentComments().map((c) => c.id));
-  for (const id of Object.keys(drafts.answers)) if (state.record.requests[id]?.state !== 'open') delete drafts.answers[id];
+  for (const [id, a] of Object.entries(drafts.answers)) {
+    const asked = state.record.requests[id];
+    if (asked?.state !== 'open' || !INPUTS.includes(asked.input) || (a.choice && !D[a.choice])) delete drafts.answers[id];
+  }
   drafts.comments = drafts.comments.filter((c) => !sent.has(c.id) && (c.comment.trim() || c.id === cur?.id));
   save();
 }
@@ -195,16 +234,18 @@ function dropReview() {
   localStorage.setItem(dropKey(), JSON.stringify({ at: Date.now(), title: state.record.data?.title, seen: seenNow(), comments }));
   open(state);
 }
-const PROMPT = `Deliver your review to the Second Opinion add-on on my kanban board.
+const PROMPT = `Deliver your review of the plan, the spec or the code to the Second Opinion add-on on my kanban board.
 
 1. Run "claude-code-kanban addon describe second-opinion" to see the fields.
-2. Write the findings and questions to a JSON file, with "reset": true.
+2. Write the notes and questions to a JSON file, with "reset": true. Quote the exact words that each note is about.
 3. Run "claude-code-kanban addon send second-opinion <file>".
 
 My answers arrive as a prompt.`;
 function drawStart() {
   const unsentWork = dropped && (Object.keys(drafts.answers).length || drafts.comments.length);
-  empty('No review yet', 'Copy this text and paste it into your Claude Code session. Its findings and questions show up here.', `<div class="in start"><div class="top"><label for="prompt">Text for the session</label><button class="send" id="copy">Copy</button></div>
+  // Requests that this version cannot read: the review was sent before an update of the add-on.
+  const old = Object.values(state.record.requests).some((q) => !INPUTS.includes(q.input));
+  empty(old ? 'This review must be sent again' : 'No review yet', `${old ? 'It was sent before the add-on was updated. ' : 'Get notes on a plan, a spec or another document, and on code. '}Copy this text and paste it into your Claude Code session. Its notes and questions show up here.`, `<div class="in start"><div class="top"><label for="prompt">Text for the session</label><button class="send" id="copy">Copy</button></div>
     <textarea id="prompt" readonly>${esc(PROMPT)}</textarea>
     ${dropped ? `<p class="again"><span>You dropped “${esc(dropped.title)}”.${unsentWork ? ' Your unsent answers are kept with it.' : ''}</span><button id="undrop">Show it again</button></p>` : ''}</div>`);
 }
@@ -217,36 +258,47 @@ async function copyPrompt() {
 const sentComments = () => state.record.pushes.flatMap((p) => p.items).filter((i) => i.action === 'comment').map((i) => i.data);
 const isAsk = (f) => f.input === 'question';
 const isMine = (f) => f.input === 'comment';
-const rounds = () => [...new Set(findings.filter((f) => !isMine(f)).map((f) => f.round))].sort((a, b) => a - b);
-const found = () => findings.filter((f) => f.round === round || isMine(f));
+const rounds = () => [...new Set(entries.filter((f) => !isMine(f)).map((f) => f.round))].sort((a, b) => a - b);
+const found = () => entries.filter((f) => f.round === round || isMine(f));
+const wholeOf = (f) => (!f.file || f.line || f.quote ? '' : wraps(f.file) ? 'Whole document' : 'Whole file');
+const labelOf = (f) => (isAsk(f) ? 'Question' : isMine(f) ? 'Your comment' : PRIORITY[f.priority]);
 const group = (f) => (isMine(f) ? 'mine' : f.solved || f.state === 'withdrawn' ? 'done' : isAsk(f) ? 'ask' : !f.author ? 'open' : f.agree ? 'agree' : 'split');
 const ordered = () => Object.keys(G).flatMap((g) => found().filter((f) => group(f) === g));
 const canDecide = (f) => f.state === 'open' && !f.solved;
-// The order of the arrows: file by file, down the lines, then what has no file.
+// The order of the arrows and the list: file by file, down the text, then what has no file.
+// `spots` keeps where the text of each note was found, so the order stays when another file opens.
+const spots = new Map();
+const isOpen = (f) => !!f.file && !!doc && relative(f.file) === doc.file;
+function spotOf(f) {
+  if (isOpen(f) && doc.lines) spots.set(f.id, placed(f));
+  const { from = f.line ?? 0, a = 0 } = spots.get(f.id) ?? {};
+  return { from, a };
+}
 function reading() {
   const fs = ordered(), files = [...new Set(fs.filter((f) => f.file).map((f) => relative(f.file)))];
-  const at = (f) => (f.file ? files.indexOf(relative(f.file)) : files.length), line = (f) => notes.get(f.id)?.place.from ?? f.line ?? 0;
-  return fs.sort((a, b) => at(a) - at(b) || line(a) - line(b));
+  const at = (f) => (f.file ? files.indexOf(relative(f.file)) : files.length + !isAsk(f));
+  return fs.map((f) => ({ f, at: at(f), ...spotOf(f) })).sort((a, b) => a.at - b.at || a.from - b.from || a.a - b.a).map((x) => x.f);
 }
 const first = () => reading().find((f) => f.file && canDecide(f)) ?? reading()[0];
 const valueOf = (f, a) => (isAsk(f) ? a?.answer?.trim() : a?.choice);
 const choice = (f) => (f.state === 'answered' ? valueOf(f, f.answer) : canDecide(f) ? valueOf(f, drafts.answers[f.id]) : undefined);
 const unsent = () => state?.record.pushes.findLast((p) => !p.delivered);
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
-const kindOf = (f) => (isAsk(f) || isMine(f) ? 'ask' : f.severity);
+const kindOf = (f) => (isAsk(f) || isMine(f) ? 'ask' : f.priority);
+// True for a note that waits for nothing more from the user.
+const isOver = (f) => !isMine(f) && !!(f.solved || f.state === 'withdrawn' || choice(f));
 const dotOf = (f) => `<i class="dot ${kindOf(f)}"></i>`;
-const codeOf = (f) => (isMine(f) ? f.quote : f.code) ?? '';
 const titleOf = (f) => (isMine(f) ? f.comment.trim() || 'New comment' : f.title);
 
 // The board takes at most 50 items and 64 KB in one push. The rest stays a draft for the next one.
 const MAX_ITEMS = 50, MAX_PUSH = 60_000;
 function itemOf(f) {
-  if (isMine(f)) { const { id, file, line, quote, comment } = f; return { action: 'comment', data: { id, file, line, quote, comment: comment.trim() } }; }
+  if (isMine(f)) { const { id, file, line, column, quote, comment } = f; return { action: 'comment', data: { id, file, line, column, quote, comment: comment.trim() } }; }
   if (isAsk(f)) return { action: 'reply', request: f.id, data: { answer: choice(f) } };
   const note = drafts.answers[f.id].note?.trim();
   return { action: 'decide', request: f.id, data: { choice: choice(f), ...(note && { note }) } };
 }
-const ready = () => findings.filter((f) => (isMine(f) ? f.state === 'draft' && f.comment.trim() : canDecide(f) && choice(f)));
+const ready = () => entries.filter((f) => (isMine(f) ? f.state === 'draft' && f.comment.trim() : canDecide(f) && choice(f)));
 function batch() {
   const items = [];
   let size = 0;
@@ -260,17 +312,17 @@ function batch() {
 }
 
 function summary() {
-  const n = (g) => found().filter((f) => group(f) === g).length;
-  const split = n('split'), done = n('done'), ask = n('ask');
-  return [plural(n('split') + n('open') + n('agree'), 'open finding'), ask && plural(ask, 'question'), done && `${done} closed`, split && `the reviewer and the author disagree on ${split}`].filter(Boolean).join(', ');
+  const all = found(), n = (g) => all.filter((f) => group(f) === g && !choice(f)).length;
+  const split = n('split'), done = all.filter((f) => group(f) === 'done').length, ask = n('ask'), open = split + n('open') + n('agree');
+  return [open && plural(open, 'open note'), ask && plural(ask, 'question'), !open && !ask && 'No note waits for you', done && `${done} closed`, split && `the reviewer and the author disagree on ${split}`].filter(Boolean).join(', ');
 }
 function empty(title, text, start = '') {
-  cur = null; doc = null; notes.clear();
+  cur = null; doc = null; notes.clear(); CSS.highlights.clear();
   $('title').textContent = title; $('sum').textContent = text;
   listOpen(false);
   for (const id of ['rounds', 'list', 'file', 'pos', 'count', 'state']) $(id).textContent = '';
   $('one').className = 'card';
-  $('prog').style.width = 0; $('send').disabled = true; $('send').textContent = 'Send to the session'; $('drop').hidden = true;
+  $('prog').style.width = 0; $('send').disabled = true; $('send').textContent = 'Send to the agent'; $('drop').hidden = true;
   document.body.classList.add('blank');
   $('one').innerHTML = start;
 }
@@ -282,35 +334,36 @@ const tagOf = (f) => {
   if (c && isAsk(f)) return `<span class="tag discuss${f.state === 'open' ? ' draft' : ''}">✓ Answer</span>`;
   return c ? `<span class="tag ${c}${f.state === 'open' ? ' draft' : ''}">✓ ${D[c]}</span>` : '';
 };
+const aboutOf = (f) => [labelOf(f), wholeOf(f).toLowerCase() || (f.line && `line ${spotOf(f).from}`), G[group(f)]].filter(Boolean).join(' · ');
 function drawList() {
-  $('list').innerHTML = Object.keys(G).map((g) => {
-    const fs = found().filter((f) => group(f) === g);
-    return fs.length ? `<h2>${G[g]}<span>${fs.length}</span></h2>` + fs.map((f) =>
-      `<button class="row" data-f="${esc(f.id)}" aria-current="${f === cur}">${dotOf(f)}<span>${esc(titleOf(f).slice(0, 200))}</span>${tagOf(f)}</button>`).join('') : '';
-  }).join('');
+  const headOf = (f) => (f.file ? relative(f.file) : isAsk(f) ? 'Questions for you' : 'No file');
+  $('list').innerHTML = [...Map.groupBy(reading(), headOf)].map(([head, fs]) =>
+    `<h2 title="${esc(head)}"${fs[0].file ? ' class="path-name"' : ''}><bdi>${esc(head)}</bdi><span>${fs.length}</span></h2>${fs.map((f) =>
+      `<button class="row${isOver(f) ? ' over' : ''}" data-f="${esc(f.id)}" aria-current="${f === cur}">${dotOf(f)}<span>${esc(titleOf(f).slice(0, 200))}<small>${aboutOf(f)}</small></span>${tagOf(f) || '<span class="tag todo">No answer</span>'}</button>`).join('')}`).join('');
+  $('sum').textContent = summary();
   const all = found().filter((f) => !['done', 'mine'].includes(group(f))), n = all.filter(choice).length;
   $('prog').style.width = `${all.length ? (n / all.length) * 100 : 100}%`;
   $('count').textContent = `${n} of ${all.length} answered${n || ready().length || !all.some(canDecide) ? '' : '. Answer one or more to send.'}`;
   const o = reading().filter((f) => !isMine(f));
-  $('pos').textContent = isMine(cur) ? 'Comment' : `${o.indexOf(cur) + 1} of ${o.length}`;
+  $('pos').textContent = isMine(cur) ? 'Comment' : `${isAsk(cur) ? 'Question' : 'Note'} ${o.indexOf(cur) + 1} of ${o.length}`;
   drawSend();
 }
 function drawSend() {
   const items = batch(), all = ready().length, mine = items.filter((i) => i.action === 'comment').length, n = items.length - mine;
   const retry = !items.length && unsent();
-  $('send').textContent = retry ? 'Try again' : !items.length ? 'Send to the session'
+  $('send').textContent = retry ? 'Send again' : !items.length ? 'Send to the agent'
     : `Send ${items.length < all ? `the first ${items.length} of ${all}` : [n && plural(n, 'answer'), mine && plural(mine, 'comment')].filter(Boolean).join(' and ')}`;
   $('send').disabled = sending || offline || !(items.length || retry);
-  $('state').textContent = sending ? 'Sending…' : result || (retry ? 'Saved, but no session took it yet' : '');
+  $('state').textContent = sending ? 'Sending…' : result || (retry ? 'Your answers are saved, but the agent did not get them' : '');
 }
 function decisionHtml(f) {
-  if (f.solved) return `<span class="tag done">Solved</span> ${esc(f.solved)}`;
-  if (f.state === 'withdrawn') return '<span class="tag skip">Withdrawn</span> The session took this finding back.';
+  if (f.solved) return `<p class="sug"><b>What changed:</b> ${esc(f.solved)}</p>`;
+  if (f.state === 'withdrawn') return '<span class="tag skip">Withdrawn</span> The agent took this note back.';
   if (isAsk(f)) return askHtml(f);
-  if (f.state === 'answered') return `<span class="tag ${f.answer.choice}">${D[f.answer.choice]}</span> ${esc(f.answer.note || 'Sent to the session')}`;
+  if (f.state === 'answered') return `<span class="tag ${f.answer.choice}">${D[f.answer.choice]}</span> ${esc(f.answer.note || 'Sent to the agent')}`;
   const a = drafts.answers[f.id] || {};
   return Object.entries(KEY).map(([key, k]) => `<button class="${k}" data-d="${k}" aria-pressed="${a.choice === k}">${D[k]}<kbd>${key.toUpperCase()}</kbd></button>`).join('')
-    + `<input id="note" data-of="${esc(f.id)}" maxlength="2000" aria-label="Note for the session" placeholder="Note for the session (optional)" value="${esc(a.note)}">`;
+    + `<input id="note" data-of="${esc(f.id)}" maxlength="2000" aria-label="Message for the agent" placeholder="Message for the agent (optional)" value="${esc(a.note)}">`;
 }
 function askHtml(f) {
   if (f.state === 'answered') return `<span class="tag discuss">Answer</span> ${esc(f.answer.answer)}`;
@@ -318,27 +371,27 @@ function askHtml(f) {
   return options.map((o, i) => `<button class="discuss" data-o="${i}" aria-pressed="${o === answer}">${esc(o)}<kbd>${i + 1}</kbd></button>`).join('')
     + `<input id="note" data-of="${esc(f.id)}" maxlength="2000" aria-label="Your answer" placeholder="${options.length ? 'Or type your own answer' : 'Your answer'}" value="${esc(options.includes(answer) ? '' : answer)}">`;
 }
-const bodyHtml = (f, evidence = '') => `<div class="meta">${dotOf(f)}${isAsk(f) ? 'Question' : SEV[f.severity]}</div><h3>${esc(f.title)}</h3><p class="why">${esc(f.why)}</p>
+const bodyHtml = (f, evidence = '') => `<div class="meta">${dotOf(f)}${[labelOf(f), wholeOf(f)].filter(Boolean).join(' · ')}${f.solved ? tagOf(f) : ''}</div><h3>${esc(f.title)}</h3><p class="why">${esc(f.why)}</p>
     ${f.reviewer || f.author ? `<div class="sides">${f.reviewer ? `<div class="side r"><b>Reviewer</b>${esc(f.reviewer)}</div>` : ''}${f.author ? `<div class="side a"><b>Author</b>${esc(f.author)}</div>` : ''}</div>` : ''}
     ${evidence}
     ${f.suggestion ? `<p class="sug"><b>Suggested:</b> ${esc(f.suggestion)}</p>` : ''}
     <div class="dec">${decisionHtml(f)}</div>`;
 function mineHtml(f, evidence) {
-  if (f.state === 'sent') return `<div class="meta">${dotOf(f)}Your comment</div><p class="said">${esc(f.comment)}</p>${evidence}<div class="dec">${f.solved ? decisionHtml(f) : '<span class="tag discuss">Sent</span> The session has it'}</div>`;
+  if (f.state === 'sent') return `<div class="meta">${dotOf(f)}Your comment${f.solved ? tagOf(f) : ''}</div><p class="said">${esc(f.comment)}</p>${evidence}<div class="dec">${f.solved ? decisionHtml(f) : '<span class="tag discuss">Sent</span> The agent has it'}</div>`;
   return `<div class="meta">${dotOf(f)}Your comment on line ${f.line}</div>${evidence}<textarea id="note" data-of="${esc(f.id)}" maxlength="2000" aria-label="Your comment" placeholder="What should change here?">${esc(f.comment)}</textarea>
     <p class="hint"><button data-drop>Remove</button>A draft until you press Send</p>`;
 }
 
 // Why the file itself is not there, by the server's code.
 const NO_FILE = {
-  missing: 'This file is no longer there.', outside: 'This file is outside the folder of the review, so it is not opened.', root: 'The session gave no folder for this review, so the file is not opened.',
+  missing: 'This file is no longer there.', outside: 'This file is outside the folder of the review, so it is not opened.', root: 'The agent gave no folder for this review, so the file is not opened.',
   large: 'This file is too large to show here.', binary: 'This file is not text.', board: 'The board did not answer, so the file is not opened.',
 };
 function drawCard(f) {
   const lost = f.file && doc?.error;
   const why = lost ? `<p class="warn">${NO_FILE[lost] ?? 'This file cannot be read.'} <button data-reload>Try again</button></p>` : '';
-  const code = codeOf(f);
-  const evidence = f.file ? `<div class="ev"><button data-open title="Preview the file on the board">${esc(f.file)}${f.line ? `:${f.line}` : ''}</button>${code ? `<pre>${esc(code)}</pre>` : ''}</div>${why}` : '';
+  const evidence = f.file ? `<div class="ev"><button data-open title="Preview the file on the board">${esc(f.file)}${f.line ? `:${f.line}` : ''}</button>${f.quote ? `<pre>${esc(f.quote)}</pre>` : ''}</div>${why}` : '';
+  CSS.highlights.clear();
   $('one').className = 'card';
   $('one').innerHTML = `<div class="in">${isMine(f) ? mineHtml(f, evidence) : bodyHtml(f, evidence)}</div>`;
 }
@@ -351,29 +404,43 @@ function relative(file) {
   const p = file.replace(/\\/g, '/').replace(/^(\.\/)+/, ''), r = root();
   return r && p.toLowerCase().startsWith(`${r.toLowerCase()}/`) ? p.slice(r.length + 1) : p;
 }
-const inDoc = () => found().filter((f) => f.file && doc && relative(f.file) === doc.file);
+const nameOf = (file) => file.split(/[\\/]/).at(-1);
+const kindOfFile = (file) => nameOf(file).split('.').at(-1).toLowerCase();
+// Text for people wraps. Code keeps one row for each line, so its positions need no measuring.
+const DOCUMENTS = new Set(['md', 'markdown', 'mdx', 'txt', 'rst', 'adoc']);
+const wraps = (file) => !nameOf(file).includes('.') || DOCUMENTS.has(kindOfFile(file));
+const inDoc = () => reading().filter(isOpen);
 const scroller = () => $('one').querySelector('.doc');
 
 async function openFile(file, again) {
   const mine = { file, root: root(), session: state.sessionId };
-  const request = findings.find((f) => !isMine(f) && f.file && relative(f.file) === file)?.id;
-  if (!again) { doc = mine; $('one').className = 'file'; $('one').innerHTML = ''; notes.clear(); segs = []; drawPath(); }
-  const wanted = (openFile.last = {});
+  const request = entries.find((f) => !isMine(f) && f.file && relative(f.file) === file)?.id;
+  if (!again) { doc = mine; $('one').className = 'file'; $('one').innerHTML = ''; notes.clear(); segs = []; CSS.highlights.clear(); drawPath(); }
+  const wanted = (openFile.last = {}), tools = preview && isMarkdown(file) && loadMarkdown();
   let text = '', error;
   try {
     const res = await fetch(`/file?${new URLSearchParams({ session: mine.session, request })}`);
     if (res.ok) text = await res.text(); else error = (await res.json()).code;
   } catch { error = 'server'; }
+  // The file must show also when the CDN does not answer.
+  await Promise.race([tools, new Promise((done) => setTimeout(done, 2000))]);
   if (openFile.last !== wanted || !cur) return;
   if (again && !error && doc.text === text && ['file', 'root', 'session'].every((k) => doc[k] === mine[k])) return;
   if (error) mine.error = error; else index(mine, text);
   doc = mine;
+  drawList();
   if (again && !error && scroller()) return steady(cur.id, cur.line, () => redraw(drawMain));
   redraw(); reveal();
 }
+// The last index below n that passes, or 0. All that pass come first.
+function lastWhere(n, passes) {
+  let lo = 0, hi = n - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (passes(mid)) lo = mid; else hi = mid - 1; }
+  return lo;
+}
 const squeeze = (s) => s.replace(/\s/g, '');
 function index(d, text) {
-  d.text = text; d.places = new Map();
+  d.text = text; d.places = new Map(); d.wrap = wraps(d.file);
   d.lines = text.replace(/\r\n/g, '\n').replaceAll('\0', '\uFFFD').split('\n');
   if (d.lines.length > 1 && !d.lines.at(-1)) d.lines.pop();
   d.starts = new Uint32Array(d.lines.length + 1);
@@ -383,73 +450,152 @@ function index(d, text) {
   colorize(d);
 }
 // The line, from 1, that holds this offset of the text without its spaces.
-function lineAt(offset) {
-  let lo = 0, hi = doc.lines.length - 1;
-  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (doc.starts[mid] <= offset) lo = mid; else hi = mid - 1; }
-  return lo + 1;
-}
+const lineAt = (offset) => lastWhere(doc.lines.length, (i) => doc.starts[i] <= offset) + 1;
 // Short text such as `}` is everywhere, so it counts only close to its line.
-const SHORT = 12, NEAR = 50, AROUND = 200;
-function find(text, line, within) {
-  const last = doc.lines.length, want = line ? doc.starts[line - 1] : 0;
+const SHORT = 12, NEAR = 50, AROUND = 200, TRIES = 500;
+const WORD = /[\p{L}\p{N}_]/u;
+// The place of the text at this offset. `a` is the column of its first character and `b` the one after its last.
+function spotAt(at, text) {
+  const end = at + text.length, from = lineAt(at), to = lineAt(end - 1);
+  const column = (line, offset) => { const l = doc.lines[line - 1]; let n = offset - doc.starts[line - 1], i = 0; while (/\s/.test(l[i]) || n--) i++; return i; };
+  return { from, to, at, end, a: column(from, at), b: column(to, end - 1) + 1 };
+}
+// False for `plan` in "planning".
+function isWord({ from, to, a, b }) {
+  const first = doc.lines[from - 1], last = doc.lines[to - 1], inside = (l, i) => i > 0 && i < l.length && WORD.test(l[i - 1]) && WORD.test(l[i]);
+  return !inside(first, a) && !inside(last, b);
+}
+function find(text, line, within, column) {
+  const last = doc.lines.length, want = line ? doc.starts[line - 1] + (column ? squeeze(doc.lines[line - 1].slice(0, column - 1)).length : 0) : 0;
   const from = line && within ? doc.starts[Math.max(0, line - 1 - within)] : 0, to = line && within ? doc.starts[Math.min(last, line + within)] : doc.flat.length;
   const far = (i) => Math.abs(lineAt(i) - line);
-  const [at] = [want ? doc.flat.lastIndexOf(text, want) : -1, doc.flat.indexOf(text, want)].filter((i) => i >= from && i + text.length <= to).sort((x, y) => far(x) - far(y));
-  return at === undefined ? null : { from: lineAt(at), to: lineAt(at + text.length - 1) };
+  const [at] = [want ? doc.flat.lastIndexOf(text, want) : -1, doc.flat.indexOf(text, want)].filter((i) => i >= from && i + text.length <= to).sort((x, y) => far(x) - far(y) || Math.abs(x - want) - Math.abs(y - want));
+  if (at === undefined) return null;
+  const hit = spotAt(at, text);
+  if (column) return hit;
+  for (let i = at, n = 0; i >= 0 && i + text.length <= to && n < TRIES; i = doc.flat.indexOf(text, i + 1), n++) {
+    const spot = spotAt(i, text);
+    if (line && spot.from !== hit.from) break;
+    if (isWord(spot)) return spot;
+  }
+  return hit;
 }
 function placeOf(f) {
-  const line = f.line && Math.min(f.line, doc.lines.length), code = isMine(f) ? codeOf(f).replace(/…$/, '') : codeOf(f);
-  const text = squeeze(code), whole = text && find(text, line, text.length < SHORT && NEAR);
+  const line = f.line && Math.min(f.line, doc.lines.length), quote = isMine(f) ? f.quote.replace(/…$/, '') : f.quote ?? '';
+  const text = squeeze(quote), whole = text && find(text, line, text.length < SHORT && NEAR, f.column);
   if (whole) return whole;
-  // A changed excerpt: its longest line that is still close by.
-  const parts = line ? code.split('\n').map(squeeze).filter((l) => l.length >= SHORT && l !== text).sort((x, y) => y.length - x.length) : [];
+  // A changed quote: its longest line or sentence that is still close by.
+  const parts = line ? quote.split(/\n|(?<=[.:;!?])\s/).map(squeeze).filter((l) => l.length >= SHORT && l !== text).sort((x, y) => y.length - x.length) : [];
   for (const part of parts) { const at = find(part, line, AROUND); if (at) return { ...at, changed: true }; }
   return { from: line || 0, to: line || 0, gone: !!text || f.line > doc.lines.length };
 }
 function placed(f) {
-  const key = JSON.stringify([f.id, f.line, codeOf(f)]);
+  const key = JSON.stringify([f.id, f.line, f.column, f.quote]);
   if (!doc.places.has(key)) doc.places.set(key, placeOf(f));
   return doc.places.get(key);
 }
 function drawPath() {
   const ok = cur.file && doc?.lines;
-  $('file').innerHTML = cur.file ? `<button data-open title="Preview the file on the board"><bdi>${esc(relative(cur.file))}</bdi></button>${ok ? '<button data-reload title="Read the file again">Reload</button>' : ''}` : isAsk(cur) ? '' : 'No file';
+  $('file').innerHTML = cur.file ? `<button data-open title="Preview the file on the board"><bdi>${esc(relative(cur.file))}</bdi></button>${ok ? '<button data-reload title="Read the file again">Reload</button>' : ''}${ok && isMarkdown(doc.file) ? `<button data-preview aria-pressed="${showsPreview()}" title="Show the formatted text (P)">Preview</button>` : ''}` : isAsk(cur) ? '' : 'No file';
 }
 const el = (cls, text) => { const e = document.createElement('div'); e.className = cls; if (text) e.textContent = text; return e; };
 const columns = (l) => { let n = 0; for (let i = 0; i < l.length; i++) { const c = l.charCodeAt(i); n += c === 9 ? 4 - (n % 4) : c < 0x1100 ? 1 : 2; } return n; };
 function runs(places) {
   const cuts = new Set();
   for (let i = 1; i <= doc.lines.length; i += RUN) cuts.add(i);
-  for (const p of places) if (p.from) { cuts.add(p.from); cuts.add(p.to + 1); }
+  for (const p of places) if (p.from) { cuts.add(p.from); cuts.add(p.to + 1); cuts.add(endOf(p) + 1); }
   const at = [...cuts].filter((n) => n <= doc.lines.length).sort((a, b) => a - b);
   return at.map((from, i) => ({ from, to: (at[i + 1] ?? doc.lines.length + 1) - 1 }));
 }
 function build(places) {
+  doc.shown = showsPreview() ? { nodes: [], pos: [], off: [] } : null;
   const page = el('page'), col = el('col'), margin = el('margin'), digits = String(doc.lines.length).length;
   page.style.setProperty('--gut', `${digits * 8 + 36}px`);
-  page.style.minWidth = `calc(${doc.wide + digits + 2}ch + 60px + var(--mar))`;
-  notes.clear();
+  page.classList.toggle('wrap', doc.wrap); page.classList.toggle('prose', !!doc.shown);
+  if (!doc.wrap) page.style.minWidth = `calc(${doc.wide + digits + 2}ch + 60px + var(--mar))`;
+  notes.clear(); held = null; room = null;
   margin.append(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
   for (const p of places) { const n = el('note'); n.dataset.n = p.f.id; notes.set(p.f.id, { el: n, place: p }); margin.append(n); }
   page.append(col, margin);
-  const late = doc.lines.length > LATE;
-  segs = runs(places);
+  const late = !doc.wrap && doc.lines.length > LATE;
+  segs = doc.shown ? (doc.blocks ??= blocks()).map((b) => ({ ...b })) : runs(places);
   for (const s of segs) {
     s.el = el('seg');
     const n = s.to - s.from + 1;
-    s.el.append(el('ln', Array.from({ length: n }, (_, i) => s.from + i).join('\n')), (s.tx = el('code', `${doc.lines.slice(s.from - 1, s.to).join('\n')}\n`)));
-    s.el.style.containIntrinsicSize = `auto ${n * LINE}px`;
-    if (late) s.el.classList.add('late');
+    s.tx = el(doc.shown ? 'md' : 'code');
+    if (doc.shown) { s.tx.innerHTML = s.html; readWords(s); }
+    else if (doc.wrap) fill(s, doc.lines.slice(s.from - 1, s.to).map(esc));
+    else { s.tx.textContent = `${doc.lines.slice(s.from - 1, s.to).join('\n')}\n`; s.el.append(el('ln', Array.from({ length: n }, (_, i) => s.from + i).join('\n'))); }
+    s.el.append(s.tx);
+    if (late) { s.el.style.containIntrinsicSize = `auto ${n * LINE}px`; s.el.classList.add('late'); }
     s.el.seg = s;
     s.ids = places.filter((p) => p.from && p.from <= s.to && p.to >= s.from).map((p) => p.f.id);
+    findWords(s);
     col.append(s.el);
   }
   const box = el('doc'); box.tabIndex = -1; box.append(page);
   $('one').className = 'file'; $('one').replaceChildren(box);
   hidden ||= !scroller().clientHeight;
   seen.observe(scroller());
-  scroller().addEventListener('scroll', paint, { passive: true });
+  scroller().addEventListener('scroll', () => { hold(); paint(); }, { passive: true });
   if (late) requestIdleCallback(() => layOut(segs, 0));
+}
+// Both kinds of file hold the same text: each line and its line end.
+function fill(s, html) {
+  s.tx.innerHTML = doc.wrap ? html.map((l, i) => `<div class="l" data-l="${s.from + i}">${l}\n</div>`).join('') : `${html.join('\n')}\n`;
+}
+// The ranges of the quoted words in this piece, by note. The colors replace the text nodes, so they are found again after each `fill`.
+function findWords(s) {
+  s.words = new Map();
+  if (doc.shown) {
+    for (const id of s.ids) { const [at, end] = spanOf(notes.get(id).place); s.words.set(id, rangesOf(Math.max(s.first, charAt(at)), Math.min(s.last, charAt(end)) - 1)); }
+    return;
+  }
+  const quoted = s.ids.map((id) => notes.get(id).place).filter((p) => p.a !== undefined);
+  if (!quoted.length) return;
+  const nodes = [], walker = document.createTreeWalker(s.tx, NodeFilter.SHOW_TEXT);
+  for (let n, end = 0; (n = walker.nextNode()); ) nodes.push({ n, from: end, end: (end += n.length) });
+  const lines = [];
+  for (let line = s.from, at = 0; line <= s.to; at += doc.lines[line++ - 1].length + 1) lines.push(at);
+  for (const p of quoted) {
+    const ranges = [];
+    for (let line = Math.max(p.from, s.from); line <= Math.min(p.to, s.to); line++) {
+      const l = doc.lines[line - 1], at = lines[line - s.from];
+      const a = at + (line === p.from ? p.a : l.search(/\S/)), b = at + (line === p.to ? p.b : l.trimEnd().length);
+      if (a >= b || a < at) continue;
+      const start = nodes.find((x) => a < x.end), end = nodes.find((x) => b <= x.end);
+      const range = new Range(); range.setStart(start.n, a - start.from); range.setEnd(end.n, b - end.from);
+      ranges.push(range);
+    }
+    s.words.set(p.f.id, ranges);
+  }
+}
+// The part of `doc.flat` that a note is about: its words, or else its lines.
+const spanOf = (p) => (p.a === undefined ? [doc.starts[p.from - 1], doc.starts[p.to]] : [p.at, p.end]);
+// True for a note with no words to mark, so its line or its block is marked.
+const isBare = (p) => (doc.shown ? !wordsOf(p.f.id).length : p.a === undefined);
+const wordsOf = (id) => segs.flatMap((s) => s.words.get(id) ?? []);
+// The parts of a range that are not in the other one.
+function outside(r, cut) {
+  if (r.compareBoundaryPoints(Range.END_TO_START, cut) >= 0 || r.compareBoundaryPoints(Range.START_TO_END, cut) <= 0) return [r];
+  const before = r.cloneRange(), after = r.cloneRange();
+  before.setEnd(cut.startContainer, cut.startOffset); after.setStart(cut.endContainer, cut.endOffset);
+  return [before, after].filter((x) => !x.collapsed);
+}
+// Notes of one priority that overlap get different highlights, so the words they share are darker.
+function highlight() {
+  CSS.highlights.clear();
+  const ends = {}, open = wordsOf(cur.id), mine = notes.get(cur.id)?.place, [openAt, openEnd] = mine?.from ? spanOf(mine) : [0, 0];
+  for (const [id, { place: p }] of notes) {
+    if (isBare(p)) continue;
+    const kind = kindOf(p.f), on = id === cur.id, [at, end] = spanOf(p);
+    let lane = on ? 'open' : 'over';
+    if (!on && !isOver(p.f)) { const e = (ends[kind] ??= [0, 0, 0]); lane = Math.max(0, e.findIndex((last) => last <= at)); e[lane] = Math.max(e[lane], end); }
+    const name = `${kind}-${lane}`, h = CSS.highlights.get(name) ?? new Highlight();
+    h.priority = on ? 1 : 0;
+    for (const r of lane === 'over' && at < openEnd && end > openAt ? open.reduce((rs, cut) => rs.flatMap((x) => outside(x, cut)), wordsOf(id)) : wordsOf(id)) h.add(r);
+    CSS.highlights.set(name, h);
+  }
 }
 // A very large file opens with only its visible part laid out. The rest follows while the page is idle,
 // because a piece that is still late when the user scrolls to it is blank for a frame.
@@ -466,43 +612,87 @@ function drawMain() {
   if (doc?.file !== file || doc.root !== root() || doc.session !== state.sessionId) return void openFile(file);
   if (doc.error) return drawCard(f);
   if (!doc.lines) return;
-  const places = inDoc().map((x) => ({ f: x, ...placed(x) })).sort((a, b) => a.from - b.from || a.to - b.to);
-  const key = JSON.stringify(places.map((p) => [p.f.id, p.from, p.to]));
+  const places = inDoc().map((x) => ({ f: x, ...placed(x) }));
+  const key = JSON.stringify([showsPreview(), ...places.map((p) => [p.f.id, p.from, p.to, p.a, p.b])]);
   const fresh = doc.key !== key || !scroller(), at = scroller()?.scrollTop ?? 0;
   if (fresh) { build(places); doc.key = key; }
   for (const [k, p] of places.entries()) {
-    const n = notes.get(p.f.id).el, on = p.f.id === f.id, code = codeOf(p.f);
+    const n = notes.get(p.f.id).el, on = p.f.id === f.id, { quote } = p.f, whole = wholeOf(p.f), title = esc(titleOf(p.f).slice(0, 300));
     const moved = p.f.line && p.from !== p.f.line;
-    const place = p.gone || p.changed ? `<p class="warn">The text of this ${isMine(p.f) ? 'comment' : 'finding'} ${p.gone ? 'is no longer in the file' : 'has changed in the file'}.${p.f.line ? ` It was on line ${p.f.line}.` : ''}</p>${code ? `<pre>${esc(code)}</pre>` : ''}`
+    const place = p.gone || p.changed ? `<p class="warn">The text of this ${isMine(p.f) ? 'comment' : 'note'} ${p.gone ? 'is no longer in the file' : 'has changed in the file'}.${p.f.line ? ` It was on line ${p.f.line}.` : ''}</p>${quote ? `<pre>${esc(quote)}</pre>` : ''}`
       : moved ? `<p class="hint">Now on line ${p.from}, it was on line ${p.f.line}</p>` : '';
     n.className = `note ${kindOf(p.f)}${on ? ' on' : ''}`;
     notes.get(p.f.id).place = p;
-    n.innerHTML = on ? `<div class="open">${isMine(p.f) ? mineHtml(p.f, place) : bodyHtml(p.f, place)}</div>`
-      : `<button class="line${tagOf(p.f) ? ' set' : ''}" data-n="${esc(p.f.id)}" data-k="${k + 1}" title="${esc(titleOf(p.f).slice(0, 300))}"><span>${esc(titleOf(p.f).slice(0, 300))}</span>${tagOf(p.f)}</button>`;
+    n.innerHTML = on ? `<div class="open" style="--n: ${k + 1}">${isMine(p.f) ? mineHtml(p.f, place) : bodyHtml(p.f, place)}</div>`
+      : `<button class="line${tagOf(p.f) ? ' set' : ''}${isOver(p.f) ? ' over' : ''}" data-n="${esc(p.f.id)}" data-k="${k + 1}" title="${whole && `${whole}: `}${title}">${dotOf(p.f)}<span>${whole && `<small>${whole}</small>`}${title}</span>${tagOf(p.f)}</button>`;
   }
-  for (const s of segs) if (s.ids.length) {
-    const on = s.ids.includes(f.id);
-    s.el.className = `seg mark ${kindOf(on ? f : notes.get(s.ids[0]).place.f)}${on ? ' on' : ''}${s.el.classList.contains('late') ? ' late' : ''}`;
+  // Only a note without its words marks the line.
+  for (const s of segs) {
+    const ids = s.ids.filter((id) => isBare(notes.get(id).place));
+    if (!ids.length) continue;
+    const on = ids.includes(f.id);
+    s.el.className = `seg mark ${kindOf(on ? f : notes.get(ids[0]).place.f)}${on ? ' on' : ''}${s.el.classList.contains('late') ? ' late' : ''}`;
   }
+  highlight();
   layout();
   if (fresh) { scroller().scrollTop = at; paint(); }
+  hold();
   grown.disconnect(); grown.observe(notes.get(f.id).el);
 }
 
 const topOf = (e) => e.getBoundingClientRect().top;
 const PAD = 6;
-const lineY = (line) => PAD + (line - 1) * LINE;
+// A line that wraps has several rows, so its position is measured.
+const blockOf = (line) => segs.find((s) => s.to >= line);
+const lineEl = (line) => { const s = blockOf(line); return s.tx.children[line - s.from]; };
+const lineY = (line) => { if (doc.shown) return shownY(line); if (!doc.wrap) return PAD + (line - 1) * LINE + (room && line > room.line ? room.tall : 0); const l = lineEl(line); return l.offsetParent.offsetTop + l.offsetTop; };
 const lineTop = (line) => topOf(scroller().firstChild) + lineY(line);
-// Puts each note beside its line. The open one keeps its place, and the others move up or down to make room.
+function lineAtY(y) {
+  if (!doc.wrap) {
+    const end = room ? PAD + room.line * LINE : Infinity, at = y < end ? y : Math.max(end - (room.line ? 1 : 0), y - room.tall);
+    return Math.max(1, Math.min(doc.lines.length, Math.floor((at - PAD) / LINE) + 1));
+  }
+  const s = segs.findLast((g) => g.el.offsetTop <= y) ?? segs[0], ls = s.tx.children;
+  if (doc.shown) return s.from + lastWhere(s.to - s.from + 1, (i) => shownY(s.from + i) <= y + 1);
+  return s.from + lastWhere(ls.length, (i) => s.el.offsetTop + ls[i].offsetTop <= y);
+}
+// The top of the row with the first word of a note, or with its last word.
+function rowY(p, last) {
+  const line = last ? p.to : p.from, y = lineY(line);
+  if (!doc.wrap) return y;
+  const bare = isBare(p), l = doc.shown ? blockOf(line).el : lineEl(line);
+  if (bare) return !last ? y : (doc.shown ? l.offsetTop : y) + l.offsetHeight - LINE;
+  const words = wordsOf(p.f.id), r = last ? [...words.at(-1).getClientRects()].at(-1) : words[0].getClientRects()[0];
+  if (doc.shown) return middleY(r);
+  return y + Math.floor((r.top + r.height / 2 - topOf(l)) / LINE) * LINE;
+}
+// Puts each note beside its words. The open one keeps its place, and the others move up or down to make room.
 const NARROW = 760, GAP = 6;
+// In a narrow pane the open note lies between the lines: under its last line, or under the first one when it is about many lines.
+const endOf = (p) => (p.to - p.from < 8 ? p.to : p.from);
+let room = null;
+function makeRoom(open) {
+  const p = open?.place, line = p?.from ? endOf(p) : 0, tall = open ? open.el.offsetHeight + 12 : 0;
+  let e = segs[0].el, side = 'marginTop';
+  if (line) {
+    e = blockOf(line).el; side = 'marginBottom';
+    const words = doc.shown && !isBare(p) && wordsOf(p.f.id), li = words && words.at(line === p.to ? -1 : 0).startContainer.parentElement.closest('li');
+    if (li) { const under = li.querySelector(':scope > :is(ul, ol)'); e = under ?? li; if (under) side = 'marginTop'; }
+  }
+  if (room && (!open || room.e !== e || room.side !== side)) { room.e.style[room.side] = ''; room = null; }
+  if (!open) return;
+  if (room?.tall !== tall) e.style[side] = `${tall}px`;
+  room = { e, side, line, tall };
+}
 function layout() {
   const s = scroller(), open = notes.get(cur?.id); if (!s?.clientHeight || !open) return;
   const page = s.firstChild, narrow = document.body.clientWidth <= NARROW;
-  const all = [...notes.values()], want = all.map(({ place: p }) => (p.from ? lineY(p.from) : PAD)), tall = all.map((n) => n.el.offsetHeight);
+  makeRoom(narrow ? open : null);
+  const all = [...notes.values()], want = all.map(({ place: p }) => (p.from ? rowY(p) : PAD)), tall = all.map((n) => n.el.offsetHeight);
   const top = [...want], on = all.indexOf(open);
   if (narrow) {
-    const { from, to } = open.place;
-    top[on] = from ? lineY((to - from < 8 ? to : from) + 1) + 4 : PAD;
+    const r = room.e.getBoundingClientRect();
+    top[on] = (room.side === 'marginTop' ? r.top - room.tall : r.bottom) - topOf(page) + 4;
     let free = 0;
     for (let i = 0; i < all.length; i++) if (i !== on) { top[i] = Math.max(want[i], free); free = top[i] + tall[i] + 2; }
   } else {
@@ -533,18 +723,30 @@ function reveal() {
   const n = notes.get(cur?.id), s = scroller(); if (!n || !s) return;
   const box = s.getBoundingClientRect(), card = n.el.getBoundingClientRect();
   hidden = !box.height;
-  const lines = n.place.from ? lineTop(n.place.from) - box.height * .2 : card.top;
+  const lines = n.place.from ? topOf(s.firstChild) + rowY(n.place) - box.height * .2 : card.top;
   s.scrollTop += Math.max(lines, Math.min(card.bottom + 12 - box.bottom, card.top - LINE * 2) + box.top) - box.top;
   s.scrollLeft = 0;
 }
+// What keeps its height on the screen when a new width wraps the text again: the open note, or the top line when the note is not on the screen.
+let held = null;
+function hold() {
+  const s = scroller(); if (!s?.clientHeight || (held && held.wide !== s.clientWidth)) return;
+  const p = notes.get(cur?.id)?.place, y = p?.from ? rowY(p) - s.scrollTop : -1, line = y >= 0 && y < s.clientHeight ? null : lineAtY(s.scrollTop);
+  held = { wide: s.clientWidth, line, top: line && !s.scrollTop, y: line ? lineY(line) - s.scrollTop : y };
+}
+function putBack(h) {
+  scroller().scrollTop = h.top ? 0 : (h.line ? lineY(h.line) : rowY(notes.get(cur.id).place)) - h.y;
+  held = null; hold(); paint();
+}
+function rewrap() { const s = scroller(); if (held && s?.clientHeight && held.wide !== s.clientWidth) putBack(held); }
 // The board keeps a page loaded while another tab hides it, and a page without a size cannot scroll.
-const seen = new ResizeObserver(([e]) => { layout(); if (hidden && e.contentRect.height) reveal(); });
+const seen = new ResizeObserver(([e]) => { layout(); rewrap(); if (hidden && e.contentRect.height) reveal(); });
 
 // Colors come from the highlight.js build that the board itself loads. It runs in a worker, because a very large file takes about 0.3 s.
 // Without a network the text stays plain.
 const HLJS = 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.12.0/build/highlight.min.js';
 const HLJS_HASH = 'sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix';
-const LANG = { jsonc: 'json', csproj: 'xml', props: 'xml', targets: 'xml', slnx: 'xml', cshtml: 'xml', vue: 'xml', svelte: 'xml', bash_profile: 'bash', bashrc: 'bash' };
+const LANG = { mdx: 'markdown', jsonc: 'json', csproj: 'xml', props: 'xml', targets: 'xml', slnx: 'xml', cshtml: 'xml', vue: 'xml', svelte: 'xml', bash_profile: 'bash', bashrc: 'bash' };
 const MAX_WIDE = 5000, AHEAD = 100;
 function inWorker() {
   onmessage = ({ data: { n, text, lang } }) => {
@@ -569,21 +771,137 @@ async function startPainter() {
 }
 async function colorize(d) {
   if (d.wide > MAX_WIDE) return;
-  const ext = d.file.split('/').at(-1).split('.').at(-1).toLowerCase();
+  const ext = kindOfFile(d.file);
   d.asked = ++asked;
   try { (await (painter ??= startPainter())).postMessage({ n: d.asked, text: d.lines.join('\n'), lang: LANG[ext] ?? ext }); } catch { painter = null; }
 }
 // Colors only the runs near the screen: spans for a whole large file would make each layout slow.
 function paint() {
-  const s = scroller(); if (!doc?.colors || !s?.clientHeight || s.classList.contains('selecting')) return;
-  const from = s.scrollTop / LINE - AHEAD, to = (s.scrollTop + s.clientHeight) / LINE + AHEAD, sel = getSelection();
-  for (const g of segs) {
-    if (g.painted || g.to < from || g.from > to) continue;
-    // New nodes would drop the user's selection.
-    if (!sel.isCollapsed && sel.containsNode(g.tx, true)) continue;
-    g.tx.innerHTML = `${doc.colors.slice(g.from - 1, g.to).join('\n')}\n`;
-    g.painted = true;
+  const s = scroller(); if (!doc?.colors || doc.shown || !s?.clientHeight || s.classList.contains('selecting')) return;
+  const top = lineAtY(s.scrollTop), from = top - AHEAD, to = lineAtY(s.scrollTop + s.clientHeight) + AHEAD, sel = getSelection();
+  // New nodes would drop the user's selection.
+  const near = segs.filter((g) => !g.painted && g.to >= from && g.from <= to && (sel.isCollapsed || !sel.containsNode(g.tx, true)));
+  if (!near.length) return;
+  const color = () => { for (const g of near) { fill(g, doc.colors.slice(g.from - 1, g.to)); g.painted = true; findWords(g); } };
+  // Bold text can wrap at another word.
+  if (doc.wrap) { steady(null, top, color); layout(); } else color();
+  if (near.some((g) => g.words.size)) highlight();
+}
+
+// The preview of a Markdown file. Each of its words knows its place in `doc.flat`, so notes, marks and comments work as in the source.
+const LIBS = [
+  ['https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js', 'sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+'],
+  ['https://cdn.jsdelivr.net/npm/dompurify@3.4.16/dist/purify.min.js', 'sha384-a7SzOxErzJ3ZpQz0zJ32d67dSitNzPcbfybc/ykU9KJhMgZkwqfSxlhhdJRS+XGL'],
+];
+// The file is not trusted: no element that loads something, takes input or can pass for a control of this page.
+const CLEAN = { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false, ADD_ATTR: ['data-s'], FORBID_ATTR: ['id', 'name', 'class', 'style', 'background'], FORBID_TAGS: ['style', 'form', 'button', 'input', 'textarea', 'select', 'img', 'picture', 'source', 'video', 'audio', 'track', 'dialog'] };
+let preview = localStorage.getItem('preview') === 'on', markdown = null, loading = null;
+const isMarkdown = (file) => ['md', 'markdown'].includes(kindOfFile(file));
+const showsPreview = () => preview && !!markdown && isMarkdown(doc.file);
+const loadMarkdown = () => (loading ??= Promise.all(LIBS.map(([src, integrity]) => new Promise((done, fail) => {
+  document.head.append(Object.assign(document.createElement('script'), { src, integrity, crossOrigin: 'anonymous', onload: done, onerror: fail }));
+}))).then(() => {
+  DOMPurify.setConfig(CLEAN);
+  const { Renderer, Marked } = marked, tie = (kind, tag) => function (t) { const html = Renderer.prototype[kind].call(this, t); return t.start === undefined ? html : `<${tag} data-s="${t.start}">${html}</${tag}>`; };
+  markdown = new Marked({ renderer: { text: tie('text', 'span'), codespan: tie('codespan', 'span'), code: tie('code', 'div'), checkbox: ({ checked }) => (checked ? '☑ ' : '☐ '), image: ({ text }) => `[image: ${esc(text)}]` } });
+}, () => { loading = null; }));
+async function togglePreview() {
+  if (!doc?.lines || !isMarkdown(doc.file)) return;
+  preview = !showsPreview();
+  if (preview) await loadMarkdown();
+  if (preview && !markdown) { preview = false; result = 'The preview needs a network connection'; return drawSend(); }
+  localStorage.setItem('preview', preview ? 'on' : 'off');
+  if (!doc?.lines || !scroller()) return;
+  hold();
+  const place = held;
+  redraw(drawMain);
+  if (place && scroller()) putBack(place);
+}
+// The blocks of the file, each with its lines and its clean HTML.
+function blocks() {
+  const text = doc.lines.join('\n'), front = /^---\n[\s\S]*?\n---(?=\n|$)/.exec(text)?.[0] ?? '';
+  const tokens = [...(front ? [{ type: 'code', raw: front, text: front }] : []), ...markdown.lexer(text.slice(front.length))].filter((t) => t.type !== 'space');
+  // A token inside a quote has lost the `>` of its lines, so the search leaves out every `>`.
+  const strip = (s) => squeeze(s).replaceAll('>', ''), plain = doc.flat.replaceAll('>', ''), at = new Uint32Array(plain.length + 1);
+  for (let i = 0, n = 0; i < doc.flat.length; i++) if (doc.flat[i] !== '>') at[n++] = i;
+  const locate = (list, from, end) => {
+    for (const t of list) {
+      const raw = strip(t.raw), i = plain.indexOf(raw, from);
+      if (!raw || i < 0 || i + raw.length > end) continue;
+      const kids = t.type === 'table' ? [t.header, ...t.rows].flat().flatMap((c) => c.tokens) : t.tokens ?? t.items;
+      t.first = at[i];
+      if (kids) locate(kids, i, i + raw.length);
+      else {
+        const fence = t.type === 'code' && /^\s*(`{3,}|~{3,}).*/.exec(t.raw)?.[0], start = plain.indexOf(strip(t.text ?? ''), i + strip(fence || '').length);
+        if (start >= i && start < i + raw.length) t.start = at[start];
+      }
+      from = i + raw.length;
+    }
+  };
+  locate(tokens, 0, plain.length);
+  const list = [];
+  for (const t of tokens) {
+    const from = t.first === undefined ? 0 : lineAt(t.first), html = DOMPurify.sanitize(markdown.parser([t])), last = list.at(-1);
+    if (last && from <= last.from) last.html += html; else list.push({ from: last ? from : 1, html });
   }
+  if (!list.length) list.push({ from: 1, html: '' });
+  list.forEach((b, i) => { b.to = (list[i + 1]?.from ?? doc.lines.length + 1) - 1; });
+  return list;
+}
+// Adds the characters of a block to `doc.shown`: `pos` is the place in `doc.flat`, and `off` the offset in the text node.
+function readWords(s) {
+  const { nodes, pos, off } = doc.shown, walker = document.createTreeWalker(s.tx, NodeFilter.SHOW_TEXT);
+  s.first = pos.length;
+  let span = null, at = 0;
+  for (let n; (n = walker.nextNode()); ) {
+    const own = n.parentElement.closest('[data-s]'); if (!own) continue;
+    if (own !== span) { span = own; at = +own.dataset.s; }
+    const first = pos.length, inCode = !!n.parentElement.closest('code');
+    for (let i = 0; i < n.length; i++) {
+      const c = n.data[i]; if (c === '>' || /\s/.test(c)) continue;
+      while (doc.flat[at] === '>') at++;
+      const entity = !inCode && doc.flat[at] === '&' && (c === '&' ? /^&(amp|#38|#x26);/i : /^&#?\w+;/).exec(doc.flat.slice(at, at + 40))?.[0];
+      if (doc.flat[at] !== c && !entity) continue;
+      pos.push(at); off.push(i); at += entity ? entity.length : 1;
+    }
+    if (pos.length > first) nodes.push({ n, first });
+  }
+  s.last = pos.length;
+}
+// The first shown character at this place of `doc.flat` or after it.
+const charAt = (at) => { const { pos } = doc.shown; return pos[0] < at ? lastWhere(pos.length, (i) => pos[i] < at) + 1 : 0; };
+function rangesOf(i, j) {
+  if (i > j) return [];
+  const { nodes, off } = doc.shown, nodeOf = (c) => lastWhere(nodes.length, (k) => nodes[k].first <= c), from = nodeOf(i), to = nodeOf(j);
+  return nodes.slice(from, to + 1).map(({ n }, k) => { const range = new Range(); range.setStart(n, k ? 0 : off[i]); range.setEnd(n, from + k === to ? off[j] + 1 : n.length); return range; });
+}
+// The top of a row of the usual height around this rectangle.
+const middleY = (r) => r.top + r.height / 2 - topOf(scroller().firstChild) - LINE / 2;
+// The height of a line. A line that shows nothing, such as the one below a table head, has the height of the next one in its block.
+function shownY(line) {
+  const s = blockOf(line), c = charAt(doc.starts[line - 1]);
+  if (c < s.last) return middleY(rangesOf(c, c)[0].getBoundingClientRect());
+  return s.el.offsetTop + (line === s.from ? 0 : s.el.offsetHeight);
+}
+function selectedInPreview(range) {
+  const { nodes, pos, off } = doc.shown, hit = [];
+  nodes.forEach(({ n, first }, k) => {
+    if (!range.intersectsNode(n)) return;
+    const from = n === range.startContainer ? range.startOffset : 0, to = n === range.endContainer ? range.endOffset : n.length;
+    for (let i = first; i < (nodes[k + 1]?.first ?? pos.length); i++) if (off[i] >= from && off[i] < to) hit.push(i);
+  });
+  if (!hit.length) return null;
+  const i = hit[0], j = hit.at(-1), { from, to, a, b } = spotAt(pos[i], doc.flat.slice(pos[i], pos[j] + 1));
+  const lines = doc.lines.slice(from - 1, to); lines.push(lines.pop().slice(0, b)); lines[0] = lines[0].slice(a);
+  return { line: from, column: a + 1, quote: lines.join('\n'), r: rangesOf(j, j)[0] };
+}
+const isAbsolute = (file) => /^([a-z]:|\/)/i.test(file);
+const openOnBoard = (file) => parent.postMessage({ type: 'cck-addon:open', path: isAbsolute(file) || !root() ? file : `${root()}/${file}` }, '*');
+function follow(href) {
+  if (/^https?:/i.test(href)) return void window.open(href, '_blank', 'noopener');
+  let file = href.replace(/[?#].*/, ''); if (!file || /^\w{2,}:/.test(file)) return;
+  if (!isAbsolute(file)) file = new URL(file, `http://x/${doc.file}`).pathname.slice(1);
+  try { openOnBoard(decodeURIComponent(file)); } catch { openOnBoard(file); }
 }
 
 // The user's own comments
@@ -592,23 +910,26 @@ function selected() {
   const sel = getSelection(); if (sel.isCollapsed || !sel.rangeCount || !scroller()) return null;
   const range = sel.getRangeAt(0), page = scroller();
   if (!page.contains(range.startContainer) || !page.contains(range.endContainer)) return null;
+  if (doc.shown) return selectedInPreview(range);
   const parts = segs.filter((s) => range.intersectsNode(s.tx)).map((s) => {
     const r = document.createRange(); r.selectNodeContents(s.tx);
     const lead = r.cloneRange();
     if (s.tx.contains(range.startContainer)) { r.setStart(range.startContainer, range.startOffset); lead.setEnd(range.startContainer, range.startOffset); } else lead.collapse(true);
     if (s.tx.contains(range.endContainer)) r.setEnd(range.endContainer, range.endOffset);
-    return { s, r, text: r.toString(), line: s.from + lead.toString().split('\n').length - 1 };
+    const before = lead.toString().split('\n');
+    return { s, r, text: r.toString(), line: s.from + before.length - 1, column: before.at(-1).length };
   }).filter((p) => p.text.trim());
   if (!parts.length) return null;
   const text = parts.map((p) => p.text).join(''), lead = /^\s*\n/.exec(text)?.[0] ?? '';
-  return { line: parts[0].line + lead.split('\n').length - 1, quote: text.slice(lead.length).trimEnd(), r: parts.at(-1).r };
+  const skipped = lead.split('\n').length - 1, quote = text.slice(lead.length).trimEnd();
+  return { line: parts[0].line + skipped, column: (skipped ? 0 : parts[0].column) + quote.search(/\S/) + 1, quote, r: parts.at(-1).r };
 }
-function comment({ line, quote }) {
+function comment({ line, column, quote }) {
   const file = doc.file, id = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   leave();
-  drafts.comments.push({ id, file, line, quote: quote.length > MAX_QUOTE ? `${quote.slice(0, MAX_QUOTE - 1)}…` : quote, comment: '' });
+  drafts.comments.push({ id, file, line, column, quote: quote.length > MAX_QUOTE ? `${quote.slice(0, MAX_QUOTE - 1)}…` : quote, comment: '' });
   getSelection().removeAllRanges(); $('pick')?.remove();
-  collect(); cur = findings.find((f) => f.id === id); result = '';
+  collect(); cur = entries.find((f) => f.id === id); result = '';
   steady(null, line, draw); nearest(); showRow(); $('note').focus({ preventScroll: true });
 }
 // Drops the comment the user opened but did not write.
@@ -620,22 +941,22 @@ function leave() {
 }
 function drop() {
   const { id, line, file } = cur;
-  const next = inDoc().filter((f) => f.id !== id).sort((a, b) => Math.abs(a.line - line) - Math.abs(b.line - line))[0] ?? findings.find((f) => f.id !== id && f.file && relative(f.file) === file);
+  const next = inDoc().filter((f) => f.id !== id).sort((a, b) => Math.abs(a.line - line) - Math.abs(b.line - line))[0] ?? entries.find((f) => f.id !== id && f.file && relative(f.file) === file);
   drafts.comments = drafts.comments.filter((c) => c.id !== id);
-  save(); collect(); cur = findings.find((f) => f.id === next?.id) ?? ordered()[0]; result = '';
+  save(); collect(); cur = entries.find((f) => f.id === next?.id) ?? reading()[0]; result = '';
   steady(null, line, draw);
 }
 
 function collect() {
   const { data, requests } = state.record;
   const solved = (id) => (Object.hasOwn(data?.solved ?? {}, id) ? data.solved[id] : undefined);
-  findings = Object.entries(requests).map(([id, r]) => ({ round: 1, ...r.data, id, input: r.input, state: r.state, answer: r.response?.data, solved: solved(id) }));
+  entries = Object.entries(requests).filter(([, r]) => INPUTS.includes(r.input)).map(([id, r]) => ({ round: 1, ...r.data, id, input: r.input, state: r.state, answer: r.response?.data, solved: solved(id) }));
   const mine = (c, at) => ({ ...c, input: 'comment', state: at, solved: solved(c.id) });
-  findings.push(...sentComments().map((c) => mine(c, 'sent')), ...drafts.comments.map((c) => mine(c, 'draft')));
-  if (dropped) findings = findings.filter((f) => (isMine(f) ? !dropped.comments.includes(f.id) : !Object.hasOwn(dropped.seen, f.id)));
+  entries.push(...sentComments().map((c) => mine(c, 'sent')), ...drafts.comments.map((c) => mine(c, 'draft')));
+  if (dropped) entries = entries.filter((f) => (isMine(f) ? !dropped.comments.includes(f.id) : !Object.hasOwn(dropped.seen, f.id)));
 }
 function draw() {
-  $('title').textContent = state.record.data?.title || 'Review'; $('sum').textContent = summary();
+  $('title').textContent = state.record.data?.title || 'Review';
   const rs = rounds();
   $('rounds').innerHTML = rs.length > 1 ? rs.map((r) => `<button data-r="${r}" aria-pressed="${r === round}">Round ${r}</button>`).join('') : '';
   drawList(); drawMain();
@@ -658,11 +979,11 @@ function open(next) {
   state = next;
   if (next.record.rev) load();
   loadDropped(); collect();
-  if (!findings.some((f) => !isMine(f))) return drawStart();
+  if (!entries.some((f) => !isMine(f))) return drawStart();
   $('drop').hidden = false;
   document.body.classList.remove('blank');
   const last = rounds().at(-1), same = was?.key === store() && was.title === next.record.data?.title && was.last === last;
-  if (!same) { round = last; result = ''; }
+  if (!same) { round = last; result = ''; spots.clear(); }
   cur = found().find((f) => same && f.id === was.cur?.id) || first();
   const kept = same && cur.id === was.cur.id;
   if (kept) steady(cur.id, cur.line, () => redraw()); else { redraw(); reveal(); }
@@ -687,12 +1008,12 @@ function listOpen(yes) {
 const showRow = () => document.querySelector('.row[aria-current=true]')?.scrollIntoView({ block: 'nearest' });
 function select(id, inPlace) {
   if (cur.id !== id) leave();
-  cur = findings.find((f) => f.id === id);
+  cur = entries.find((f) => f.id === id);
   if (inPlace) { steady(id, cur.line, draw); nearest(); } else { draw(); reveal(); }
   showRow();
 }
 function step(n) {
-  const o = $('list').hidden ? reading() : ordered(), i = o.findIndex((f) => f.id === cur.id);
+  const o = reading(), i = o.findIndex((f) => f.id === cur.id);
   select(o[Math.max(0, Math.min(o.length - 1, i + n))].id);
 }
 const SENT = { terminal: 'In the terminal: press Enter there to send it' };
@@ -711,9 +1032,17 @@ document.addEventListener('click', (e) => {
   if (b?.id === 'undrop') { localStorage.removeItem(dropKey()); return open(state); }
   if (!cur) return;
   if (!$('list').hidden && !e.target.closest('#list, .go')) listOpen(false);
+  const link = e.target.closest('.md a');
+  if (link) { e.preventDefault(); return follow(link.getAttribute('href') ?? ''); }
   if (!b) {
-    const ids = e.target.closest('.seg')?.seg.ids;
-    if (ids?.length && !ids.includes(cur.id) && getSelection().isCollapsed) select(ids[0], true);
+    const s = e.target.closest('.seg')?.seg;
+    if (!s || !getSelection().isCollapsed) return;
+    const hit = (r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 3 && e.clientY <= r.bottom + 3;
+    const size = (id) => { const p = notes.get(id).place; return p.a === undefined ? Infinity : p.end - p.at; };
+    const ids = s.ids.filter((id) => isBare(notes.get(id).place) || s.words.get(id).some((r) => [...r.getClientRects()].some(hit))).sort((a, b) => size(a) - size(b));
+    // A second click on words that notes share goes to the next note.
+    const next = ids[(ids.indexOf(cur.id) + 1) % ids.length];
+    if (next && next !== cur.id) select(next, true);
     return;
   }
   const d = b.dataset;
@@ -726,10 +1055,9 @@ document.addEventListener('click', (e) => {
   else if (d.o) pick(d.o);
   else if (d.r) { leave(); round = +d.r; cur = first(); draw(); reveal(); }
   else if ('drop' in d) drop();
+  else if ('preview' in d) togglePreview();
   else if ('reload' in d) openFile(relative(cur.file), true);
-  else if ('open' in d) {
-    parent.postMessage({ type: 'cck-addon:open', path: /^([a-z]:|\/)/i.test(cur.file) || !root() ? cur.file : `${root()}/${cur.file}` }, '*');
-  }
+  else if ('open' in d) openOnBoard(cur.file);
   else if (b.id === 'plus') comment({ line: +d.line, quote: doc.lines[d.line - 1] });
   else if (b.id === 'pick') { const s = selected(); if (s) comment(s); }
   else if (b.id === 'send') send();
@@ -742,7 +1070,7 @@ document.addEventListener('mousemove', (e) => {
   if (e.buttons || e.target.id === 'plus') return;
   const s = e.target.closest?.('.seg')?.seg;
   if (!s) return $('plus')?.remove();
-  const line = Math.min(s.to, s.from + Math.max(0, Math.floor((e.clientY - topOf(s.el)) / LINE)));
+  const line = lineAtY(e.clientY - topOf(scroller().firstChild));
   if ($('plus')?.dataset.line === String(line)) return;
   const b = floating('plus', '');
   b.title = 'Comment here'; b.dataset.line = line;
@@ -779,6 +1107,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (!$('list').hidden && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); listOpen(false); }
+  else if (e.key === 'p') { e.preventDefault(); togglePreview(); }
   else if (e.key === 'l') { e.preventDefault(); listOpen($('list').hidden); }
   else if (isAsk(cur) && /^[1-6]$/.test(e.key)) { e.preventDefault(); pick(e.key - 1); }
   else if (KEY[e.key]) { e.preventDefault(); decide(KEY[e.key]); }
