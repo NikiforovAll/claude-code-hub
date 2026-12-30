@@ -5,6 +5,9 @@ const TAG_CHARS = String.raw`[^\u2000-\u206F\u2E00-\u2E7F'!"#$%&()*+,.:;<=>?@^\x
 export const TAG = new RegExp(`(?<=^|\\s)#(${TAG_CHARS})`, 'gu');
 export const isTag = (name) => /[^\d]/.test(name);
 
+// The id of a block, `^id`, at the end of its text or on a line of its own.
+export const BLOCK_ID = /(^|\s|\])\^([A-Za-z0-9-]{1,200})[ \t]*$/;
+
 export const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -13,6 +16,7 @@ export const plainLine = (line) => plainText(line.replace(MARKERS, ''));
 export const plainText = (text) =>
   text
     .replace(/%%.*?%%/g, '')
+    .replace(/\[\^[^\]\s]{1,200}\]/g, '')
     .replace(/!?\[\[([^[\]]{1,1000})\]\]/g, (_, inner) => splitWikilink(inner).text || inner)
     .replace(/!?\[([^[\]]{0,1000})\]\([^()\s]{0,1000}\)/g, '$1')
     .replace(/(\*\*|__|~~|==|`)/g, '')

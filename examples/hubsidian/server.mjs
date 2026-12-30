@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
-import { IMAGE_TYPES, extName, isImage } from './plugin/plugins/hubsidian/lib/links.mjs';
+import { extName, typeOf } from './plugin/plugins/hubsidian/lib/links.mjs';
 import { fileIn, readNote } from './plugin/plugins/hubsidian/lib/files.mjs';
 import { search } from './plugin/plugins/hubsidian/lib/search.mjs';
 import { fail, vaultOf } from './vaults.mjs';
@@ -12,10 +12,12 @@ import { fail, vaultOf } from './vaults.mjs';
 const port = Number(process.env.PORT) || 4173;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
-const OWN = /^\/(?:index\.html|cck-addon\.js|(?:app|vendor|plugin\/plugins\/hubsidian\/lib)\/[a-z0-9.-]+\.(?:mjs|js|css))$/i;
-const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css' };
-const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https:; font-src 'self' data:; frame-src 'none'; base-uri 'none'; form-action 'none'";
+const OWN = /^\/(?:index\.html|cck-addon\.js|(?:app|vendor|plugin\/plugins\/hubsidian\/lib)\/[a-z0-9.-]+\.(?:mjs|js|css)|vendor\/katex\/(?:katex\.min\.(?:js|css)|fonts\/[a-z0-9_-]+\.woff2))$/i;
+const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
+const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https:; media-src 'self'; font-src 'self' data:; frame-src 'self'; base-uri 'none'; form-action 'none'";
 const FILE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+// A browser shows no PDF in a sandbox. Its viewer runs nothing of this origin.
+const PDF_CSP = "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'";
 const compress = promisify(gzip);
 
 const row = ({ path: file, name, description, tags, error }) => ({ path: file, name, description, tags, error });
@@ -23,7 +25,7 @@ const row = ({ path: file, name, description, tags, error }) => ({ path: file, n
 // A route gives the JSON to send, or writes the response itself.
 const routes = {
   events,
-  image,
+  file,
   async note({ vault, params }) {
     await vault.listed;
     const name = params.get('path') ?? '';
@@ -63,26 +65,44 @@ async function events({ vault, req, res }) {
   if (req.destroyed) leave();
 }
 
-async function image({ vault, params, res }) {
+// The bytes that a `Range` header asks for, as {start, end}. Null when there are none, undefined without a usable header.
+function rangeOf(header, size) {
+  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(header ?? '') ?? [];
+  if (!from && !to) return undefined;
+  const start = from ? Number(from) : Math.max(0, size - Number(to));
+  const end = from && to ? Math.min(Number(to), size - 1) : size - 1;
+  return start <= end ? { start, end } : null;
+}
+
+async function file({ vault, params, req, res }) {
   const name = params.get('path') ?? '';
-  if (!isImage(name)) throw fail(415, 'type');
-  const file = await fileIn(vault.root, name);
-  if (!file) throw fail(404, 'file');
-  const handle = await fs.promises.open(file);
+  const type = typeOf(name);
+  if (!type) throw fail(415, 'type');
+  const real = await fileIn(vault.root, name);
+  if (!real) throw fail(404, 'file');
+  const handle = await fs.promises.open(real);
   const stat = await handle.stat();
   if (!stat.isFile()) {
     await handle.close();
     throw fail(404, 'file');
   }
-  res.writeHead(200, {
-    'Content-Type': IMAGE_TYPES[extName(name)],
-    'Content-Length': stat.size,
+  const range = rangeOf(req.headers.range, stat.size);
+  if (range === null) {
+    await handle.close();
+    res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` }).end();
+    return;
+  }
+  res.writeHead(range ? 206 : 200, {
+    'Content-Type': type,
+    'Content-Length': range ? range.end - range.start + 1 : stat.size,
+    ...(range && { 'Content-Range': `bytes ${range.start}-${range.end}/${stat.size}` }),
+    'Accept-Ranges': 'bytes',
     'Cache-Control': 'no-store',
-    'Content-Security-Policy': FILE_CSP,
+    'Content-Security-Policy': type === 'application/pdf' ? PDF_CSP : FILE_CSP,
     'X-Content-Type-Options': 'nosniff',
     'Cross-Origin-Resource-Policy': 'same-origin',
   });
-  const stream = handle.createReadStream();
+  const stream = handle.createReadStream(range);
   stream.on('error', () => res.destroy());
   res.on('close', () => stream.destroy());
   stream.pipe(res);
@@ -90,7 +110,7 @@ async function image({ vault, params, res }) {
 
 const server = http.createServer(async (req, res) => {
   const send = async (status, type, body, etag) => {
-    const zip = body.length > 4096 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
+    const zip = type !== TYPES.woff2 && body.length > 4096 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
     const bytes = zip ? await compress(body, { level: 1 }) : body;
     res
       .writeHead(status, {

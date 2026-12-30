@@ -1,10 +1,10 @@
 import { baseName, createResolver, dirName, findTarget, indexOf, isNote, noteName } from '../plugin/plugins/hubsidian/lib/links.mjs';
 import { escapeRegExp, plainLine, plural } from '../plugin/plugins/hubsidian/lib/text.mjs';
-import { events, get, imageChanged, obsidianUrl, root } from './api.mjs';
+import { events, fileChanged, get, obsidianUrl, root } from './api.mjs';
 import { setUpComments } from './comments.mjs';
 import { esc } from './markdown.mjs';
 import { setUpOutline } from './outline.mjs';
-import { buildFile, buildNote, buildSource, drawDiagrams } from './page.mjs';
+import { buildFile, buildNote, buildSource, drawDiagrams, playersIn, startPlayers } from './page.mjs';
 import { setUpPanel, setUpRows } from './panel.mjs';
 import { memoryOf, read, write } from './storage.mjs';
 import { createTrail } from './trail.mjs';
@@ -150,7 +150,7 @@ async function runSearch() {
 
 // The elements of the note with their line in the file, without those of the notes embedded in it.
 function* ownLines() {
-  for (const el of page.querySelectorAll('[data-line]')) if (el.closest('[data-note]') === page) yield [Number(el.dataset.line), el];
+  for (const el of inOwnNote(page, '[data-line]')) yield [Number(el.dataset.line), el];
 }
 const elementsOf = () => new Map(ownLines());
 
@@ -170,10 +170,16 @@ function lineEl(line) {
   return best;
 }
 
-const lineOf = ({ sub, line }) => (sub ? findTarget(note, sub)?.line : line);
-function goTo(target) {
-  const el = lineEl(lineOf(target));
-  if (!el) return;
+const targetOf = ({ sub, line }) => (sub ? findTarget(note, sub) : { line });
+// The matches in a note, without those in the notes that are embedded in it.
+const inOwnNote = (root, selector) => [...root.querySelectorAll(selector)].filter((el) => el.closest('[data-note]') === root);
+function goTo(place) {
+  const target = targetOf(place);
+  const [block] = target?.block ? inOwnNote(page, `[data-block="${target.block}"]`) : [];
+  const el = block ?? lineEl(target?.line);
+  if (el) reveal(el);
+}
+function reveal(el) {
   for (let fold = el.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true;
   el.scrollIntoView({ block: 'start' });
   el.classList.remove('flash');
@@ -244,7 +250,7 @@ function travel(step) {
 // Goes to a note, or to a place in the open one. `entry` is the step of the trail to go to; without it this is a new step.
 async function navigate(path, { sub = '', line = 0, entry = null } = {}) {
   const here = path === open && !page.hidden;
-  const to = here && note ? lineOf({ sub, line }) : 0;
+  const to = here && note ? targetOf({ sub, line })?.line : 0;
   if (!here || (to && $('all') && to > Math.max(...elementsOf().keys()))) {
     const mine = { entry };
     going = mine;
@@ -261,7 +267,7 @@ async function navigate(path, { sub = '', line = 0, entry = null } = {}) {
     if (entry.place) comeBack(entry.place);
   } else {
     trail.push(path);
-    goTo({ line: to });
+    goTo({ sub, line: to });
   }
   drawTrail();
 }
@@ -307,7 +313,7 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
       if (turn !== opening) return;
       asSource = source && !next.error;
       built = asSource ? buildSource(next, { all }) : await buildNote(next, resolve, { all });
-    } else built = { dom: buildFile(path), parts: new Set([path]) };
+    } else built = { dom: buildFile(path, sub), parts: new Set([path]) };
   } catch (e) {
     if (turn === opening) fail(e);
     return;
@@ -344,7 +350,9 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
   $('source').hidden = !note || !!note.error;
   $('source').setAttribute('aria-pressed', source);
   $('headings').hidden = !note;
+  const players = keep ? playersIn(page) : undefined;
   page.replaceChildren(built.dom);
+  startPlayers(page, players);
   if (switched) scrollToLine(top);
   else if (keep) restore(was);
   else main.scrollTop = 0;
@@ -415,7 +423,7 @@ async function updateNote({ changed, moved }, rows) {
 }
 
 async function update({ changed, moved }) {
-  for (const path of changed) if (!isNote(path)) imageChanged(path);
+  for (const path of changed) if (!isNote(path)) fileChanged(path);
   if (moved) {
     try {
       files = new Set(await get('files'));
@@ -471,12 +479,16 @@ function listen() {
 let stream = listen();
 
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('a, button');
+  const a = e.target.closest('a, button, .internal-link[data-path]');
   if (!a) return;
   if (a.id === 'retry') {
     stream.close();
     stream = listen();
     refresh();
+  } else if (a.dataset.noteRef || a.dataset.noteUse) {
+    e.preventDefault();
+    const { noteRef, noteUse } = a.dataset;
+    reveal(inOwnNote(a.closest('[data-note]'), noteRef ? `[data-note-text="${noteRef}"]` : `[data-note-ref="${noteUse}"]`)[0]);
   } else if (a.id === 'all') redraw({ whole: true });
   else if (a.dataset.tag !== undefined || a.closest('#filter')) {
     e.preventDefault();
@@ -586,6 +598,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (!e.repeat) KEYS[e.key]();
   } else if (e.key === 'Escape') escape();
+  else if (e.key === 'Enter' && e.target.matches('.internal-link[data-path]')) e.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 });
 reader.addEventListener('keydown', (e) => {
   const by = { ArrowDown: 40, ArrowUp: -40 }[e.key];
@@ -607,6 +620,6 @@ addEventListener('pagehide', () => {
   leave();
   saveTab();
 });
-addEventListener('theme', () => drawDiagrams(page));
+addEventListener('theme', () => drawDiagrams(page, { resolve, from: open }));
 
 refresh();

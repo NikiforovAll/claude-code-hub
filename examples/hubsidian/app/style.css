@@ -114,12 +114,19 @@ button.folder[aria-expanded=true]::before { transform: translateY(-1px) rotate(4
 #note li::marker { color: var(--color-text-muted); }
 #note .task { list-style: none; position: relative; }
 .box { position: absolute; left: -21px; top: 5px; width: 14px; height: 14px; border: 1.5px solid var(--edge); border-radius: 4px; }
+.fact .box { position: relative; display: inline-block; left: 0; top: 2px; }
 .box[aria-checked=true] { background: var(--accent-ink); border-color: var(--accent-ink); }
 .box[aria-checked=true]::after { content: ''; position: absolute; left: 3.5px; top: 0.5px; width: 3px; height: 7px; border: solid var(--color-bg); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 #note a:not(.broken, .tag) { text-decoration: underline 1px; text-underline-offset: 3px; }
 #note a.broken { color: var(--color-text-muted); text-decoration: underline dashed; text-underline-offset: 3px; cursor: not-allowed; }
 #note a:not(.internal, .tag)[target]::after { content: '↗'; font-size: 0.75em; margin-left: 2px; color: var(--color-text-muted); }
-#note mark { background: color-mix(in srgb, var(--color-warning) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }
+#note mark { --k: var(--color-warning); background: color-mix(in srgb, var(--k) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }
+#note mark.red { --k: var(--color-danger); } #note mark.orange { --k: #f0883e; } #note mark.yellow { --k: #e3c000; }
+#note mark.green { --k: var(--color-success); } #note mark.blue { --k: var(--color-info); } #note mark.purple { --k: #a371f7; }
+#note sup { line-height: 0; }
+.footnotes { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--color-border); font-size: 13px; }
+#note .footnotes p { margin-bottom: 4px; }
+#note .footnotes p:nth-last-child(2) { display: inline; }
 #note :not(pre) > code { background: var(--color-bg-subtle); border: 1px solid var(--color-border); border-radius: 5px; padding: 0 4px; }
 #note pre { background: var(--color-bg-subtle); border: 1px solid var(--color-border); border-radius: 8px; padding: 10px 14px; overflow: auto; tab-size: 4; font-size: 12.5px; }
 #note .source { background: none; border: 0; padding: 0; margin-top: 14px; white-space: pre-wrap; font-variant-ligatures: none; }
@@ -127,6 +134,19 @@ button.folder[aria-expanded=true]::before { transform: translateY(-1px) rotate(4
 .source > span::before { content: attr(data-line); position: absolute; left: 0; width: 32px; text-align: right; font-size: 11px; line-height: inherit; color: var(--color-text-muted); user-select: none; }
 #note blockquote { border-left: 3px solid var(--color-border); padding-left: 14px; color: var(--color-text-muted); }
 #note hr { border: 0; border-top: 1px solid var(--color-border); margin-block: 22px; }
+.math .katex-display { margin: 0; padding: 4px 0; overflow: auto hidden; }
+div.math { margin: 0 0 14px; }
+.katex-mathml { user-select: none; }
+#note .math.wrong { color: var(--color-danger); }
+#note .embed + br { display: none; }
+.player { display: block; width: 100%; max-width: 100%; border: 0; border-radius: 6px; }
+video.player { max-height: 80vh; background: #000; }
+iframe.player { height: 500px; background: var(--color-bg-subtle); border: 1px solid var(--color-border); }
+.player.whole { margin-top: 14px; }
+iframe.player.whole { height: calc(100vh - 160px); min-height: 300px; }
+.internal-link[data-path] { cursor: pointer; } .internal-link[data-path] :is(span, p, text) { text-decoration: underline; }
+@container style(--color-scheme: dark) { #note img.invert { filter: invert(1) hue-rotate(180deg); } }
+@media (prefers-color-scheme: dark) { @container not style(--color-scheme: light) { #note img.invert { filter: invert(1) hue-rotate(180deg); } } }
 #note img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: middle; }
 .table { overflow: auto; }
 .table table { border-collapse: collapse; font-size: 14px; }

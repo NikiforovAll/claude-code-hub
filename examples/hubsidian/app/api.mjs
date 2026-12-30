@@ -11,10 +11,10 @@ export async function get(route, params) {
 
 export const events = () => new EventSource(url('events'));
 
-// A changed image gets a new address, so the page loads it again. The others keep theirs.
+// A changed file gets a new address, so the page loads it again. The others keep theirs.
 const versions = new Map();
-export const imageUrl = (path) => url('image', { path, ...(versions.has(path) && { v: versions.get(path) }) });
-export const imageChanged = (path) => versions.set(path, (versions.get(path) ?? 0) + 1);
+export const fileUrl = (path) => url('file', { path, ...(versions.has(path) && { v: versions.get(path) }) });
+export const fileChanged = (path) => versions.set(path, (versions.get(path) ?? 0) + 1);
 
 const windows = /^[a-z]:[\\/]/i.test(root);
 function fullPath(path) {

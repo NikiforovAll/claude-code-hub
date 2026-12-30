@@ -67,6 +67,20 @@ test('properties keep their types, and lines count from the top of the file', ()
   assert.deepEqual([note.links[0].path, note.links[0].line], ['Other', 5]);
 });
 
+test('every type of property, as YAML or as JSON', () => {
+  const { props } = parseNote('n.md', '---\ntitle: A New Hope\nlink: "[[Episode IV]]"\ncast:\n  - Mark\n  - "[[Two]]"\nyear: 1977\npie: 3.14\nreply: false\nlast:\ndate: 2020-08-21\ntime: 2020-08-21T10:30:00\n---\n');
+  assert.deepEqual(props, { title: 'A New Hope', link: '[[Episode IV]]', cast: ['Mark', '[[Two]]'], year: 1977, pie: 3.14, reply: false, last: null, date: '2020-08-21', time: '2020-08-21T10:30:00' });
+  assert.deepEqual(parseNote('n.md', '---\n{\n  "tags": ["journal"],\n  "publish": false\n}\n---\n').props, { tags: ['journal'], publish: false });
+  assert.deepEqual(parseNote('n.md', '---\naliases: [AI, "A, B"]\n---\n').aliases, ['AI', 'A, B']);
+  assert.deepEqual(parseNote('n.md', '---\naliases: File formats\ntext: "#no"\n---\n#Tag #TAG #a_b-c/d #🎉').tags, ['Tag', 'a_b-c/d', '🎉']);
+});
+
+test('an alias finds its note in the search, and is not the name of a note in a link', () => {
+  const index = vault({ 'Artificial Intelligence.md': '---\naliases: [AI]\n---\nx', 'b.md': 'AI [[AI]] [[Artificial Intelligence|AI]]' });
+  assert.deepEqual(search(index.notes, 'ai').results.map((r) => [r.path, r.text]), [['Artificial Intelligence.md', 'AI'], ['b.md', 'AI [[AI]] [[Artificial Intelligence|AI]]']]);
+  assert.deepEqual(index.outgoing('b.md').map((l) => l.to), [null, 'Artificial Intelligence.md']);
+});
+
 test('bad properties give a message and keep the text', () => {
   const note = parseNote('n.md', '---\na: [1\n---\nbody [[x]]');
   assert.ok(note.propsError);

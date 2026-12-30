@@ -23,6 +23,8 @@ before(async () => {
   write('index.md', '---\ndescription: d\n---\n[o](sub/Other%20%23%20🎉.md) ![[p.svg]]');
   write('sub/Other # 🎉.md', 'hello');
   write('p.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>');
+  write('d.pdf', '%PDF-1.4');
+  write('s.mp3', '0123456789');
   write('bin.md', Buffer.from([0, 1, 2]));
   fs.writeFileSync(path.join(base, 'secret.md'), 'secret');
   fs.writeFileSync(path.join(base, 'secret.png'), 'secret');
@@ -69,8 +71,12 @@ test('the page and its files are served, and nothing else', async () => {
   const page = await call('/');
   assert.equal(page.status, 200);
   assert.match(page.headers['content-security-policy'], /script-src 'self';/);
-  for (const own of ['/app/main.mjs', '/vendor/purify.es.mjs', '/plugin/plugins/hubsidian/lib/links.mjs', '/cck-addon.js']) assert.equal((await call(own)).status, 200, own);
-  for (const other of ['/server.mjs', '/addon.json', '/app/../server.mjs', '/app/%2e%2e/server.mjs', '/app/..%2fserver.mjs', '/test/server.test.mjs']) assert.equal((await call(other)).status, 404, other);
+  for (const own of ['/app/main.mjs', '/vendor/purify.es.mjs', '/plugin/plugins/hubsidian/lib/links.mjs', '/cck-addon.js', '/vendor/katex/katex.min.js', '/vendor/katex/katex.min.css']) assert.equal((await call(own)).status, 200, own);
+  for (const other of ['/server.mjs', '/addon.json', '/app/../server.mjs', '/app/%2e%2e/server.mjs', '/app/..%2fserver.mjs', '/test/server.test.mjs', '/vendor/licenses/katex.txt', '/vendor/katex/fonts/../../README.md']) assert.equal((await call(other)).status, 404, other);
+  const styles = await call('/vendor/katex/katex.min.css');
+  const fonts = new Set([...styles.body.matchAll(/fonts\/[\w-]+\.woff2/g)].map(([font]) => font));
+  assert.ok(fonts.size > 10);
+  for (const font of fonts) assert.equal((await call(`/vendor/katex/${font}`)).headers['content-type'], 'font/woff2; charset=utf-8', font);
 });
 
 test('only this page can ask', async () => {
@@ -100,14 +106,26 @@ test('no file outside the vault is served, also not through a link', async () =>
   const files = (await api('files')).json;
   assert.ok(!files.some((f) => f.startsWith('out/')));
   for (const out of ['../secret.md', 'out/secret.md', path.join(base, 'secret.md'), 'sub/../../secret.md', '.obsidian/app.json']) assert.equal((await api('note', { path: out })).status, 404, out);
-  for (const out of ['../secret.png', '..\\secret.png', 'out/secret.png', path.join(base, 'secret.png'), 'a\0.png']) assert.equal((await api('image', { path: out })).status, 404, out);
-  assert.equal((await api('image', { path: 'index.md' })).status, 415);
+  for (const out of ['../secret.png', '..\\secret.png', 'out/secret.png', path.join(base, 'secret.png'), 'a\0.png']) assert.equal((await api('file', { path: out })).status, 404, out);
+  assert.equal((await api('file', { path: 'index.md' })).status, 415);
 });
 
 test('an SVG cannot run script when it is opened by its address', async () => {
-  const res = await api('image', { path: 'p.svg' });
+  const res = await api('file', { path: 'p.svg' });
   assert.equal(res.status, 200);
   assert.match(res.headers['content-security-policy'], /default-src 'none'.*sandbox$/);
+});
+
+test('a sound, a video and a PDF are served, also in parts', async () => {
+  const pdf = await api('file', { path: 'd.pdf' });
+  assert.equal(pdf.headers['content-type'], 'application/pdf');
+  assert.match(pdf.headers['content-security-policy'], /default-src 'none'.*frame-ancestors 'self'$/);
+  assert.equal((await api('file', { path: 's.mp3' })).body, '0123456789');
+  const cases = { 'bytes=2-4': [206, '234', '2-4/10'], 'bytes=7-': [206, '789', '7-9/10'], 'bytes=-2': [206, '89', '8-9/10'], 'bytes=5-99': [206, '56789', '5-9/10'], 'bytes=10-': [416, '', '*/10'], 'bytes=a': [200, '0123456789', undefined] };
+  for (const [range, [status, body, part]] of Object.entries(cases)) {
+    const res = await api('file', { path: 's.mp3' }, { headers: { Range: range } });
+    assert.deepEqual([res.status, res.body, res.headers['content-range']], [status, body, part && `bytes ${part}`], range);
+  }
 });
 
 test('a change of a file is told to the page, and served', async () => {

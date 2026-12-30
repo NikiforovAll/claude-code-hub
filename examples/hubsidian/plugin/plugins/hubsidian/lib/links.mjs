@@ -5,10 +5,15 @@ export const baseName = (path) => path.slice(path.lastIndexOf('/') + 1);
 export const dirName = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 export const extName = (path) => /\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? '';
 export const isNote = (path) => extName(path) === 'md';
-export const IMAGE_TYPES = {
+const FILE_TYPES = new Map(Object.entries({
   avif: 'image/avif', bmp: 'image/bmp', gif: 'image/gif', jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', webp: 'image/webp',
-};
-export const isImage = (path) => Object.hasOwn(IMAGE_TYPES, extName(path));
+  flac: 'audio/flac', m4a: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', '3gp': 'audio/3gpp',
+  mkv: 'video/x-matroska', mov: 'video/quicktime', mp4: 'video/mp4', ogv: 'video/ogg', webm: 'video/webm',
+  pdf: 'application/pdf',
+}));
+// The type of a file that the page shows and is not a note, or undefined.
+export const typeOf = (path) => FILE_TYPES.get(extName(path));
+export const isImage = (path) => typeOf(path)?.startsWith('image/') === true;
 export const noteName = (path) => baseName(path).replace(/\.md$/i, '');
 export const isExternal = (href) => /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href);
 
@@ -107,9 +112,9 @@ export function findHeading(headings, sub) {
   return found;
 }
 
-// What `#Heading` or `#^block` names in a note, as {line} and for a heading its level, or null.
+// What `#Heading` or `#^block` names in a note, as {line, level} for a heading and {line, block} for a block, or null.
 export function findTarget({ headings, blocks }, sub) {
   if (!sub.startsWith('^')) return findHeading(headings, sub);
   const id = sub.slice(1).toLowerCase();
-  return Object.hasOwn(blocks, id) ? { line: blocks[id] } : null;
+  return Object.hasOwn(blocks, id) ? { line: blocks[id], block: id } : null;
 }

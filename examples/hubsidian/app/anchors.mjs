@@ -7,7 +7,8 @@ function textOf(container) {
   let text = '';
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) => {
     if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-    return node.matches('.properties, .notice, .diagram, [data-note]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+    // Of a formula, only its TeX source counts.
+    return node.matches('.properties, .notice, .diagram, [data-note], .katex-html, semantics > :not(annotation)') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
   });
   while (walker.nextNode()) {
     nodes.push(walker.currentNode);

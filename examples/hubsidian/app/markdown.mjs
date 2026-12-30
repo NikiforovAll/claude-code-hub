@@ -1,6 +1,6 @@
 // Turns the text of a note into HTML that is not safe yet: page.mjs sanitizes it. It needs no browser.
-import { baseName, isExternal, isImage, isNote, splitHref, splitWikilink } from '../plugin/plugins/hubsidian/lib/links.mjs';
-import { TAG, isTag } from '../plugin/plugins/hubsidian/lib/text.mjs';
+import { baseName, isExternal, isImage, isNote, splitHref, splitWikilink, typeOf } from '../plugin/plugins/hubsidian/lib/links.mjs';
+import { BLOCK_ID, TAG, isTag } from '../plugin/plugins/hubsidian/lib/text.mjs';
 import markdownIt from '../vendor/markdown-it.esm.min.mjs';
 
 const CALLOUTS = {
@@ -9,33 +9,50 @@ const CALLOUTS = {
 };
 const CALLOUT_OF = new Map(Object.entries(CALLOUTS).flatMap(([type, aliases]) => [type, ...aliases].map((name) => [name, type])));
 
-export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const attrs = (all) => Object.entries(all).filter(([, v]) => v != null && v !== '').map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
+const MARK_COLORS = { '🔴': 'red', '🟠': 'orange', '🟡': 'yellow', '🟢': 'green', '🔵': 'blue', '🟣': 'purple' };
+export const SCHEMES = 'https?|mailto|tel|obsidian';
+const OPENS = new RegExp(`^(?:(?:${SCHEMES}):|//)`, 'i');
+// These are a link, not an image. Obsidian shows a video or a post, but here nothing from another site runs in the page.
+// An `http:` image would let a note send requests to devices in the network of the user.
+const WEB_EMBED = /^http:|^(?:https:)?\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be|twitter\.com|x\.com)\//i;
+export const isWebEmbed = (src) => WEB_EMBED.test(src);
 
+export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const attrs = (all) => Object.entries(all).filter(([, v]) => v != null && v !== '' && v !== false).map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
+
+export const checkBox = (checked, label) => `<span${attrs({ class: 'box', role: 'checkbox', 'aria-disabled': 'true', 'aria-checked': String(checked), 'aria-label': label })}></span>`;
 export const tagLink = (name) => `<a${attrs({ class: 'tag', href: '#', 'data-tag': name })}>#${esc(name)}</a>`;
 
+const NO_LINK = { class: 'internal broken', role: 'link', 'aria-disabled': 'true' };
 // The attributes of a link to `path#sub`, seen from the note in env.from.
 export function linkAttrs({ path, sub }, { from, resolve }) {
   const to = resolve(path, from);
   return to
     ? { class: 'internal', href: '#', 'data-path': to, 'data-sub': sub }
-    : { class: 'internal broken', role: 'link', 'aria-disabled': 'true', title: `Nothing in the vault is named “${path}”` };
+    : { ...NO_LINK, title: `Nothing in the vault is named “${path}”` };
 }
 
-const size = (text) => /^(\d{1,5})(?:x(\d{1,5}))?$/.exec(text ?? '');
+// The size at the end of `text|640x480`.
+function sized(all) {
+  const parts = all.split('|');
+  const [, width, height] = /^(\d{1,5})(?:x(\d{1,5}))?$/.exec(parts.at(-1).trim()) ?? [];
+  return { text: width ? parts.slice(0, -1).join('|') : all, width, height };
+}
 
-function image(path, alt, env) {
-  const [last] = alt.split('|').slice(-1);
-  const wanted = size(last.trim());
-  const text = wanted ? alt.split('|').slice(0, -1).join('|') : alt;
-  return `<img${attrs({ src: isExternal(path) ? path : env.imageUrl(path), alt: text || baseName(path), width: wanted?.[1], height: wanted?.[2] })}>`;
+function image(src, name, all, more) {
+  const { text, width, height } = sized(all);
+  return `<img${attrs({ src, alt: text || name, width, height, ...more })}>`;
 }
 
 function embed({ path, sub, text }, env) {
   const to = env.resolve(path, env.from);
-  if (to && isImage(to)) return image(to, text, env);
+  if (to && isImage(to)) return image(env.fileUrl(to), baseName(to), text, { class: sub.split('#').includes('invert') && 'invert' });
   const label = `${path}${sub ? `#${sub}` : ''}`;
   if (to && isNote(to)) return `<span${attrs({ class: 'embed', 'data-embed': to, 'data-sub': sub })}>${esc(label)}</span>`;
+  if (to && typeOf(to)) {
+    const { text: name, width, height } = sized(text);
+    return `<span${attrs({ class: 'embed', 'data-embed': to, 'data-sub': sub, 'data-width': width, 'data-height': height })}>${esc(name || path)}</span>`;
+  }
   return `<a${attrs(linkAttrs({ path, sub }, env))}>${esc(text || label)}</a>`;
 }
 
@@ -59,8 +76,11 @@ function highlight(state, silent) {
   while (end > 0 && end - pos < 5000 && /\s/.test(src[end - 1])) end = src.indexOf('==', end + 2);
   if (end < 0 || end + 2 > posMax || end - pos >= 5000) return false;
   if (!silent) {
-    state.push('mark_open', 'mark', 1);
-    state.pos = pos + 2;
+    const open = state.push('mark_open', 'mark', 1);
+    const [first] = src.slice(pos + 2, pos + 4);
+    const color = pos + 2 + first.length < end && MARK_COLORS[first];
+    if (color) open.attrSet('class', color);
+    state.pos = pos + 2 + (color ? first.length : 0);
     state.posMax = end;
     state.md.inline.tokenize(state);
     state.push('mark_close', 'mark', -1);
@@ -91,22 +111,117 @@ function comment(state, silent) {
   return true;
 }
 
-function blockComment(state, start, end, silent) {
+const DISPLAY_MATH = /\$\$([^]+?)\$\$/y;
+const INLINE_MATH = /\$(?![\s$])([^$\n]{0,500})(?<![\s\\])\$(?!\d)/y;
+function math(state, silent) {
+  if (state.src.charCodeAt(state.pos) !== 0x24) return false;
+  const display = state.src.startsWith('$$', state.pos);
+  const pattern = display ? DISPLAY_MATH : INLINE_MATH;
+  pattern.lastIndex = state.pos;
+  const found = pattern.exec(state.src);
+  if (!found || pattern.lastIndex > state.posMax) return false;
+  if (!silent) Object.assign(state.push('math', '', 0), { content: found[1].trim(), meta: { display } });
+  state.pos += found[0].length;
+  return true;
+}
+
+// A block from a line that starts with `mark` to the next `mark`, on another line. The text after it is a line of its own.
+const between = (mark, { mustClose, push }) => (state, start, end, silent) => {
   const textOf = (line) => state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
   const first = textOf(start);
-  if (!first.startsWith('%%') || first.includes('%%', 2)) return false;
+  if (!first.startsWith(mark) || first.includes(mark, 2)) return false;
+  let last = start + 1;
+  while (last < end && !textOf(last).includes(mark)) last++;
+  if (mustClose && last === end) return false;
   if (silent) return true;
-  for (let line = start + 1; line < end; line++) {
-    const at = textOf(line).indexOf('%%');
-    if (at < 0) continue;
-    const rest = state.bMarks[line] + state.tShift[line] + at + 2;
-    const blank = state.eMarks[line] - rest - state.src.slice(rest, state.eMarks[line]).trimStart().length;
-    state.bMarks[line] = rest;
-    state.tShift[line] = state.sCount[line] = blank;
-    state.line = state.src.slice(rest, state.eMarks[line]).trim() ? line : line + 1;
+  const inside = [first.slice(2)];
+  for (let line = start + 1; line < last; line++) inside.push(textOf(line));
+  state.line = end;
+  if (last < end) {
+    const at = textOf(last).indexOf(mark);
+    inside.push(textOf(last).slice(0, at));
+    const rest = state.bMarks[last] + state.tShift[last] + at + 2;
+    const text = state.src.slice(rest, state.eMarks[last]);
+    state.bMarks[last] = rest;
+    state.tShift[last] = state.sCount[last] = text.length - text.trimStart().length;
+    state.line = text.trim() ? last : last + 1;
+  }
+  push?.(state, inside.join('\n').trim(), [start, last + 1]);
+  return true;
+};
+const blockComment = between('%%', {});
+const blockMath = between('$$', {
+  mustClose: true,
+  push: (state, content, map) => Object.assign(state.push('math_block', '', 0), { block: true, content, map }),
+});
+
+function blockId(state, start, _, silent) {
+  const found = BLOCK_ID.exec(state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]));
+  if (!found || found.index || found[1]) return false;
+  if (!silent) state.push('block_id', '', 0).content = found[2];
+  state.line = start + 1;
+  return true;
+}
+
+function footnote(state, start, end, silent) {
+  const from = state.bMarks[start] + state.tShift[start];
+  const found = /^\[\^([^\]\s]{1,200})\]:[ \t]*/.exec(state.src.slice(from, state.eMarks[start]));
+  if (!found) return false;
+  if (silent) return true;
+  const id = found[1].toLowerCase();
+  const { parentType } = state;
+  state.env.footnotes ??= new Map();
+  if (!state.env.footnotes.has(id)) state.env.footnotes.set(id, []);
+  Object.assign(state.push('footnote_open', '', 1), { meta: { id }, map: [start, start + 1] });
+  state.bMarks[start] = from + found[0].length;
+  state.tShift[start] = 0;
+  state.blkIndent += 2;
+  state.sCount[start] = state.blkIndent;
+  state.parentType = 'footnote';
+  state.md.block.tokenize(state, start, end);
+  state.parentType = parentType;
+  state.blkIndent -= 2;
+  state.push('footnote_close', '', -1);
+  return true;
+}
+
+// Takes the texts of the footnotes out of the note. `html` puts those that are used at its end.
+function takeFootnotes(state) {
+  if (!state.env.footnotes) return;
+  let depth = 0;
+  let own = null;
+  state.tokens = state.tokens.filter((token) => {
+    if (token.type === 'footnote_open' && !depth++) {
+      own = state.env.footnotes.get(token.meta.id);
+      if (own.length) own = [];
+    } else if (token.type === 'footnote_close') depth--;
+    else if (depth) own.push(token);
+    else return true;
+    return false;
+  });
+}
+
+const FOOTNOTE_REF = /\[\^([^\]\s]{1,200})\]/y;
+function footnoteRef(state, silent) {
+  const { src, pos } = state;
+  if (src[pos] === '[' && src[pos + 1] === '^') {
+    FOOTNOTE_REF.lastIndex = pos;
+    const id = state.env.footnotes && FOOTNOTE_REF.exec(src)?.[1].toLowerCase();
+    const text = id && state.env.footnotes.get(id);
+    if (!text || FOOTNOTE_REF.lastIndex > state.posMax) return false;
+    if (!silent) state.push('footnote_ref', '', 0).meta = { text };
+    state.pos = FOOTNOTE_REF.lastIndex;
     return true;
   }
-  state.line = end;
+  if (src[pos] !== '^' || src[pos + 1] !== '[') return false;
+  const end = state.md.helpers.parseLinkLabel(state, pos + 1);
+  if (end < 0) return false;
+  if (!silent) {
+    const inline = Object.assign(new state.Token('inline', '', 0), { children: [] });
+    state.md.inline.parse(src.slice(pos + 2, end), state.md, state.env, inline.children);
+    state.push('footnote_ref', '', 0).meta = { text: [inline] };
+  }
+  state.pos = end + 1;
   return true;
 }
 
@@ -129,9 +244,9 @@ function callouts(state) {
     const type = name.trim().toLowerCase();
     const close = closeOf(tokens, i);
     const [outer, inner] = fold ? ['details', 'summary'] : ['div', 'div'];
+    const { level } = tokens[i];
     const make = (kind, tagName, nesting, cls) => {
-      const token = new Token(kind, tagName, nesting);
-      token.block = true;
+      const token = Object.assign(new Token(kind, tagName, nesting), { block: true, level });
       if (cls) token.attrSet('class', cls);
       return token;
     };
@@ -172,9 +287,44 @@ function taskBoxes(state) {
   }
 }
 
-const BLOCK_ID = /(^|[ \t]|\])\^[A-Za-z0-9-]{1,200}[ \t]*$/;
+// Marks what `^id` names. At the end of a text that is its paragraph or list item. On a line of its own it is the block before.
 function blockIds(state) {
-  for (const token of state.tokens) if (token.type === 'inline' && token.content.includes('^')) token.content = token.content.replace(BLOCK_ID, (_, before) => before.trim());
+  const around = [];
+  const before = [null];
+  const name = (token, id) => token?.attrSet('data-block', id.toLowerCase());
+  const isItem = (token) => token?.type === 'list_item_open';
+  for (const token of state.tokens) {
+    if (token.nesting === 1) {
+      around.push(token);
+      before.push(null);
+    } else if (token.nesting === -1) {
+      before.pop();
+      before[before.length - 1] = around.pop();
+    } else if (token.type === 'block_id') name(isItem(around.at(-1)) ? around.at(-1) : before.at(-1), token.content);
+    else if (token.type !== 'inline') before[before.length - 1] = token;
+    else if (token.content.includes('^') && !/^t[dh]_open$/.test(around.at(-1)?.type)) {
+      const found = BLOCK_ID.exec(token.content);
+      if (!found) continue;
+      name(isItem(around.at(-2)) ? around.at(-2) : around.at(-1), found[2]);
+      token.content = token.content.slice(0, found.index) + found[1].trim();
+    }
+  }
+}
+
+// The tokens of one block, or of the lines from `from` to before `to`. Null when there is no such block.
+export function partOf(tokens, { block, from, to }) {
+  if (block === undefined) {
+    const first = tokens.findIndex((t) => t.map && t.level === 0 && t.map[1] > from);
+    const next = tokens.findIndex((t) => t.map && t.level === 0 && t.nesting >= 0 && t.map[0] >= to);
+    return first < 0 ? [] : tokens.slice(first, next < 0 ? undefined : next);
+  }
+  const open = tokens.findIndex((t) => t.attrGet('data-block') === block);
+  if (open < 0) return null;
+  if (tokens[open].nesting === 0) return [tokens[open]];
+  const part = tokens.slice(open, closeOf(tokens, open) + 1);
+  if (tokens[open].type !== 'list_item_open') return part;
+  const list = tokens.findLastIndex((t, i) => i < open && t.nesting === 1 && t.level === tokens[open].level - 1);
+  return [tokens[list], ...part, tokens[closeOf(tokens, list)]];
 }
 
 function lines(state) {
@@ -182,46 +332,88 @@ function lines(state) {
   for (const token of state.tokens) if (token.nesting >= 0 && token.block && token.map && token.type !== 'inline') token.attrSet('data-line', String(first + token.map[0]));
 }
 
+const placeOf = (token) => ({ 'data-line': token.attrGet('data-line'), 'data-block': token.attrGet('data-block') });
+
+// Numbers the footnotes in the order of their first use in `tokens`, and adds their texts at the end.
+function withFootnotes(md, tokens, env) {
+  const numbers = new Map();
+  const visit = (list) => {
+    for (const token of list) {
+      if (token.type === 'footnote_ref') {
+        const { text } = token.meta;
+        if (!numbers.has(text)) numbers.set(text, numbers.size + 1);
+        token.meta.n = numbers.get(text);
+      }
+      if (token.children) visit(token.children);
+    }
+  };
+  visit(tokens);
+  const html = md.renderer.render(tokens, md.options, env);
+  if (!numbers.size) return html;
+  // A footnote can use another one: the loop reaches those that it adds.
+  for (const text of numbers.keys()) visit(text);
+  const items = [...numbers].map(([text, n]) => `<li data-note-text="${n}">${md.renderer.render(text, md.options, env)} <a href="#" data-note-use="${n}" aria-label="Back to the text">↩</a></li>`);
+  return `${html}<section class="footnotes" role="group" aria-label="Footnotes"><ol>${items.join('')}</ol></section>`;
+}
+
 // `highlightCode(code, language)` gives HTML or null.
 export function createMarkdown({ highlightCode = () => null } = {}) {
   const md = markdownIt({ html: true, linkify: true, breaks: true, maxNesting: 60 });
   md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 
-  md.block.ruler.before('fence', 'block_comment', blockComment, { alt: ['paragraph', 'blockquote', 'list'] });
+  const alt = ['paragraph', 'blockquote', 'list'];
+  md.block.ruler.before('fence', 'block_comment', blockComment, { alt });
+  md.block.ruler.before('fence', 'block_math', blockMath, { alt });
+  md.block.ruler.before('reference', 'footnote', footnote, { alt: [...alt, 'reference'] });
+  md.block.ruler.before('reference', 'block_id', blockId, { alt });
   md.inline.ruler.before('link', 'wikilink', wikilink);
+  md.inline.ruler.before('link', 'footnote_ref', footnoteRef);
   md.inline.ruler.before('emphasis', 'highlight', highlight);
+  md.inline.ruler.before('emphasis', 'math', math);
   md.inline.ruler.push('tag', tag);
   md.inline.ruler.push('comment', comment);
   for (const rule of [callouts, tasks, blockIds]) md.core.ruler.before('inline', rule.name, rule);
   md.core.ruler.after('inline', 'task_boxes', taskBoxes);
   md.core.ruler.push('lines', lines);
+  md.core.ruler.push('footnotes', takeFootnotes);
 
   const { rules } = md.renderer;
-  rules.comment = () => '';
+  rules.comment = rules.block_id = () => '';
+  rules.math = (tokens, i) => `<code class="math"${attrs({ 'data-display': tokens[i].meta.display && 'true' })}>${esc(tokens[i].content)}</code>`;
+  rules.math_block = (tokens, i) => `<pre class="math"${attrs(placeOf(tokens[i]))}>${esc(tokens[i].content)}</pre>\n`;
+  rules.footnote_ref = (tokens, i) => `<sup><a href="#" data-note-ref="${tokens[i].meta.n}" aria-label="Footnote ${tokens[i].meta.n}">${tokens[i].meta.n}</a></sup>`;
   rules.tag = (tokens, i) => tagLink(tokens[i].content);
-  rules.task_box = (tokens, i) => `<span class="box" role="checkbox" aria-disabled="true" aria-checked="${tokens[i].content !== ' '}"></span>`;
+  rules.task_box = (tokens, i) => checkBox(tokens[i].content !== ' ');
   rules.wiki_link = (tokens, i, _, env) => `<a${attrs(linkAttrs(tokens[i].meta, env))}>${esc((tokens[i].meta.text || tokens[i].meta.inner).replaceAll('`', ''))}</a>`;
   rules.wiki_embed = (tokens, i, _, env) => embed(tokens[i].meta, env);
   rules.link_open = (tokens, i, _, env) => {
     const href = tokens[i].attrGet('href');
-    return `<a${attrs(isExternal(href) ? { href, title: tokens[i].attrGet('title') } : linkAttrs(splitHref(href), env))}>`;
+    if (!isExternal(href)) return `<a${attrs(linkAttrs(splitHref(href), env))}>`;
+    return `<a${attrs(OPENS.test(href) ? { href, title: tokens[i].attrGet('title') } : { ...NO_LINK, title: `Hubsidian does not open “${href.split(':')[0]}:” links` })}>`;
   };
   rules.image = (tokens, i, options, env, self) => {
     const src = tokens[i].attrGet('src');
     const alt = self.renderInlineAsText(tokens[i].children, options, env);
-    return isExternal(src) ? image(src, alt, env) : embed({ ...splitHref(src), text: alt }, env);
+    if (!isExternal(src)) return embed({ ...splitHref(src), text: alt }, env);
+    return isWebEmbed(src) ? `<a${attrs({ href: src })}>${esc(alt || src)}</a>` : image(src, baseName(src), alt);
   };
   const code = (token, language) => {
     const html = language && token.content.length < 100_000 ? highlightCode(token.content, language) : null;
-    return `<pre${attrs({ 'data-line': token.attrGet('data-line') })}><code>${html ?? esc(token.content)}</code></pre>\n`;
+    return `<pre${attrs(placeOf(token))}><code>${html ?? esc(token.content)}</code></pre>\n`;
   };
   rules.code_block = (tokens, i) => code(tokens[i], '');
   rules.fence = (tokens, i) => {
     const language = tokens[i].info.trim().split(/[\s{]/)[0].toLowerCase();
     if (language !== 'mermaid') return code(tokens[i], language);
-    return `<pre class="mermaid"${attrs({ 'data-line': tokens[i].attrGet('data-line') })}>${esc(tokens[i].content)}</pre>\n`;
+    return `<pre class="mermaid"${attrs(placeOf(tokens[i]))}>${esc(tokens[i].content)}</pre>\n`;
   };
-  return md;
+  const html = (tokens, env) => withFootnotes(md, tokens, env);
+  return {
+    parse: (text, env) => md.parse(text, env),
+    html,
+    render: (text, env) => html(md.parse(text, env), env),
+    renderInline: (text, env) => md.renderInline(text, env),
+  };
 }
 
 export const hasCode = (text) => /^[ \t>]*(?:[-*+] +)?(?:`{3,}|~{3,})[ \t]*[a-z]/im.test(text);

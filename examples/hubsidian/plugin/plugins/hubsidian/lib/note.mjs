@@ -2,7 +2,7 @@
 // a comment or math, so that a link in one of those does not count.
 import { load } from './js-yaml.esm.min.mjs';
 import { isExternal, noteName, splitHref, splitWikilink } from './links.mjs';
-import { TAG, isTag, plainText } from './text.mjs';
+import { BLOCK_ID, TAG, isTag, plainText } from './text.mjs';
 
 const MAX_YAML_NODES = 5000;
 const MAX_LINK = 1000;
@@ -46,7 +46,7 @@ export function splitProperties(text) {
 }
 
 const isScalar = (v) => v !== null && v !== undefined && typeof v !== 'object';
-const tagsOf = (value) => (Array.isArray(value) ? value.flat(3) : typeof value === 'string' ? value.split(/[,\s]+/) : [value]).filter(isScalar).map((v) => String(v).trim()).filter(Boolean);
+const wordsOf = (value, between) => (Array.isArray(value) ? value.flat(3) : typeof value === 'string' ? value.split(between) : [value]).filter(isScalar).map((v) => String(v).trim()).filter(Boolean);
 
 const blank = (text) => ' '.repeat(text.length);
 
@@ -69,13 +69,19 @@ function maskInlineCode(line) {
   return out + line.slice(at);
 }
 
+// Display math that starts a line can have empty lines in it. In a paragraph it ends with the paragraph.
+function mathCloses(lines, from, starts) {
+  for (let i = from + 1; i < lines.length && (starts || lines[i].trim()); i++) if (lines[i].includes('$$')) return true;
+  return false;
+}
+
 // Same lines, same length, with code, comments and math as spaces.
 function mask(lines) {
   let fence = null;
   let until = null;
   let inList = false;
   let wasBlank = true;
-  return lines.map((line) => {
+  return lines.map((line, i) => {
     const bare = line.replace(/^[ \t]*(?:>[ \t]?)*/, '');
     if (fence) {
       const close = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(bare);
@@ -127,7 +133,7 @@ function mask(lines) {
     if (text.includes('$')) {
       text = text.replace(/\$\$.*?\$\$/g, blank);
       const open = text.indexOf('$$');
-      if (open >= 0) {
+      if (open >= 0 && mathCloses(lines, i, /^(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*\$\$/.test(bare))) {
         until = '$$';
         text = text.slice(0, open) + blank(text.slice(open));
       } else text = text.replace(/(?<![\\$])\$(?![\s$])[^$]{0,500}(?<![\s\\])\$(?!\d)/g, blank);
@@ -185,6 +191,19 @@ function propertyLinks(props, yaml) {
   return links;
 }
 
+const QUOTE = /^[ \t]*(?:>[ \t]?)*/;
+const NEW_BLOCK = /^\s*(?:$|(?:[-*+]|1[.)]|#{1,6})\s|`{3}|~{3}|\$\$|%%|\^[A-Za-z0-9-]+\s*$|([-*_])(?:\s*\1){2,}\s*$)/;
+const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
+const ALONE = /^\s*(?:#{1,6}\s|\^)/;
+const quotes = (line) => QUOTE.exec(line)[0].replace(/[^>]/g, '').length;
+
+// True when the paragraph, heading or list item of `line` does not go on in the `next` line.
+function endsBlock(line, next = '') {
+  if (ALONE.test(line.replace(QUOTE, '')) || quotes(next) > quotes(line)) return true;
+  const text = next.replace(QUOTE, '');
+  return NEW_BLOCK.test(text) || (/^\s*\d{1,9}[.)]\s/.test(text) && LIST_ITEM.test(line.replace(QUOTE, '')));
+}
+
 export function parseNote(path, text) {
   const { props, error, yaml, body, bodyLine } = splitProperties(text);
   const lines = body.split('\n');
@@ -192,7 +211,7 @@ export function parseNote(path, text) {
   const headings = [];
   const blocks = {};
   const links = yaml.includes('[[') ? propertyLinks(props, yaml) : [];
-  const tags = new Map(tagsOf(props.tags).map((t) => t.replace(/^#/, '')).filter(Boolean).map((t) => [t.toLowerCase(), t]));
+  const tags = new Map(wordsOf(props.tags, /[,\s]+/).map((t) => t.replace(/^#/, '')).filter(Boolean).map((t) => [t.toLowerCase(), t]));
   masked.forEach((line, i) => {
     const at = bodyLine + i;
     if (line.includes('[')) links.push(...linksOf(line, at));
@@ -202,8 +221,9 @@ export function parseNote(path, text) {
       for (const [, tag] of line.matchAll(TAG)) if (isTag(tag) && !tags.has(tag.toLowerCase())) tags.set(tag.toLowerCase(), tag);
     }
     if (line.includes('^')) {
-      const id = /(?:^|\s|\])\^([A-Za-z0-9-]{1,200})\s*$/.exec(line);
-      if (id) blocks[id[1].toLowerCase()] = at;
+      // Code before the id is only spaces in `line`, so the text itself must match too.
+      const id = BLOCK_ID.exec(line) && BLOCK_ID.exec(lines[i]);
+      if (id && endsBlock(lines[i], lines[i + 1])) blocks[id[2].toLowerCase()] = at;
     }
     const setext = /^ {0,3}(=+|-+)[ \t]*$/.exec(line);
     if (setext && masked[i - 1]?.trim() && !/^\s*([-*+>#|]|\d+[.)]|\|)/.test(masked[i - 1])) headings.push({ level: setext[1][0] === '=' ? 1 : 2, text: plainText(lines[i - 1]), line: at - 1 });
@@ -213,6 +233,7 @@ export function parseNote(path, text) {
     name: noteName(path),
     description: isScalar(props.description) ? String(props.description) : '',
     group: isScalar(props.group) ? String(props.group).trim() : '',
+    aliases: wordsOf(props.aliases, ','),
     tags: [...tags.values()],
     props,
     propsError: error,
