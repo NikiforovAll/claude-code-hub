@@ -48,12 +48,11 @@ export interface Extension {
   tree: string;
   // The recommended scope of an add-on, when it is not every session.
   scope?: 'session';
-  // Of an add-on, for the hub's add-on list: where it opens, its rail glyph and its URL's values to ask for.
+  // Of an add-on, for the hub's add-on list: where it opens, its rail glyph and its settings, of which the hub asks for the required ones.
   place?: 'rail' | 'pane';
   icon?: string | null;
   iconSvg?: string;
-  needs?: string[];
-  hints?: Record<string, string>;
+  settings?: { key: string; label: string; type: string; required?: boolean }[];
   url?: string;
   install: string;
 }
@@ -181,7 +180,7 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     mod && 'Mod',
     theme && 'Theme',
   ].filter(Boolean) as string[];
-  const { needs, hints, url } = fromManifest(manifest);
+  const { settings, url } = fromManifest(manifest);
   // The text of the file goes in the registry, so the hub shows the icon of an add-on that is not installed with no second request.
   let iconSvg: string | null = null;
   if (kind === 'addon' && isSvgFile(manifest.icon)) {
@@ -217,7 +216,7 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     pinned,
     tree: `https://github.com/${src.owner}/${src.repo}/tree/${pinned ? sha : 'HEAD'}/${src.subdir}`,
     scope: entry.scope,
-    ...(kind === 'addon' && { place: manifest.place ?? 'rail', ...iconOf({ icon: manifest.icon, iconSvg }), needs, hints, url }),
+    ...(kind === 'addon' && { place: manifest.place ?? 'rail', ...iconOf({ icon: manifest.icon, iconSvg }), settings, url }),
     install: `claude-code-hub ext install ${id}${entry.scope ? ` --scope ${entry.scope}` : ''}`,
   };
 }

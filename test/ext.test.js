@@ -699,6 +699,13 @@ describe('ext', () => {
   describe('a Kanban dock add-on', () => {
     beforeEach(() => addonManifest());
 
+    it('refuses settings that Kanban will not take before it installs the plugin', () => {
+      addonManifest({ settings: [{ key: 'cwd', type: 'folder', label: 'Folder' }] });
+      assert.equal(ext('install', root), false);
+      assert.match(out.join('\n'), /settings "cwd": the board fills \{cwd\} itself/);
+      assert.deepEqual(commands, []);
+    });
+
     it('links a folder: puts it on the dock of the config dir and keeps it in addons, not apps', () => {
       assert.equal(ext('install', root), true);
       assert.deepEqual(commands, [dockAdd()]);
@@ -816,16 +823,16 @@ describe('ext', () => {
         assert.match(out.join('\n'), /does not know project add-ons.*Update Kanban/);
       });
 
-      it('names the project that the board found, and the values that a move does not keep', () => {
+      it('names the project that the board found, and passes on what Kanban says', () => {
         results[add(`--project --session ${SESSION}`)] = { ok: true, output: 'a1  Probe (every session of the project) (updated)\n  For the agent: x\nProject: C:\\Work (old)\\App' };
         assert.equal(ext('install', root, '--scope', 'project', '--session', SESSION), true);
         assert.ok(out.includes('  Project: C:\\Work (old)\\App'), out.join('\n'));
-        const lost = 'Not kept: the values of the project C:\\Work for root.';
+        const old = 'Not updated: probe, a2 in every session: no url.';
         const port = 'Port 4172 is used by Judgment calls. This add-on got 4174.';
         const icon = 'Icon not used: icon.svg is missing. The first letter of the title shows.';
-        results[kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)] = { ok: true, output: `${icon}\n${port}\n${lost}\na2  Probe (every session)` };
+        results[kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)] = { ok: true, output: `${icon}\n${port}\n${old}\na2  Probe (every session)` };
         assert.equal(ext('install', 'probe', '--from-sessions'), true);
-        for (const line of [icon, port, lost]) assert.ok(out.includes(`  ${line}`), out.join('\n'));
+        for (const line of [icon, port, old]) assert.ok(out.includes(`  ${line}`), out.join('\n'));
       });
 
       it('refuses it for an add-on of every session, and flags that do not go together', () => {
@@ -838,7 +845,7 @@ describe('ext', () => {
       });
     });
 
-    describe('--from-sessions and --param', () => {
+    describe('--from-sessions and --set', () => {
       const SESSION = '11111111-1111-4111-8111-111111111111';
       const inSession = () => ext('install', root, '--scope', 'session', '--session', SESSION);
 
@@ -866,17 +873,18 @@ describe('ext', () => {
           runs.push([file, ...args]);
           return { ok: true, output: '' };
         };
-        assert.equal(runExt(['install', root, '--param', 'root=C:/a b" & c', '--param=x=1'], ctx({ execFile })), true);
+        assert.equal(runExt(['install', root, '--set', 'root=C:/a b" & c', '--set=x=1', '--force'], ctx({ execFile })), true);
         assert.deepEqual(runs, [
-          [process.execPath, path.join(kanbanDir(), 'server.js'), 'addon', 'add', '--manifest', root, '--global', '--offline', '--param', 'root=C:/a b" & c', '--param', 'x=1'],
+          [process.execPath, path.join(kanbanDir(), 'server.js'), 'addon', 'add', '--manifest', root, '--global', '--offline', '--set', 'root=C:/a b" & c', '--set', 'x=1', '--force'],
         ]);
       });
 
       it('refuses them where they do not apply', () => {
-        assert.equal(ext('install', root, '--param', 'root'), false);
-        assert.equal(ext('remove', 'probe', '--param', 'a=b'), false);
+        assert.equal(ext('install', root, '--set', 'root'), false);
+        assert.equal(ext('install', root, '--force'), false);
+        assert.equal(ext('remove', 'probe', '--set', 'a=b'), false);
         assert.equal(ext('install', root, '--scope', 'session', '--session', SESSION, '--from-sessions'), false);
-        for (const flags of [['--from-sessions'], ['--param', 'a=b']]) {
+        for (const flags of [['--from-sessions'], ['--set', 'a=b']]) {
           assert.equal(ext('install', 'xmas', ...flags), false);
           assert.match(out.at(-1), /is not a dock add-on/);
         }

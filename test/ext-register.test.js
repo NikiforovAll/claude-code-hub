@@ -41,7 +41,7 @@ describe('registered folders', () => {
   const setConfig = (more) => writeJson(configFile(), { ...readConfig(), ...more });
   const at = (...names) => slashed(path.join(mine, ...names));
 
-  const addon = (dir, more) => writeJson(path.join(dir, 'addon.json'), { kind: 'addon', id: 'review', title: 'Review', icon: 'R', url: 'http://localhost:1/?r={root}', run: 'node server.js', paramHints: { root: 'a folder' }, listing: { tagline: 'Reviews' }, ...more });
+  const addon = (dir, more) => writeJson(path.join(dir, 'addon.json'), { kind: 'addon', id: 'review', title: 'Review', icon: 'R', url: 'http://localhost:1/?r={root}', run: 'node server.js', settings: [{ key: 'root', type: 'folder', label: 'Notes', required: true }], listing: { tagline: 'Reviews' }, ...more });
   const mod = (dir, more) => writeJson(path.join(dir, 'mod.json'), { kind: 'mod', id: 'snow', title: 'Snow', themes: [{ id: 'snow' }], targets: {}, ...more });
   const app = (dir, more) => writeJson(path.join(dir, 'hub-app.json'), { manifest: 1, id: 'notes', name: 'Notes', run: { entry: 's.js' }, ...more });
   const plugin = (dir) => {
@@ -71,7 +71,7 @@ describe('registered folders', () => {
       const { addons: session } = await addons.list({ dir: configDir, session: S1, wait });
       return [...session, ...hub.list({ dir: configDir, list: found.list }).hub];
     };
-    const add = (more) => addons.add({ dir: configDir, ref: 'ext:review', scope: 'global', session: S1, params: { root: 'C:/x' }, ...more });
+    const add = (more) => addons.add({ dir: configDir, ref: 'ext:review', scope: 'global', session: S1, set: { root: 'C:/x' }, ...more });
     return { catalog, hub, rows, add };
   }
   const brief = (rows) => rows.map((r) => [r.ref, r.name, r.local === true, r.installed]);
@@ -185,10 +185,10 @@ describe('registered folders', () => {
     addon(at('review'));
     ext('register', mine);
     answer = 'n';
-    assert.equal(ext('install', 'review', '--param', 'root=C:/x'), false);
+    assert.equal(ext('install', 'review', '--set', 'root=C:/x'), false);
     assert.ok(text().includes(`review from ${at('review')}`));
     answer = 'y';
-    assert.equal(ext('install', 'review', '--param', 'root=C:/x'), true, text());
+    assert.equal(ext('install', 'review', '--set', 'root=C:/x'), true, text());
     const [entry] = readConfig().addons;
     assert.deepEqual([entry.id, entry.source, entry.path], ['review', 'local', at('review')]);
     assert.equal(ext('install', 'other'), false);
@@ -215,7 +215,7 @@ describe('registered folders', () => {
     const { items } = localExtensions(readConfig(), hubDir);
     assert.deepEqual(items, [
       { id: 'notes', kind: 'app', name: 'notes', tagline: null, theme: false, plugin: null, source: 'local', path: at('notes'), local: true },
-      { id: 'review', kind: 'addon', name: 'Review', tagline: 'Reviews', theme: false, plugin: 'talk', icon: 'R', place: 'rail', needs: ['root'], hints: { root: 'a folder' }, url: 'http://localhost:1/?r={root}', source: 'local', path: at('review'), local: true },
+      { id: 'review', kind: 'addon', name: 'Review', tagline: 'Reviews', theme: false, plugin: 'talk', icon: 'R', place: 'rail', settings: [{ key: 'root', type: 'folder', label: 'Notes', required: true }], url: 'http://localhost:1/?r={root}', source: 'local', path: at('review'), local: true },
       { id: 'snow', kind: 'mod', name: 'Snow', tagline: null, theme: true, plugin: null, mod: [], source: 'local', path: at('snow'), local: true },
     ]);
   });
@@ -261,7 +261,7 @@ describe('registered folders', () => {
     addon(path.join(base, 'other'));
     registry = [listed('review', 'mod')];
     ext('register', mine);
-    assert.equal(ext('install', path.join(base, 'other'), '--param', 'root=x'), true, text());
+    assert.equal(ext('install', path.join(base, 'other'), '--set', 'root=x'), true, text());
     assert.deepEqual(brief(await plus().rows()), [['ext:review', 'Review', false, true]]);
     ext('list');
     assert.match(text(), /Left out: review in .*: it is installed from .*other/);
@@ -290,7 +290,7 @@ describe('registered folders', () => {
 
     commands = [];
     await add({ confirm: ['first'], shown: again.shown });
-    assert.ok(commands.includes(`addon add --manifest ${path.join(mine, 'review')} --global --offline --param root=C:/x`), commands.join('\n'));
+    assert.ok(commands.includes(`addon add --manifest ${path.join(mine, 'review')} --global --offline --set root=C:/x`), commands.join('\n'));
     assert.ok(commands.includes('claude plugin install talk@m'));
     assert.deepEqual([readConfig().addons[0].source, readConfig().addons[0].path], ['local', at('review')]);
     assert.deepEqual(brief(await rows()), [['ext:review', 'Review', true, true]]);

@@ -2419,7 +2419,7 @@ function addonHead(li, row, q) {
     text.append(name, el('span', 'addon-sub', row.tagline ?? ''));
     return;
   }
-  const asks = row.needs.map((n) => (row.hints?.[n] ? `${n} (${row.hints[n]})` : n)).join(', ');
+  const asks = row.needs.map((s) => s.label).join(', ');
   const needs = asks && row.state === 'none' ? `Asks for ${asks}` : null;
   const used = row.group === 'sessions' ? 'Used in your sessions' : null;
   const sub = [ADDON_PLACES[row.place], row.skills && 'Brings skills', used, needs, row.tagline]
@@ -2571,7 +2571,7 @@ function plusDone(message) {
 // The hub answers with the questions to ask first: a first install, a value, a move to every session.
 async function addAddon(row, scope, step = null) {
   const view = palette.addons;
-  const params = step?.params ?? {};
+  const set = step?.set ?? {};
   const project = scope === 'project' ? view.project.path : undefined;
   const body = {
     ref: row.ref,
@@ -2581,14 +2581,15 @@ async function addAddon(row, scope, step = null) {
     // A yes to a move counts for the scope that the step named.
     confirm: (step?.ask ?? []).filter((q) => q !== 'move' || scope === step.scope),
     shown: step?.shown,
-    params,
+    set,
   };
   const text = { doing: `Adding ${row.name}…`, failTitle: `Could not add ${row.name}` };
   const answer = await plusRequest(step, text, () => sendJson('POST', '/api/addons', body));
   if (!answer) return;
   if (answer.ask) {
     const missing = step?.ask.includes('values') && answer.ask.ask.includes('values');
-    palette.addonStep = { row, scope, params, ...answer.ask, error: missing ? 'Fill in each value.' : null };
+    const error = missing ? (answer.ask.problem ?? 'Fill in each value.') : null;
+    palette.addonStep = { row, scope, set, ...answer.ask, error };
     renderAddonStep(true);
   } else if (scope !== 'global' && answer.data.addon) {
     palette.addonStep = null;
@@ -2807,28 +2808,18 @@ function fillAddStep(box, step) {
         `${row.name} is in ${from} now. This moves it to every session${ofProject ? ' of the project' : ''}${step.place === 'pane' ? ', and each one gets the tab' : ''}.`,
       ),
     );
-    if (projects.length && step.needs.length)
-      box.append(
-        el('div', '', 'The values of a project are not kept. A session that set its own values keeps the ones it has.'),
-      );
   }
   if (step.scope === 'project' || (row.canProject && !step.ask.includes('move')))
     box.append(el('div', 'addon-source', `This project: ${palette.addons.project.path}, with its worktrees`));
-  for (const name of step.needs) {
-    const label = el('label', '', name);
-    const input = el('input', '');
-    input.type = 'text';
-    input.spellcheck = false;
-    input.autocomplete = 'off';
-    input.value = step.params[name] ?? '';
+  for (const s of step.needs) {
+    const label = el('label', '', s.label);
+    const input = settingInput(s, step.set[s.key]);
     input.disabled = palette.addons.busy === true;
     input.addEventListener('input', () => {
-      step.params[name] = input.value;
+      step.set[s.key] = input.value;
     });
-    label.append(
-      el('span', 'addon-param-hint', step.hints?.[name] ?? `${row.name} does not describe this value.`),
-      input,
-    );
+    if (s.help) label.append(el('span', 'addon-setting-help', s.help));
+    label.append(input);
     box.append(label);
   }
 }
@@ -3172,7 +3163,14 @@ const PALETTE_MODES = {
 
 // The hub settings modal (Ctrl+,). Each change is saved at once; data is the last /api/settings answer.
 // `dirValues` holds the values the apps store per config dir, by app and key; null until they are read.
-const settingsModal = { open: false, data: null, dirValues: null, error: null, busy: false, section: 'general' };
+const settingsModal = {
+  open: false,
+  data: null,
+  dirValues: null,
+  error: null,
+  saving: Promise.resolve(),
+  section: 'general',
+};
 
 const SWITCH_CHOICES = [
   ['palette', 'Open the list', 'Opens the config-dir list. Pick a dir, or type a path to add one.'],
@@ -3229,36 +3227,41 @@ function closeSettings() {
   hideOverlay('settings');
 }
 
-function saveSetting(patch) {
+function saveSetting(patch, redraw) {
   return saveInModal(async () => {
     settingsModal.data = await sendJson('POST', '/api/settings', patch);
     configDirSwitch = settingsModal.data.configDirSwitch;
     setAnimations(settingsModal.data.animations);
     const appId = patch.app?.settings && patch.app.id;
     if (appId) sendSettings(appId, settingsModal.data.apps.find((a) => a.id === appId)?.settings ?? []);
-  });
+  }, redraw);
 }
 
-function saveDirSetting(appId, key, value) {
+function saveDirSetting(appId, key, value, redraw) {
   return saveInModal(async () => {
     const saved = await sendJson('POST', '/api/settings/dir', { app: appId, key, value });
     const values = settingsModal.dirValues?.[appId];
     if (values) values[key] = saved.value;
-  });
+  }, redraw);
 }
 
-async function saveInModal(save) {
-  if (settingsModal.busy) return;
-  settingsModal.busy = true;
-  try {
-    await save();
-    settingsModal.error = null;
-  } catch (err) {
-    settingsModal.error = err.message;
-  } finally {
-    settingsModal.busy = false;
-  }
-  if (settingsModal.open) renderSettings();
+// A click that leaves a text field saves the text between its press and its release. So saves wait
+// for each other, and a text field saves with no redraw, which would remove the pressed button.
+// Resolves to whether the save worked.
+function saveInModal(save, redraw = true) {
+  settingsModal.saving = settingsModal.saving.then(async () => {
+    let error = null;
+    try {
+      await save();
+    } catch (err) {
+      error = err.message;
+    }
+    settingsModal.error = error;
+    if (settingsModal.open && redraw) renderSettings();
+    else if (settingsModal.open) renderSettingsStatus();
+    return error === null;
+  });
+  return settingsModal.saving;
 }
 
 // A row of buttons that acts as one radio group: Tab reaches the checked one, ← and → change it.
@@ -3334,12 +3337,11 @@ function setNotices(choice) {
 
 function renderSettings() {
   const body = document.getElementById('settings-body');
-  const foot = document.getElementById('settings-foot');
   const s = settingsModal.data;
   const focusKey = document.activeElement?.closest?.('[data-focus]')?.dataset.focus;
   if (!s) {
     body.replaceChildren(el('div', 'set-help', settingsModal.error ?? 'Loading…'));
-    foot.replaceChildren();
+    document.getElementById('settings-foot').replaceChildren();
     return;
   }
 
@@ -3481,13 +3483,7 @@ function renderSettings() {
   pane.setAttribute('role', 'tabpanel');
   pane.append(...current[2]);
   body.replaceChildren(nav, pane);
-
-  let status = el('span', '', 'Saved as you change it');
-  if (settingsModal.error) status = el('span', 'set-error', settingsModal.error);
-  else if (s.restartNeeded) status = el('span', 'set-restart', 'Restart the hub to apply app changes');
-  const keys = el('span', 'set-keys');
-  keys.append(kbd('↑'), kbd('↓'), ' page · ', kbd('Tab'), ' move · ', kbd('←'), kbd('→'), ' change');
-  foot.replaceChildren(status, keys);
+  renderSettingsStatus();
 
   // A save redraws the modal, so put focus back on the control that had it.
   if (focusKey) {
@@ -3496,7 +3492,7 @@ function renderSettings() {
         ? nav.querySelector('[aria-selected="true"]')
         : body.querySelector(`[data-focus="${CSS.escape(focusKey)}"]`);
     // A radio group gets its checked button; a button that became disabled hands focus to its neighbour.
-    const focusable = target?.matches('button:not(:disabled)')
+    const focusable = target?.matches('button:not(:disabled), input:not(:disabled)')
       ? target
       : (target?.querySelector('[aria-checked="true"]:not(:disabled)') ??
         target?.parentElement.querySelector('button:not(:disabled)'));
@@ -3506,10 +3502,72 @@ function renderSettings() {
   }
 }
 
+function renderSettingsStatus() {
+  let status = el('span', '', 'Saved as you change it');
+  if (settingsModal.error) status = el('span', 'set-error', settingsModal.error);
+  else if (settingsModal.data?.restartNeeded)
+    status = el('span', 'set-restart', 'Restart the hub to apply app changes');
+  const keys = el('span', 'set-keys');
+  keys.append(kbd('↑'), kbd('↓'), ' page · ', kbd('Tab'), ' move · ', kbd('←'), kbd('→'), ' change');
+  document.getElementById('settings-foot').replaceChildren(status, keys);
+}
+
 const BOOLEAN_CHOICES = [
   [false, 'Off'],
   [true, 'On'],
 ];
+
+function settingControl(setting, value, save, unavailable) {
+  if (setting.type === 'text' || setting.type === 'folder') return textField(setting, value, save, unavailable);
+  const choices = setting.type === 'boolean' ? BOOLEAN_CHOICES : setting.options.map((o) => [o.value, o.label]);
+  return segmented(
+    setting.label,
+    choices,
+    value,
+    (v) => save(v),
+    () => unavailable,
+  );
+}
+
+function settingInput(setting, value, className = '') {
+  const input = el('input', className);
+  input.type = 'text';
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  input.placeholder = setting.placeholder ?? '';
+  input.value = value ?? '';
+  return input;
+}
+
+function textField(setting, value, save, unavailable) {
+  const input = settingInput(setting, value, 'set-text');
+  input.setAttribute('aria-label', setting.label);
+  input.disabled = !!unavailable;
+  input.title = unavailable ?? '';
+  let tried = input.value;
+  let settled = tried;
+  const commit = async () => {
+    const text = input.value.trim();
+    input.value = text;
+    tried = text;
+    const ok = await save(text, false);
+    if (ok) settled = text;
+    return ok;
+  };
+  input.addEventListener('change', () => {
+    if (input.value.trim() !== tried) commit();
+  });
+  // The first Escape saves and closes only if the save worked. A second one on the same text closes.
+  input.addEventListener('keydown', async (e) => {
+    const text = input.value.trim();
+    if (e.key !== 'Escape' || text === settled) return;
+    e.preventDefault();
+    e.stopPropagation();
+    settled = text;
+    if ((await commit()) && input.isConnected) closeSettings();
+  });
+  return input;
+}
 
 // The settings an app or a mod lists in its manifest. They apply at once, with no restart.
 function settingsSection(kind, a) {
@@ -3518,17 +3576,16 @@ function settingsSection(kind, a) {
   for (const setting of withDirSettings(a)) {
     const inDir = !!setting.path;
     const value = inDir ? settingsModal.dirValues?.[a.id]?.[setting.key] : setting.value;
-    const save = (v) =>
+    const save = (v, redraw) =>
       inDir
-        ? saveDirSetting(a.id, setting.key, v)
-        : saveSetting({ [kind]: { id: a.id, settings: { [setting.key]: v } } });
+        ? saveDirSetting(a.id, setting.key, v, redraw)
+        : saveSetting({ [kind]: { id: a.id, settings: { [setting.key]: v } } }, redraw);
     let unavailable = null;
     if (value === undefined)
       unavailable = settingsModal.dirValues ? `${a.name} is not running or did not answer` : 'Loading…';
-    const choices = setting.type === 'boolean' ? BOOLEAN_CHOICES : setting.options.map((o) => [o.value, o.label]);
-    const seg = segmented(setting.label, choices, value, save, () => unavailable);
-    seg.dataset.focus = `${kind}:${a.id}:${setting.key}`;
-    sec.append(settingRow(setting.label, seg, setting.help));
+    const control = settingControl(setting, value, save, unavailable);
+    control.dataset.focus = `${kind}:${a.id}:${setting.key}`;
+    sec.append(settingRow(setting.label, control, setting.help));
   }
   return sec;
 }

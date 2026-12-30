@@ -17,8 +17,8 @@ SRC="$ROOT/scripts/security-lib"
 # source is scripts/security-lib/<basename>. The shared test file skips whatever a
 # given package does not ship, so every package can run the same one.
 TARGETS=(
-  ".:lib/addon-icon.js,lib/contain.js,lib/net-guard.js"
-  "cck:lib/addon-icon.js,lib/open-editor.js,lib/contain.js,lib/net-guard.js,test/security.test.js,test/escaping-scan.js,test/escaping.test.js"
+  ".:lib/addon-icon.js,lib/contain.js,lib/net-guard.js,lib/settings-schema.js"
+  "cck:lib/addon-icon.js,lib/settings-schema.js,lib/open-editor.js,lib/contain.js,lib/net-guard.js,test/security.test.js,test/escaping-scan.js,test/escaping.test.js"
   "marketplace:lib/open-editor.js,lib/contain.js,lib/net-guard.js,test/security.test.js,test/escaping-scan.js,test/escaping.test.js"
   "memory:lib/open-editor.js,lib/net-guard.js,test/security.test.js,test/escaping-scan.js,test/escaping.test.js"
   "cost:lib/net-guard.js,test/security.test.js,test/escaping-scan.js,test/escaping.test.js"

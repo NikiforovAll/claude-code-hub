@@ -85,7 +85,7 @@ describe('resolveMods', () => {
     assert.match(logs.join(), /ignored its settings/);
 
     write('mod.json', JSON.stringify({ ...manifest, settings: [{ ...snow, default: 'yes' }] }));
-    assert.throws(() => readMod(path.join(bundled, 'probe')), /settings "snow": default is not a boolean/);
+    assert.throws(() => readMod(path.join(bundled, 'probe')), /settings "snow": default must be a boolean/);
   });
 });
 

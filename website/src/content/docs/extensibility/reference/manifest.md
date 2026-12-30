@@ -175,13 +175,14 @@ Text fields must not contain `<` or `>`.
 | Field | Rule |
 | --- | --- |
 | `key` | Letters and digits, starting with a letter, 32 characters or fewer. Unique in the list |
-| `type` | `boolean` or `choice` |
+| `type` | `boolean`, `choice`, `text` (one line of 500 characters or fewer) or `folder` (a full path) |
 | `label` | 60 characters or fewer |
 | `help` | Optional. 200 characters or fewer |
 | `options` | For `choice`: 2 to 6 of `{value, label}`, a non-empty string and 30 characters or fewer. No two with the same value |
-| `default` | A boolean for `boolean`, one of the option values for `choice` |
+| `placeholder` | Optional, for `text` and `folder`. 100 characters or fewer |
+| `default` | A boolean for `boolean`, one of the option values for `choice`. Optional for `text` and `folder`, which are empty without it |
 
-Up to 20 settings. Text fields must not contain `<` or `>`. A value is the same in every config dir. When the app runs alone, it uses its own defaults.
+Up to 20 settings. `label`, `help`, `placeholder` and the option labels must not contain `<` or `>`. A value is the same in every config dir. When the app runs alone, it uses its own defaults.
 
 ### Settings per config dir
 

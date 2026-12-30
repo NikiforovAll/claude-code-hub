@@ -102,7 +102,7 @@ Click **Review update…** in the notice, or open the hub settings and choose **
 
 ## Hub settings
 
-Press <kbd>Ctrl+,</kbd> to open the hub settings, and <kbd>Esc</kbd> or <kbd>Ctrl+,</kbd> to close them. The list on the left has a page for **General**, **Apps** and **Keyboard**, then one page for each tool and each installed [mod](/claude-code-hub/extensibility/mods/) that has settings, such as **Kanban**. Press <kbd>↑</kbd> <kbd>↓</kbd> in the list to change the page, <kbd>Tab</kbd> to move between the controls and <kbd>←</kbd> <kbd>→</kbd> to change a choice, or click it. The hub saves each change in the [config file](#the-config-file) at once.
+Press <kbd>Ctrl+,</kbd> to open the hub settings, and <kbd>Esc</kbd> or <kbd>Ctrl+,</kbd> to close them. The list on the left has a page for **General**, **Apps** and **Keyboard**, then one page for each tool and each installed [mod](/claude-code-hub/extensibility/mods/) that has settings, such as **Kanban**. Press <kbd>↑</kbd> <kbd>↓</kbd> in the list to change the page, <kbd>Tab</kbd> to move between the controls and <kbd>←</kbd> <kbd>→</kbd> to change a choice, or click it. The hub saves each change in the [config file](#the-config-file) at once. If the text in a field is not valid, the first <kbd>Esc</kbd> shows the error and keeps the window open. Press <kbd>Esc</kbd> again to close it without that text.
 
 | Setting | Values | Takes effect |
 | --- | --- | --- |

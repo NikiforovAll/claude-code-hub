@@ -307,7 +307,7 @@ describe('add-on list of the launcher', () => {
         }
         if (!url.startsWith('/api/addons')) return real(method, url, body);
         if (method === 'GET') return { addons: rows, hub, restart: ['old'], registry: 'ready', project: window.project };
-        window.sent.push([method, url, body && [body.ref, body.scope, body.confirm, body.params, body.project]]);
+        window.sent.push([method, url, body && [body.ref, body.scope, body.confirm, body.set, body.project]]);
         if (method === 'POST' && body.ref === 'ext:review' && !body.confirm.length)
           throw Object.assign(new Error('confirm'), { status: 409, data: { code: 'confirm', ask: ['first'], needs: [], run: 'node server.js', source: 'github:o/r' } });
         return { addon: null };
@@ -589,6 +589,112 @@ describe('window title', () => {
     } finally {
       await context.close();
     }
+  });
+});
+
+describe('the text settings', { timeout: 60000 }, () => {
+  let context;
+
+  before(async () => {
+    context = await openHub('win');
+    await page.evaluate(() => {
+      const settings = [
+        { key: 'name', type: 'text', label: 'Name', value: '' },
+        { key: 'on', type: 'boolean', label: 'Switch', value: false },
+      ];
+      const real = sendJson;
+      sendJson = async (method, url, body) => {
+        if (!url.startsWith('/api/settings')) return real(method, url, body);
+        if (url === '/api/settings/dir') return {};
+        if (method === 'POST') window.posts.push(body.app.settings);
+        if (body?.app.settings.name === 'bad') throw new Error('Name is wrong');
+        for (const s of settings) s.value = body?.app.settings[s.key] ?? s.value;
+        return structuredClone({ configDirSwitch: 'palette', keys: {}, mods: [], apps: [{ id: 'e2e1', name: 'One', state: 'tab', settings }] });
+      };
+      settingsModal.section = 'app:e2e1';
+    });
+  });
+  beforeEach(() =>
+    page.evaluate(() => {
+      window.posts = [];
+      return settingsModal.open || openSettings();
+    }),
+  );
+  after(() => context?.close());
+  const isOpen = () => page.evaluate(() => settingsModal.open);
+  const reason = () => page.locator('#settings .set-error', { hasText: 'Name is wrong' }).count();
+  const name = () => page.locator('#settings input[aria-label="Name"]');
+  const saved = () => page.evaluate(() => settingsModal.data.apps[0].settings.map((s) => s.value));
+
+  const refuse = async (key) => {
+    await name().fill('bad');
+    await page.keyboard.press(key);
+    await waitFor(reason, 'the reason');
+  };
+
+  it('keep a value that is not valid in the field, with the reason', async () => {
+    await refuse('Enter');
+    assert.equal(await name().inputValue(), 'bad');
+  });
+
+  it('save on a click on another setting, and the click counts', async () => {
+    await name().fill(' notes ');
+    const box = await page.locator('#settings [role="radio"]', { hasText: 'On' }).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await waitFor(async () => (await saved())[0] === 'notes', 'the text to save');
+    await page.mouse.up();
+    await waitFor(async () => (await saved())[1], 'the switch to save');
+    assert.deepEqual(await saved(), ['notes', true]);
+  });
+
+  it('show the reason on the first Escape, and close on the second', async () => {
+    await refuse('Escape');
+    assert.deepEqual([await isOpen(), await name().inputValue()], [true, 'bad']);
+    assert.equal(await name().evaluate((el) => el === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await isOpen(), false);
+    assert.equal((await saved())[0], 'notes');
+  });
+
+  it('stay open on the first Escape also when Enter already showed the reason', async () => {
+    await refuse('Enter');
+    await page.keyboard.press('Escape');
+    assert.equal(await isOpen(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await isOpen(), false);
+  });
+
+  it('show the reason again for the same text after a good save', async () => {
+    await refuse('Escape');
+    await name().fill('good');
+    await page.keyboard.press('Enter');
+    await waitFor(async () => (await saved())[0] === 'good' && !(await reason()), 'the good text to save');
+    await refuse('Escape');
+    assert.equal(await isOpen(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await isOpen(), false);
+  });
+
+  it('save a correction made after the first Escape, and close on the next one', async () => {
+    await refuse('Escape');
+    await name().fill('fixed');
+    await page.keyboard.press('Escape');
+    await waitFor(async () => !(await isOpen()), 'the window to close');
+    assert.equal((await saved())[0], 'fixed');
+  });
+
+  it('save a valid text when Escape closes the window, once', async () => {
+    await name().fill(' last ');
+    await page.keyboard.press('Escape');
+    await waitFor(async () => !(await isOpen()), 'the window to close');
+    await page.evaluate(() => settingsModal.saving);
+    assert.deepEqual(await page.evaluate(() => window.posts), [{ name: 'last' }]);
+    await page.evaluate(() => openSettings());
+    assert.equal(await name().inputValue(), 'last');
+    await name().focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await isOpen(), false);
   });
 });
 

@@ -3,9 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createAddonPicker, neededParams } = require('../lib/addon-picker');
+const { createAddonPicker } = require('../lib/addon-picker');
 const { createExtCatalog } = require('../lib/ext-catalog');
-const { APPS, HUB_ROOT, appRoot } = require('../lib/apps');
 
 const S1 = '11111111-1111-4111-8111-111111111111';
 const DIR = 'C:/claude';
@@ -27,6 +26,9 @@ describe('add-on picker', () => {
   const manifest = (id, more) => ({ kind: 'addon', id, title: id, url: 'http://localhost:1/?s={sessionId}', run: 'node server.js', ...more });
   const boardRow = (id, key, more) => ({ id, key, url: `http://localhost:9/${id}`, title: key ?? id, icon: null, place: 'rail', needs: [], global: null, here: null, sessions: 0, ...more });
   const REGISTRY = 'https://site.test/extensions.json';
+  const FOLDER = path.resolve('/work/a b" & c');
+  const ROOT = { key: 'root', type: 'folder', label: 'Notes', help: 'Notes folder', required: true };
+  const withRoot = { url: 'http://localhost:1/?root={root}', settings: [ROOT, { key: 'view', type: 'text', label: 'View' }] };
   const raw = (id, ref = 'HEAD') => `https://raw.test/o/r/${ref}/${id}/addon.json`;
   const installed = (id, more) => {
     const root = path.join(hubDir, id);
@@ -81,22 +83,14 @@ describe('add-on picker', () => {
     fetched = [];
     clock = 1000;
     result = { ok: true, output: '' };
-    brings = { review: about('review', { place: 'pane' }), daily: about('daily', { url: 'http://localhost:1/?root={root}' }) };
+    brings = { review: about('review', { place: 'pane' }), daily: about('daily', withRoot) };
     web = {
       [REGISTRY]: { extensions: [listed('review', { place: 'pane' }), listed('daily'), { ...listed('app'), kind: 'app' }] },
       [raw('review')]: manifest('review', { place: 'pane' }),
-      [raw('daily')]: manifest('daily', { url: 'http://localhost:1/?root={root}' }),
+      [raw('daily')]: manifest('daily', withRoot),
     };
   });
   afterEach(() => fs.rmSync(hubDir, { recursive: true, force: true }));
-
-  it('names the values of a URL that Kanban does not fill', () => {
-    assert.deepEqual(neededParams('http://localhost:1/{cwd}?r={root}&r2={root}&s={sessionId}&p={project}'), ['root']);
-    assert.deepEqual(neededParams(undefined), []);
-    const kanban = require(path.join(appRoot(APPS.find((a) => a.id === 'kanban'), HUB_ROOT, require.resolve), 'lib', 'addons.js'));
-    const url = 'http://localhost:1/{cwd}?r={root}&s={sessionId}&p={project}';
-    assert.deepEqual(neededParams(url), kanban.neededParams(url), 'the copy agrees with Kanban');
-  });
 
   describe('list', () => {
     it('answers without the registry, then with it, and asks again only after 10 minutes', async () => {
@@ -261,13 +255,26 @@ describe('add-on picker', () => {
       assert.deepEqual(calls[0][0].slice(2, 5), ['github:o/r/review', '--at', 'b'.repeat(40)]);
     });
 
-    it('says what each value is, only for the values it asks for', async () => {
-      brings.daily.manifest.paramHints = { root: ' Notes folder ', cwd: 'no', other: 'no' };
-      assert.deepEqual((await refused(add(picker(), { ref: 'ext:daily' }), 409)).hints, { root: 'Notes folder' });
-      web[REGISTRY].extensions = [listed('daily', { needs: ['root'], hints: { root: 'Notes folder' } })];
-      rows = [boardRow('a7', null, { needs: ['root'], hints: { root: 'Log folder', cwd: 'no' }, sessions: 1 })];
+    it('asks for the required settings, from the manifest, the registry or the board', async () => {
+      assert.deepEqual((await refused(add(picker(), { ref: 'ext:daily' }), 409)).needs, [ROOT]);
+      const missing = { ...ROOT, label: 'Logs', missing: ['session'] };
+      web[REGISTRY].extensions = [listed('daily', { settings: withRoot.settings }), listed('review', { settings: ['root'] })];
+      rows = [boardRow('a7', null, { needs: [missing], sessions: 1 })];
       const { addons } = await picker().list({ dir: DIR, wait: true });
-      assert.deepEqual(addons.map((a) => a.hints), [{ root: 'Notes folder' }, { root: 'Log folder' }]);
+      assert.deepEqual(addons.map((a) => a.needs), [[ROOT], [], [missing]]);
+    });
+
+    it('asks only for a setting that has no value where the add-on goes', async () => {
+      const at = (more) => [boardRow('a7', null, { needs: [{ ...ROOT, ...more }], sessions: 1 })];
+      const copy = async (scope) => {
+        await add(picker(), { ref: 'board:a7', scope, confirm: ['move'] });
+        return calls.pop()[2].set;
+      };
+      rows = at({ missing: ['session'] });
+      assert.deepEqual(await copy('global'), {});
+      assert.deepEqual((await refused(add(picker(), { ref: 'board:a7' }), 409)).ask, ['values']);
+      rows = at({ missing: ['session'], scopes: ['global'] });
+      assert.deepEqual(await copy('session'), {});
     });
 
     it('asks for each value, and passes it as one argument', async () => {
@@ -275,9 +282,11 @@ describe('add-on picker', () => {
       const daily = (more) => add(p, { ref: 'ext:daily', scope: 'global', ...more });
       const { ask, shown } = await refused(daily(), 409);
       assert.deepEqual(ask, ['first', 'values']);
-      assert.deepEqual((await refused(daily({ confirm: ['first', 'values'], shown, params: { root: ' ' } }), 409)).needs, ['root']);
-      await daily({ confirm: ['first', 'values'], shown, params: { root: 'C:/a b" & c', other: 'x' } });
-      assert.deepEqual(calls[0][0], ['ext', 'install', 'github:o/r/daily', '--at', SHA, '--yes', '--dir', DIR, '--param=root=C:/a b" & c']);
+      const wrong = (root) => refused(daily({ confirm: ['first', 'values'], shown, set: { root } }), 409);
+      assert.equal((await wrong(' ')).problem, undefined);
+      assert.equal((await wrong('notes')).problem, 'Notes must be the full path of a folder');
+      await daily({ confirm: ['first', 'values'], shown, set: { root: FOLDER, other: 'x' } });
+      assert.deepEqual(calls[0][0], ['ext', 'install', 'github:o/r/daily', '--at', SHA, '--yes', '--dir', DIR, `--set=root=${FOLDER}`]);
     });
 
     it('moves an add-on of single sessions to every session after its own confirm', async () => {
@@ -296,8 +305,8 @@ describe('add-on picker', () => {
       assert.equal((await add(p, { ref: 'board:a2' })).addon, 'a9');
       await add(p, { ref: 'board:a2', scope: 'global', confirm: ['move'] });
       assert.deepEqual(calls, [
-        ['POST', '/api/hub/addons/a2/copy', { scope: S1, params: {}, fromSessions: false }],
-        ['POST', '/api/hub/addons/a2/copy', { scope: 'global', params: {}, fromSessions: true }],
+        ['POST', '/api/hub/addons/a2/copy', { scope: S1, set: {}, fromSessions: false }],
+        ['POST', '/api/hub/addons/a2/copy', { scope: 'global', set: {}, fromSessions: true }],
       ]);
     });
 
@@ -405,7 +414,7 @@ describe('add-on picker', () => {
       rows = [boardRow('a2', 'mine', { sessions: 1, projectSessions: 0 })];
       const p = picker();
       await toProject(p, { ref: 'board:a2' });
-      assert.deepEqual(calls, [['POST', '/api/hub/addons/a2/copy', { scope: { project: APP }, params: {}, fromSessions: false }]]);
+      assert.deepEqual(calls, [['POST', '/api/hub/addons/a2/copy', { scope: { project: APP }, set: {}, fromSessions: false }]]);
       rows = [boardRow('a2', 'mine', { project: 'a2', projects: [APP] })];
       assert.match((await refused(add(p, { ref: 'board:a2' }), 409)).error, /every session of the project C:\/work\/app/);
       const body = await refused(add(p, { ref: 'board:a2', scope: 'global' }), 409);

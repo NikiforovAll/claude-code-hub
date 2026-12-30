@@ -19,7 +19,8 @@ const tcp = require('net');
 const os = require('os');
 const path = require('path');
 const { actionTable } = require('./lib/actions');
-const { HUB_ROOT, selectApps, appRoot, loadApp, conflicts, readApp, validSettingValue } = require('./lib/apps');
+const { HUB_ROOT, selectApps, appRoot, loadApp, conflicts, readApp } = require('./lib/apps');
+const { validSettingValue } = require('./lib/settings-schema');
 const { userKeys } = require('./lib/keymap');
 const { ITEM_OPS, cleanLauncherItems } = require('./lib/launcher-items');
 const { httpError } = require('./lib/http-error');
@@ -1754,6 +1755,9 @@ async function callBoard(dir, method, url, body) {
 // `ext` prints, asks and blocks, so it runs in a child. An add to a session or a project goes through the board of this dir.
 async function runExtChild(args, { dir, scope }) {
   const env = claudeEnv(dir);
+  // Kanban takes a call from inside a session as the agent's, and this one is the user's.
+  delete env.CLAUDE_CODE_SESSION_ID;
+  delete env.PREVIEW_SESSION;
   if (scope !== 'global') env.CCK_URL = `http://127.0.0.1:${await boardPort(dir)}`;
   return runHub(args, env);
 }
@@ -1850,10 +1854,8 @@ app.get('/api/addons', (req, res) =>
 
 app.post('/api/addons', (req, res) =>
   plusRoute(res, () => {
-    const { ref, scope, session, project, confirm, shown, params } = req.body ?? {};
-    return oneInstall(({ addons }) =>
-      addons.add({ dir: req.dir, ref, scope, session, project, confirm, shown, params }),
-    );
+    const { ref, scope, session, project, confirm, shown, set } = req.body ?? {};
+    return oneInstall(({ addons }) => addons.add({ dir: req.dir, ref, scope, session, project, confirm, shown, set }));
   }),
 );
 

@@ -106,16 +106,53 @@ Keep these rules when you add to it:
 
 | Field | Meaning |
 | --- | --- |
-| `url` | The page. Kanban fills `{cwd}`, `{sessionId}` and `{project}` for each session. A `{name}` of your own takes its value from `--param`. The port is the one the add-on prefers. See [The port](#the-port) |
+| `url` | The page. Kanban fills `{cwd}`, `{sessionId}` and `{project}` for each session. `{key}` takes the value of your setting with that key. Values are URL-encoded. The port is the one the add-on prefers. See [The port](#the-port) |
 | `title` | The name on the tab, and the tooltip of the rail button |
 | `icon` | One or two characters, or the path of an SVG file in the add-on's folder, such as `icon.svg`. Without it, the first letter of the title shows. See [Draw an icon](#draw-an-icon) |
 | `place` | Where the add-on shows when it is first added: `rail` (the default) or `pane` |
 | `run` | The command that starts the server, run in the add-on's folder with `PORT` set. The server must listen on that port. Kanban runs the command when you open the add-on and its server is not running |
 | `agent` | How Claude uses the add-on, in 600 characters or fewer. Kanban's CLI prints it when it adds or lists the add-on |
 | `contract` | The data that the session and the page exchange. See [Exchange data with the session](#exchange-data-with-the-session) |
-| `paramHints` | What each `{name}` of your own is, for example `{"root": "Folder with your meeting notes"}`. The app launcher shows the text when it asks for the value |
+| `settings` | The values that the user can choose. See [Add settings](#add-settings) |
 | `plugin` | The Claude Code plugin with the add-on's skills. See [Bring skills](#bring-skills) |
 | `requires`, `listing` | As in an [app manifest](/claude-code-hub/extensibility/reference/manifest/#requires) |
+
+`{cwd}` is the folder where the session is now. It changes when the session goes to another folder or into a worktree. `{project}` is the folder where the session started. When your add-on searches the folder of the project, use `{project}`, because `{cwd}` can be in another repo.
+
+### Add settings
+
+A setting is a value that the user or Claude can change, such as a folder or a view. Declare each one in `settings`:
+
+```json
+"url": "http://localhost:4100/?notes={notes}",
+"settings": [
+  { "key": "notes", "type": "folder", "label": "Notes", "help": "The folder with your notes.", "required": true }
+]
+```
+
+The fields are those of [app settings](/claude-code-hub/extensibility/reference/manifest/#settings). An add-on can also use these:
+
+- `required`: for a `text` or a `folder` with no default. The add asks for a value.
+- `scopes`: the places where a value can be set, a list of `session`, `project` and `global`. Without it, all three.
+
+The session's value wins, then the project's, then the one of every session, then the default. The project is the folder where the session started. For a linked worktree it is the main repo, so all worktrees of a repo share the value. It can differ from `{cwd}`.
+
+Kanban keeps the values when you remove the add-on, and a new add finds them again. `claude-code-kanban addon set <id> notes=<folder>` changes a value for one session. Add `--project` or `--global` for more. When Claude tries to change a value that you set, Kanban keeps yours.
+
+A change of a setting that is in `url` loads the page again. The page gets each value through `cck-addon.js` with no reload, and can change one for its session. The page needs no contract for this:
+
+```js
+const addon = CckAddon.connect();
+addon.onSettings(({ notes }) => render(notes));
+pickButton.onclick = async () => {
+  const r = await addon.setSettings({ notes: picked });
+  if (!r.ok) showErrors(r.errors);
+};
+```
+
+Call `setSettings` from a click or a key press in the page. Kanban refuses it at other times. An empty value clears the value of the session.
+
+Do not use a setting for a secret. Kanban saves values as plain text, prints them and puts them in the URL.
 
 ### The port
 
@@ -212,7 +249,7 @@ claude-code-hub ext install git-changes --scope project
 
 An add-on has one scope. To move it from single sessions and projects to every session, run `ext install <id> --from-sessions`. To move it from the single sessions of a project to the whole project, run `ext install <id> --scope project --from-sessions`. For the other way, run `ext remove <id>` and install it again.
 
-If the URL needs a value, give it with `--param <name>=<value>`, once for each value.
+If the add-on has a required setting, give its value with `--set <key>=<value>`, once for each setting.
 
 ### Update or remove it
 
