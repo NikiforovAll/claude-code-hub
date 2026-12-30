@@ -1,0 +1,69 @@
+{
+  "manifest": 1,
+  "kind": "addon",
+  "id": "hubsidian",
+  "title": "Hubsidian",
+  "icon": "icon.svg",
+  "url": "http://localhost:4173/?root={root}",
+  "place": "pane",
+  "run": "node server.mjs",
+  "requires": { "hub": "1.50.0", "node": "22.0.0", "apps": ["kanban"] },
+  "listing": {
+    "tagline": "Read the notes of a session, and comment on them",
+    "description": "A Kanban add-on. The agent keeps its notes in an Obsidian vault. You read them beside the session, follow the links, and select text to comment on it. The session gets your comments as one prompt. The same folder opens in Obsidian.",
+    "tags": ["notes", "obsidian", "session"],
+    "author": "NikiforovAll",
+    "license": "MIT"
+  },
+  "plugin": { "marketplace": "plugin", "name": "hubsidian" },
+  "agent": "Shows the Obsidian vault at `root` to the user. The page follows the files: edit the notes, and send nothing to show them. The user's comments arrive as a prompt, each with the note, the heading above, the quoted text and the line. For each one, edit the note or answer, then send one `result` with the comment's id: `done` when you made the change, `reply` when you have a question or did not change the note. The skill `hubsidian` tells how to write the notes.",
+  "contract": {
+    "version": 1,
+    "inputs": {
+      "result": {
+        "description": "What you did about one comment. Send one for each comment, and one more after an answer of the user",
+        "actions": ["answer"],
+        "schema": {
+          "type": "object",
+          "required": ["comment", "state"],
+          "additionalProperties": false,
+          "properties": {
+            "comment": { "type": "string", "maxLength": 64, "description": "The id of the comment" },
+            "state": { "enum": ["done", "reply"], "description": "done: you made the change. reply: a question, or why you did not make it" },
+            "text": { "type": "string", "maxLength": 2000, "description": "What changed, in a few words, or the reply. Plain text" }
+          }
+        }
+      }
+    },
+    "actions": {
+      "comment": {
+        "description": "The user's comment on a note. Edit the note or answer, then send `result` with this id",
+        "schema": {
+          "type": "object",
+          "required": ["id", "note", "heading", "quote", "line", "comment"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "maxLength": 64 },
+            "note": { "type": "string", "maxLength": 1000, "description": "Path in the vault" },
+            "heading": { "type": "string", "maxLength": 1000, "description": "The heading above. Empty at the top of the note" },
+            "quote": { "type": "string", "maxLength": 2000, "description": "The selected text as the page shows it, without Markdown. Empty: the comment is on the whole note" },
+            "line": { "type": "integer", "minimum": 0, "description": "Where the quoted block starts in the file. 0: the whole note" },
+            "comment": { "type": "string", "minLength": 1, "maxLength": 4000 }
+          }
+        }
+      },
+      "answer": {
+        "description": "The user's answer to your `result`. Act on it, then send a new `result` for the same comment",
+        "schema": {
+          "type": "object",
+          "required": ["comment", "text"],
+          "additionalProperties": false,
+          "properties": {
+            "comment": { "type": "string", "maxLength": 64 },
+            "text": { "type": "string", "minLength": 1, "maxLength": 4000 }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,612 @@
+import { baseName, createResolver, dirName, findTarget, indexOf, isNote, noteName } from '../plugin/plugins/hubsidian/lib/links.mjs';
+import { escapeRegExp, plainLine, plural } from '../plugin/plugins/hubsidian/lib/text.mjs';
+import { events, get, imageChanged, obsidianUrl, root } from './api.mjs';
+import { setUpComments } from './comments.mjs';
+import { esc } from './markdown.mjs';
+import { setUpOutline } from './outline.mjs';
+import { buildFile, buildNote, buildSource, drawDiagrams } from './page.mjs';
+import { setUpPanel, setUpRows } from './panel.mjs';
+import { memoryOf, read, write } from './storage.mjs';
+import { createTrail } from './trail.mjs';
+import { treeOf } from './tree.mjs';
+
+const $ = (id) => document.getElementById(id);
+const main = $('main');
+const page = $('note');
+// The hidden field of CckAddon.keys() holds the focus while the user reads. In the note, Tab goes on from it to the links there.
+const reader = document.querySelector('body > input[readonly]');
+main.prepend(reader);
+const toNote = () => reader.focus({ preventScroll: true });
+const TAB = `hubsidian-tab:${root}`;
+const MAX_PLACES = 200;
+const MAX_FOLDED = 200;
+
+const MESSAGES = {
+  root: 'The address has no <code>root</code>. It must be the full path of the vault.',
+  network: 'Hubsidian does not open a vault on a network share.',
+  folder: 'The folder of the vault is not there.',
+  vault: 'This folder is not a vault. A vault has an <code>.obsidian</code> folder. The command <code>hubsidian.mjs new</code> makes one.',
+  gone: 'The folder of the vault is gone.',
+  offline: 'The Hubsidian server does not answer.',
+};
+
+let resolve = () => null;
+let files = new Set();
+let listJson = '';
+let tree = treeOf([]);
+let insideOf = () => '';
+let open = null;
+let note = null;
+let parts = new Set();
+let showAll = false;
+let inSource = false;
+let tag = '';
+let query = '';
+let found = null;
+const headings = new Map();
+
+const memory = memoryOf(root);
+const kept = memory.read();
+const folded = new Set(kept.folded);
+const tab = read('sessionStorage', TAB) ?? {};
+let source = tab.source === true;
+const trail = createTrail(tab.trail);
+const places = new Map(tab.places);
+const saveTab = () => write('sessionStorage', TAB, { source, trail, places: [...places].slice(-MAX_PLACES) });
+
+function showMessage(html) {
+  $('message').hidden = false;
+  page.hidden = $('backlinks').hidden = true;
+  $('message').innerHTML = html;
+  $('source').hidden = $('headings').hidden = true;
+  outline.draw([]);
+}
+const say = (text) => showMessage(`<p>${esc(text)}</p>`);
+const fail = ({ code }) => showMessage(`<p>${MESSAGES[code] ?? 'The vault cannot be read.'}</p><p class="muted">${esc(root)}</p><button class="btn" id="retry">Try again</button>`);
+
+const hasTag = (row) => !tag || row.tags.some((t) => `${t.toLowerCase()}/`.startsWith(`${tag.toLowerCase()}/`));
+
+const mark = (text, words) => (words ? text.split(words).map((part, i) => (i % 2 ? `<b>${esc(part)}</b>` : esc(part))).join('') : esc(text));
+
+// The row shows about 30 characters, so the text starts a little before the first match.
+function snippet(line, words) {
+  const text = plainLine(line);
+  const first = words ? text.search(words) : -1;
+  const from = first > 18 ? text.indexOf(' ', first - 14) + 1 : 0;
+  const start = from > 0 && from <= first ? from : first > 18 ? first : 0;
+  return (start ? '…' : '') + mark(text.slice(start), words);
+}
+
+function drawList() {
+  const terms = query.normalize('NFC').split(/\s+/).filter(Boolean);
+  const words = terms.length ? new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'iu') : null;
+  const hits = found && new Map(found.results.map((r) => [r.path, r]));
+  const filtered = !!hits || !!tag;
+  let count = 0;
+  const rowHtml = (n) => {
+    const line = hits?.get(n.path);
+    return `<li><a href="#" class="row" data-path="${esc(n.path)}"${line?.line ? ` data-line="${line.line}"` : ''}${n.description ? ` title="${esc(n.description)}"` : ''} tabindex="-1"><span>${mark(n.name, words)}</span>${n.error ? '<small>cannot be read</small>' : line?.text ? `<small>${snippet(line.text, words)}</small>` : ''}</a></li>`;
+  };
+  insideOf = ({ notes, groups }) => {
+    const shown = notes.filter((n) => hasTag(n) && (!hits || hits.has(n.path)));
+    count += shown.length;
+    return (shown.length ? `<ul>${shown.map(rowHtml).join('')}</ul>` : '') + groups.map(groupHtml).join('');
+  };
+  const groupHtml = (group) => {
+    const open = filtered || !folded.has(group.path);
+    const inside = open ? insideOf(group) : '';
+    if (open && !inside) return '';
+    const title = filtered ? `<span class="folder">${esc(group.name)}</span>` : `<button class="folder" data-group="${esc(group.path)}" aria-expanded="${open}" tabindex="-1">${esc(group.name)}</button>`;
+    return `<section><div role="heading" aria-level="${group.depth + 1}">${title}</div><div class="inside">${inside}</div></section>`;
+  };
+  const nav = $('list');
+  const at = rows.hasFocus() ? rows.at()?.dataset : null;
+  const top = nav.scrollTop;
+  nav.classList.toggle('flat', filtered);
+  nav.innerHTML = insideOf(tree.top);
+  nav.scrollTop = top;
+  $('filter').hidden = !tag;
+  $('filter').innerHTML = tag ? `<button class="tag" title="Show all tags">#${esc(tag)} ×</button>` : '';
+  $('found').textContent = !query && !tag ? '' : found?.total > found?.results.length ? `The first ${count} of ${found.total} notes` : count ? plural(count, 'note') : 'No note matches';
+  markRow();
+  const same = at && (at.path ? rowOf(at.path) : folderOf(at.group));
+  if (same) rows.setStop(same);
+}
+
+// Draws only what is inside the group, so the rest of the list keeps its place.
+function fold(button) {
+  const path = button.dataset.group;
+  const closed = isOpenGroup(button);
+  if (closed) folded.add(path);
+  else folded.delete(path);
+  memory.change({ folded: [...folded].filter((p) => tree.nodes.has(p)).slice(-MAX_FOLDED) });
+  button.setAttribute('aria-expanded', !closed);
+  button.closest('section').querySelector('.inside').innerHTML = closed ? '' : insideOf(tree.nodes.get(path));
+  markRow({ scroll: false });
+  rows.setStop(button);
+}
+
+const isOpenGroup = (button) => button.getAttribute('aria-expanded') === 'true';
+const rowOf = (path) => $('list').querySelector(`[data-path="${CSS.escape(path)}"]`);
+const folderOf = (path) => $('list').querySelector(`[data-group="${CSS.escape(path)}"]`);
+// Marks the open note, or the closed group that it is in.
+function markRow({ scroll = true } = {}) {
+  $('list').querySelector('[aria-current]')?.removeAttribute('aria-current');
+  const closed = tree.around.get(open)?.find((path) => folded.has(path));
+  const row = open && (rowOf(open) ?? (closed && folderOf(closed)));
+  row?.setAttribute('aria-current', 'page');
+  rows.setStop(row || null);
+  if (row && scroll) row.scrollIntoView({ block: 'nearest' });
+}
+
+let searching = 0;
+async function runSearch() {
+  const turn = ++searching;
+  const next = query ? await get('search', { q: query }).catch(() => null) : null;
+  if (turn !== searching) return;
+  found = next;
+  drawList();
+}
+
+// The elements of the note with their line in the file, without those of the notes embedded in it.
+function* ownLines() {
+  for (const el of page.querySelectorAll('[data-line]')) if (el.closest('[data-note]') === page) yield [Number(el.dataset.line), el];
+}
+const elementsOf = () => new Map(ownLines());
+
+async function drawBacklinks() {
+  const path = open;
+  const links = await get('backlinks', { path }).catch(() => []);
+  if (path !== open) return;
+  const el = $('backlinks');
+  el.hidden = page.hidden || !links.length;
+  el.innerHTML = `<h2 id="backlinks-title">Linked from</h2><ul>${links.map((l) => `<li><a href="#" class="row" data-path="${esc(l.path)}" data-line="${l.line}"><span>${esc(l.name)}</span><small>${esc(plainLine(l.text))}</small></a></li>`).join('')}</ul>`;
+}
+
+function lineEl(line) {
+  let best = null;
+  let at = 0;
+  for (const [n, el] of ownLines()) if (n <= line && n >= at) [best, at] = [el, n];
+  return best;
+}
+
+const lineOf = ({ sub, line }) => (sub ? findTarget(note, sub)?.line : line);
+function goTo(target) {
+  const el = lineEl(lineOf(target));
+  if (!el) return;
+  for (let fold = el.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true;
+  el.scrollIntoView({ block: 'start' });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+}
+
+const blocksOf = () => [...(page.querySelector('.source') ?? page).children];
+
+// The line of the file at the top of the pane, with a part of a line, and the way back to it. Both views use it.
+function around(before) {
+  let a = null;
+  const edge = main.getBoundingClientRect().top;
+  for (const [line, el] of ownLines()) {
+    const at = { line, top: el.getBoundingClientRect().top - edge };
+    if (before(at)) a = at;
+    else if (a && at.line > a.line) return [a, at];
+  }
+  return [a, a];
+}
+function topLine() {
+  if (!main.scrollTop) return 0;
+  const [a, b] = around(({ top }) => top <= 0);
+  return a ? a.line + (b.top > a.top ? (-a.top / (b.top - a.top)) * (b.line - a.line) : 0) : 0;
+}
+function scrollToLine(line) {
+  const [a, b] = around((at) => at.line <= line);
+  main.scrollTop = line && a ? main.scrollTop + a.top + (b.line > a.line ? ((line - a.line) / (b.line - a.line)) * (b.top - a.top) : 0) : 0;
+}
+
+function toggleSource() {
+  if ($('source').hidden) return;
+  source = !source;
+  saveTab();
+  redraw();
+}
+
+// Keeps where the reader is in the note, to come back to it later. The line fits both views and every width.
+function leave() {
+  const { scrollTop: top, scrollHeight: height, clientHeight } = main;
+  if (!open || page.hidden || !trail.current || !clientHeight) return;
+  const place = { line: topLine(), top, height, all: showAll };
+  trail.current.place = place;
+  places.delete(open);
+  if (top) places.set(open, place);
+}
+function comeBack({ line, top }) {
+  if (line) scrollToLine(line);
+  else main.scrollTop = top;
+}
+
+// The way to another note that is still loading: {entry}. The next step back or forward counts from there.
+let going = null;
+const stepTo = (step, from) => trail.next(step, (path) => files.has(path), from);
+function drawTrail() {
+  for (const [id, step] of [['back', -1], ['forward', 1]]) {
+    const button = $(id);
+    const to = stepTo(step);
+    button.setAttribute('aria-disabled', !to);
+    button.title = `${button.ariaLabel}${to ? ` to ${noteName(to.path)}` : ''} (${button.getAttribute('aria-keyshortcuts')})`;
+  }
+}
+function travel(step) {
+  const entry = stepTo(step, going?.entry ?? undefined);
+  if (entry) navigate(entry.path, { entry });
+}
+
+// Goes to a note, or to a place in the open one. `entry` is the step of the trail to go to; without it this is a new step.
+async function navigate(path, { sub = '', line = 0, entry = null } = {}) {
+  const here = path === open && !page.hidden;
+  const to = here && note ? lineOf({ sub, line }) : 0;
+  if (!here || (to && $('all') && to > Math.max(...elementsOf().keys()))) {
+    const mine = { entry };
+    going = mine;
+    await openNote(path, { sub, line, entry });
+    if (going === mine) going = null;
+    return;
+  }
+  if (going) opening++;
+  going = null;
+  if (!entry && !to) return;
+  leave();
+  if (entry) {
+    trail.go(entry);
+    if (entry.place) comeBack(entry.place);
+  } else {
+    trail.push(path);
+    goTo({ line: to });
+  }
+  drawTrail();
+}
+
+// What the reader sees at the top, to find it again after the note changed.
+function place() {
+  const top = main.getBoundingClientRect().top;
+  const blocks = blocksOf();
+  const at = blocks.findIndex((el) => el.getBoundingClientRect().bottom > top);
+  return at < 0 || main.scrollTop === 0 ? null : { at, text: blocks[at].textContent, offset: blocks[at].getBoundingClientRect().top - top, scroll: main.scrollTop };
+}
+function restore(was) {
+  if (!was) return;
+  const blocks = blocksOf();
+  let best = -1;
+  blocks.forEach((el, i) => {
+    if (el.textContent === was.text && (best < 0 || Math.abs(i - was.at) < Math.abs(best - was.at))) best = i;
+  });
+  if (best < 0) main.scrollTop = was.scroll;
+  else main.scrollTop += blocks[best].getBoundingClientRect().top - main.getBoundingClientRect().top - was.offset;
+}
+
+let opening = 0;
+let shown = Promise.resolve();
+const openNote = (path, options) => (shown = show(path, options));
+// Draws the open note again, after any note that is on its way.
+async function redraw(options) {
+  for (let last = null; last !== shown; ) await (last = shown);
+  if (open) return openNote(open, { keep: true, ...options });
+}
+// `keep` is for the same note again: the reader stays at the same place.
+async function show(path, { sub = '', line = 0, entry = null, keep = false, whole = false } = {}) {
+  const turn = ++opening;
+  const target = !!sub || line > 0;
+  const back = entry ? entry.place : keep || target ? null : places.get(path);
+  const all = keep ? whole || showAll : target || back?.all === true;
+  let next = null;
+  let asSource = false;
+  let built;
+  try {
+    if (isNote(path)) {
+      next = await get('note', { path });
+      if (turn !== opening) return;
+      asSource = source && !next.error;
+      built = asSource ? buildSource(next, { all }) : await buildNote(next, resolve, { all });
+    } else built = { dom: buildFile(path), parts: new Set([path]) };
+  } catch (e) {
+    if (turn === opening) fail(e);
+    return;
+  }
+  if (turn !== opening) return;
+  const switched = keep && asSource !== inSource;
+  const top = switched ? topLine() : 0;
+  const was = keep && !switched ? place() : null;
+  if (keep) {
+    const loaded = new Map([...page.querySelectorAll('img')].map((img) => [img.getAttribute('src'), img]));
+    for (const img of built.dom.querySelectorAll('img')) {
+      const old = loaded.get(img.getAttribute('src'));
+      if (old && old.width === img.width) img.replaceWith(old);
+    }
+    const folds = [...page.querySelectorAll('details')];
+    built.dom.querySelectorAll('details').forEach((el, i) => {
+      if (folds[i]?.firstElementChild?.textContent === el.firstElementChild?.textContent) el.open = folds[i].open;
+    });
+  } else {
+    leave();
+    if (entry) trail.go(entry);
+    else if (trail.current?.path !== path || (open && target)) trail.push(path);
+    memory.change({ note: path });
+  }
+  open = path;
+  note = next;
+  parts = built.parts;
+  showAll = all;
+  inSource = asSource;
+  if (note) headings.set(path, note.headings);
+  $('message').hidden = true;
+  page.hidden = false;
+  page.dataset.note = path;
+  $('source').hidden = !note || !!note.error;
+  $('source').setAttribute('aria-pressed', source);
+  $('headings').hidden = !note;
+  page.replaceChildren(built.dom);
+  if (switched) scrollToLine(top);
+  else if (keep) restore(was);
+  else main.scrollTop = 0;
+  document.title = `${noteName(path)} – Hubsidian`;
+  const dir = dirName(path);
+  $('where').innerHTML = `${dir ? `<span>${esc(dir)}</span><i>/</i>` : ''}<b>${esc(noteName(path))}</b>`;
+  titleSeen.disconnect();
+  titleSeen.observe(page.querySelector('.name') ?? page);
+  $('obsidian').href = obsidianUrl(path);
+  if (!keep) {
+    $('backlinks').hidden = true;
+    markRow();
+    listPanel.leave();
+    if (target) goTo({ sub, line });
+    else if (back) comeBack(back);
+    drawTrail();
+    saveTab();
+  }
+  // The name of the note is above its headings already.
+  outline.draw(note?.headings.filter((h) => h.line !== built.titleLine) ?? []);
+  comments.mark();
+  const at = main.scrollTop;
+  drawBacklinks().then(() => {
+    if (back && turn === opening && main.scrollTop === at && main.scrollHeight === back.height) main.scrollTop = back.top;
+  });
+}
+
+// The header names the note while its title is out of view.
+const titleSeen = new IntersectionObserver((entries) => $('where').classList.toggle('scrolled', !entries.at(-1).isIntersecting), { root: main });
+
+const headingAt = (path, line) => headings.get(path)?.findLast((h) => h.line <= line)?.text ?? '';
+
+const rows = setUpRows($('list'), '.row, button.folder', 'Notes, use the arrow keys');
+const listPanel = setUpPanel({ name: 'list', panel: $('side'), rest: reader, button: $('menu'), wide: '(min-width: 640px)', open: kept.list, remember: (list) => memory.change({ list }) });
+let outline = null;
+const outlinePanel = setUpPanel({ name: 'outline', panel: $('outline'), rest: reader, button: $('headings'), wide: '(min-width: 1200px)', open: kept.outline, remember: (outline) => memory.change({ outline }), onChange: () => outline?.draw() });
+outline = setUpOutline({
+  panel: $('outline'),
+  main,
+  isOpen: outlinePanel.isOpen,
+  elementsOf,
+  async go(line) {
+    await navigate(open, { line });
+    outlinePanel.leave();
+  },
+});
+
+async function updateList(rows) {
+  const next = await rows;
+  if (!next) return;
+  const json = JSON.stringify(next);
+  const same = json === listJson;
+  listJson = json;
+  if (!same) tree = treeOf(next);
+  if (query) await runSearch();
+  else if (!same) drawList();
+}
+
+async function updateNote({ changed, moved }, rows) {
+  await shown;
+  if (!open) {
+    const first = [trail.current?.path, kept.note].find((path) => files.has(path)) || indexOf(resolve) || (await rows)?.[0]?.notes[0]?.path;
+    return first ? openNote(first) : say('The vault has no notes yet.');
+  }
+  if (!files.has(open)) return say(`“${baseName(open)}” is no longer in the vault. It was removed or renamed.`);
+  if (moved || page.hidden || changed.some((path) => parts.has(path) || !isNote(path))) return redraw();
+  return drawBacklinks();
+}
+
+async function update({ changed, moved }) {
+  for (const path of changed) if (!isNote(path)) imageChanged(path);
+  if (moved) {
+    try {
+      files = new Set(await get('files'));
+    } catch (e) {
+      return fail(e);
+    }
+    resolve = createResolver(files);
+    drawTrail();
+  }
+  const rows = get('list').catch(() => null);
+  await Promise.all([updateNote({ changed, moved }, rows), updateList(rows)]);
+}
+
+// In a pane that the board hides, `document.hidden` stays false and only the layout is gone.
+const isHidden = () => document.hidden || !main.clientHeight;
+// Changes that arrive during an update, or while nobody sees the page, are taken together in the next one.
+let waiting = null;
+let updating = false;
+async function refresh({ changed = [], moved = true } = {}) {
+  waiting = { changed: [...new Set([...(waiting?.changed ?? []), ...changed])], moved: moved || !!waiting?.moved };
+  const later = () => open && isHidden();
+  if (updating || later()) return;
+  updating = true;
+  while (waiting && !later()) {
+    const next = waiting;
+    waiting = null;
+    await update(next).catch(() => {});
+  }
+  updating = false;
+}
+
+const seen = () => waiting && refresh({ moved: false });
+document.addEventListener('visibilitychange', seen);
+new IntersectionObserver(seen).observe(main);
+
+const comments = setUpComments({ openNote: (path, line) => navigate(path, { line }), headingAt, toNote });
+
+function listen() {
+  const source = events();
+  let first = true;
+  source.onopen = () => {
+    if (!first) refresh();
+    first = false;
+  };
+  source.onmessage = (e) => {
+    const event = JSON.parse(e.data);
+    if (!event.gone) return refresh(event);
+    source.close();
+    fail({ code: 'gone' });
+  };
+  return source;
+}
+let stream = listen();
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a, button');
+  if (!a) return;
+  if (a.id === 'retry') {
+    stream.close();
+    stream = listen();
+    refresh();
+  } else if (a.id === 'all') redraw({ whole: true });
+  else if (a.dataset.tag !== undefined || a.closest('#filter')) {
+    e.preventDefault();
+    tag = a.dataset.tag ?? '';
+    drawList();
+    if (tag) listPanel.set(true);
+    else $('search').focus();
+  } else if (a.dataset.group !== undefined) {
+    fold(a);
+    rows.focus(a);
+  }
+  else if (a.dataset.path !== undefined) {
+    e.preventDefault();
+    const { path, sub } = a.dataset;
+    toNote();
+    navigate(path, { sub, line: Number(a.dataset.line) || 0 });
+    listPanel.leave();
+  } else if (a.getAttribute('href') === '#') e.preventDefault();
+});
+$('source').addEventListener('click', toggleSource);
+$('back').addEventListener('click', () => travel(-1));
+$('forward').addEventListener('click', () => travel(1));
+function toggleList() {
+  listPanel.set(!listPanel.isOpen());
+  if (listPanel.isOver()) $('search').focus();
+  else if (listPanel.isOpen()) rows.focusStop();
+  else toNote();
+}
+function toggleOutline() {
+  if ($('headings').hidden) return;
+  outlinePanel.set(!outlinePanel.isOpen());
+  if (outlinePanel.isOver()) outline.focus();
+}
+$('menu').addEventListener('click', toggleList);
+$('headings').addEventListener('click', toggleOutline);
+// After a mouse click CckAddon.keys() moves the focus to its own field, also from the field of a list.
+document.addEventListener('click', (e) => (rows.hasFocus() || outline.hasFocus()) && e.stopPropagation());
+
+function clearSearch() {
+  $('search').value = '';
+  $('search').dispatchEvent(new Event('input'));
+}
+let typing = 0;
+$('search').addEventListener('input', (e) => {
+  query = e.target.value.trim();
+  clearTimeout(typing);
+  typing = setTimeout(runSearch, 80);
+});
+
+$('side').addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const row = rows.hasFocus() ? rows.at() : null;
+  if (e.target.id === 'search') {
+    if (e.key === 'ArrowDown') rows.focusFirst();
+    else if (e.key === 'Enter') $('list').querySelector('.row')?.click();
+    else if (e.key === 'Escape' && e.target.value) {
+      clearSearch();
+      e.stopPropagation();
+    } else if (e.key === 'Escape' && !listPanel.isOver()) {
+      rows.focusStop();
+      e.stopPropagation();
+    } else return;
+  } else if (!row) return;
+  else if (row.dataset.group !== undefined && e.key === (isOpenGroup(row) ? 'ArrowLeft' : 'ArrowRight')) fold(row);
+  else if (e.key === 'ArrowLeft') rows.focus(row.closest('.inside')?.previousElementSibling.querySelector('button'));
+  else return;
+  e.preventDefault();
+});
+function escape() {
+  if (rows.hasFocus() && query) return clearSearch();
+  listPanel.leave();
+  outlinePanel.leave();
+  if (document.activeElement === document.body || rows.hasFocus() || outline.hasFocus()) toNote();
+}
+// Vimium takes Escape in a text field, and only removes the focus.
+let pressed = false;
+addEventListener('pointerdown', () => (pressed = true), true);
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => (pressed = false), true);
+for (const [panel, next] of [[$('side'), () => (query ? clearSearch() : escape())], [$('outline'), escape]]) {
+  panel.addEventListener('focusout', (e) => {
+    if (e.relatedTarget || pressed || e.target.localName !== 'input') return;
+    const inSearch = e.target.id === 'search';
+    setTimeout(() => {
+      if (!document.hasFocus() || document.activeElement !== document.body) return;
+      if (inSearch) return rows.focusStop();
+      next();
+      if (document.activeElement === document.body) rows.focusStop();
+    });
+  });
+}
+
+// These keys are free in Vimium, which takes most other letters before the page.
+const KEYS = {
+  '/': () => {
+    listPanel.set(true);
+    $('search').focus();
+  },
+  s: toggleSource,
+  q: toggleList,
+  e: toggleOutline,
+  ',': () => travel(-1),
+  '.': () => travel(1),
+};
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (KEYS[e.key] && !e.target.closest('input:not([readonly]), textarea')) {
+    e.preventDefault();
+    if (!e.repeat) KEYS[e.key]();
+  } else if (e.key === 'Escape') escape();
+});
+reader.addEventListener('keydown', (e) => {
+  const by = { ArrowDown: 40, ArrowUp: -40 }[e.key];
+  if (!by || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault();
+  main.scrollBy({ top: by });
+});
+// The back and forward buttons of a mouse.
+addEventListener('mouseup', (e) => {
+  if (e.button !== 3 && e.button !== 4) return;
+  e.preventDefault();
+  travel(e.button === 3 ? -1 : 1);
+});
+main.addEventListener('pointerdown', () => {
+  listPanel.leave();
+  outlinePanel.leave();
+});
+addEventListener('pagehide', () => {
+  leave();
+  saveTab();
+});
+addEventListener('theme', () => drawDiagrams(page));
+
+refresh();

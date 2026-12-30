@@ -1,0 +1,224 @@
+// Reads one note: its properties, headings, blocks, links and tags. It does not render: it only skips what is code,
+// a comment or math, so that a link in one of those does not count.
+import { load } from './js-yaml.esm.min.mjs';
+import { isExternal, noteName, splitHref, splitWikilink } from './links.mjs';
+import { TAG, isTag, plainText } from './text.mjs';
+
+const MAX_YAML_NODES = 5000;
+const MAX_LINK = 1000;
+
+// Text for a file's bytes. PowerShell writes UTF-16, so a byte order mark picks the encoding.
+export function decode(bytes) {
+  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : null;
+  if (!utf16 && bytes.subarray(0, 8192).includes(0)) return null;
+  return new TextDecoder(utf16 ?? 'utf-8').decode(bytes).replace(/\r\n?/g, '\n');
+}
+
+function toPlain(value, budget) {
+  if (--budget.left < 0) throw new Error('The properties are too large');
+  if (Array.isArray(value)) return value.map((v) => toPlain(v, budget));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, toPlain(v, budget)]));
+  return typeof value === 'bigint' ? String(value) : value;
+}
+
+function parseYaml(text) {
+  return toPlain(load(text) ?? null, { left: MAX_YAML_NODES });
+}
+
+// `bodyLine` is the number of the first line after the properties, from 1.
+export function splitProperties(text) {
+  const open = /^---[ \t]*\n/.exec(text);
+  if (!open) return { props: {}, error: null, yaml: '', body: text, bodyLine: 1 };
+  const close = /^---[ \t]*$/m;
+  const rest = text.slice(open[0].length);
+  const end = close.exec(rest);
+  if (!end) return { props: {}, error: null, yaml: '', body: text, bodyLine: 1 };
+  const yaml = rest.slice(0, end.index);
+  const body = rest.slice(end.index + end[0].length + 1);
+  const bodyLine = yaml.split('\n').length + 2;
+  try {
+    const props = parseYaml(yaml) ?? {};
+    if (typeof props !== 'object' || Array.isArray(props)) throw new Error('Properties must be lines of `name: value`');
+    return { props, error: null, yaml, body, bodyLine };
+  } catch (e) {
+    return { props: {}, error: (e.reason ?? e.message).split('\n')[0], yaml, body, bodyLine };
+  }
+}
+
+const isScalar = (v) => v !== null && v !== undefined && typeof v !== 'object';
+const tagsOf = (value) => (Array.isArray(value) ? value.flat(3) : typeof value === 'string' ? value.split(/[,\s]+/) : [value]).filter(isScalar).map((v) => String(v).trim()).filter(Boolean);
+
+const blank = (text) => ' '.repeat(text.length);
+
+// A link that starts outside code stays a link when its text has code in it.
+function maskInlineCode(line) {
+  const token = /\\.|\[\[[^[\]]{1,1000}\]\]|`+/g;
+  const runs = Map.groupBy([...line.matchAll(/`+/g)].map(({ 0: { length }, index }) => ({ length, end: index + length })), (r) => r.length);
+  for (const [length, list] of runs) runs.set(length, list.map((r) => r.end).reverse());
+  let out = '';
+  let at = 0;
+  for (let found = token.exec(line); found; found = token.exec(line)) {
+    const [ticks] = found;
+    if (ticks[0] !== '`') continue;
+    const ends = runs.get(ticks.length);
+    while (ends.at(-1) <= token.lastIndex) ends.pop();
+    if (!ends.length) continue;
+    out += line.slice(at, found.index) + blank(line.slice(found.index, ends.at(-1)));
+    at = token.lastIndex = ends.at(-1);
+  }
+  return out + line.slice(at);
+}
+
+// Same lines, same length, with code, comments and math as spaces.
+function mask(lines) {
+  let fence = null;
+  let until = null;
+  let inList = false;
+  let wasBlank = true;
+  return lines.map((line) => {
+    const bare = line.replace(/^[ \t]*(?:>[ \t]?)*/, '');
+    if (fence) {
+      const close = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(bare);
+      if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = null;
+      return blank(line);
+    }
+    let text = line;
+    if (until) {
+      const end = text.indexOf(until);
+      if (end < 0) return blank(line);
+      text = blank(text.slice(0, end + until.length)) + text.slice(end + until.length);
+      until = null;
+    } else {
+      const open = /^(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})(.*)$/.exec(bare);
+      if (open && !(open[1][0] === '`' && open[2].includes('`'))) {
+        fence = open[1];
+        return blank(line);
+      }
+      const isBlank = !line.trim();
+      if (/^(?: {4}|\t)/.test(line) && wasBlank && !inList && !isBlank) return blank(line);
+      if (!isBlank) {
+        if (/^\s*(?:[-*+]|\d{1,9}[.)])\s/.test(line)) inList = true;
+        else if (/^\S/.test(line)) inList = false;
+      }
+      wasBlank = isBlank;
+    }
+    if (text.includes('`')) text = maskInlineCode(text);
+    if (text.includes('%%')) {
+      const starts = text.trimStart().startsWith('%%');
+      text = text.replace(/(?<!\\)%%.*?(?<!\\)%%/g, blank);
+      const open = starts && text.indexOf('%%');
+      if (starts && open >= 0) {
+        until = '%%';
+        text = text.slice(0, open) + blank(text.slice(open));
+      }
+    }
+    if (text.includes('<!--')) {
+      let out = '';
+      let at = 0;
+      for (let open = text.indexOf('<!--'); open >= 0; open = text.indexOf('<!--', at)) {
+        const end = text.indexOf('-->', open + 4);
+        if (end < 0) until = '-->';
+        out += text.slice(at, open);
+        at = end < 0 ? text.length : end + 3;
+        out += blank(text.slice(open, at));
+      }
+      text = out + text.slice(at);
+    }
+    if (text.includes('$')) {
+      text = text.replace(/\$\$.*?\$\$/g, blank);
+      const open = text.indexOf('$$');
+      if (open >= 0) {
+        until = '$$';
+        text = text.slice(0, open) + blank(text.slice(open));
+      } else text = text.replace(/(?<![\\$])\$(?![\s$])[^$]{0,500}(?<![\s\\])\$(?!\d)/g, blank);
+    }
+    return text;
+  });
+}
+
+const WIKILINK = new RegExp(String.raw`(?<!\\)(!?)\[\[([^\[\]\n]{1,${MAX_LINK}})\]\]`, 'g');
+const DESTINATION = new RegExp(String.raw`\]\((?:<([^<>\n]{1,${MAX_LINK}})>|((?:[^\s()\\]|\\.|\([^\s()]{0,200}\)){1,${MAX_LINK}}))(?:[ \t]+(?:"[^"\n]{0,500}"|'[^'\n]{0,500}'))?[ \t]*\)`, 'y');
+const DEFINITION = /^ {0,3}\[(?!\^)[^\]]{1,500}\]:[ \t]+(?:<([^<>]+)>|(\S+))/;
+
+function labelStart(line, end) {
+  let depth = 0;
+  for (let i = end - 1; i >= Math.max(0, end - 500); i--) {
+    if (line[i - 1] === '\\') continue;
+    if (line[i] === ']') depth++;
+    else if (line[i] === '[' && depth-- === 0) return i;
+  }
+  return -1;
+}
+
+function linksOf(line, at) {
+  const links = [];
+  if (line.includes('[[')) {
+    for (const [, bang, inner] of line.matchAll(WIKILINK)) links.push({ ...splitWikilink(inner), raw: `${bang}[[${inner}]]`, line: at });
+  }
+  const add = (href, text, raw) => {
+    if (!isExternal(href)) links.push({ ...splitHref(href), text, raw, line: at });
+  };
+  for (let i = line.indexOf(']('); i >= 0; i = line.indexOf('](', i + 2)) {
+    DESTINATION.lastIndex = i;
+    const found = DESTINATION.exec(line);
+    const start = found ? labelStart(line, i) : -1;
+    if (start < 0) continue;
+    add(found[1] ?? found[2], line.slice(start + 1, i), line.slice(start, i + found[0].length));
+  }
+  const definition = line.includes(']:') && DEFINITION.exec(line);
+  if (definition) add(definition[1] ?? definition[2], '', definition[0].trim());
+  return links;
+}
+
+function propertyLinks(props, yaml) {
+  const lines = yaml.split('\n');
+  const links = [];
+  const visit = (value) => {
+    if (typeof value === 'string' && value.includes('[[')) {
+      for (const link of linksOf(value, 0)) {
+        const line = lines.findIndex((l) => l.includes(link.raw));
+        links.push({ ...link, line: Math.max(line, 0) + 2 });
+      }
+    } else if (value && typeof value === 'object') for (const v of Object.values(value)) visit(v);
+  };
+  visit(props);
+  return links;
+}
+
+export function parseNote(path, text) {
+  const { props, error, yaml, body, bodyLine } = splitProperties(text);
+  const lines = body.split('\n');
+  const masked = mask(lines);
+  const headings = [];
+  const blocks = {};
+  const links = yaml.includes('[[') ? propertyLinks(props, yaml) : [];
+  const tags = new Map(tagsOf(props.tags).map((t) => t.replace(/^#/, '')).filter(Boolean).map((t) => [t.toLowerCase(), t]));
+  masked.forEach((line, i) => {
+    const at = bodyLine + i;
+    if (line.includes('[')) links.push(...linksOf(line, at));
+    if (line.includes('#')) {
+      const atx = /^ {0,3}(#{1,6})(?=[ \t]|$)/.exec(line);
+      if (atx) headings.push({ level: atx[1].length, text: plainText(lines[i].slice(atx[0].length).trim().replace(/(?:^|[ \t])#+$/, '')), line: at });
+      for (const [, tag] of line.matchAll(TAG)) if (isTag(tag) && !tags.has(tag.toLowerCase())) tags.set(tag.toLowerCase(), tag);
+    }
+    if (line.includes('^')) {
+      const id = /(?:^|\s|\])\^([A-Za-z0-9-]{1,200})\s*$/.exec(line);
+      if (id) blocks[id[1].toLowerCase()] = at;
+    }
+    const setext = /^ {0,3}(=+|-+)[ \t]*$/.exec(line);
+    if (setext && masked[i - 1]?.trim() && !/^\s*([-*+>#|]|\d+[.)]|\|)/.test(masked[i - 1])) headings.push({ level: setext[1][0] === '=' ? 1 : 2, text: plainText(lines[i - 1]), line: at - 1 });
+  });
+  return {
+    path,
+    name: noteName(path),
+    description: isScalar(props.description) ? String(props.description) : '',
+    group: isScalar(props.group) ? String(props.group).trim() : '',
+    tags: [...tags.values()],
+    props,
+    propsError: error,
+    bodyLine,
+    headings,
+    blocks,
+    links,
+  };
+}

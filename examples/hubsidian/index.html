@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hubsidian</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app/style.css">
+<script src="cck-addon.js" defer></script>
+<script src="app/host.js" defer></script>
+<script src="app/main.mjs" type="module"></script>
+</head>
+<body class="no-list no-outline">
+<aside id="side" aria-label="Notes">
+  <input id="search" type="search" placeholder="Search" aria-label="Search the names and the text of the notes" spellcheck="false" autocomplete="off">
+  <div id="filter" hidden></div>
+  <nav id="list" aria-label="Notes"></nav>
+  <p id="found" class="muted" role="status"></p>
+</aside>
+<header id="bar">
+  <button id="menu" class="tool" aria-label="Notes" aria-controls="side" aria-keyshortcuts="q" title="Show or hide the notes (q)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+  <button id="back" class="tool" aria-label="Back" aria-keyshortcuts="," aria-disabled="true"><svg viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+  <button id="forward" class="tool" aria-label="Forward" aria-keyshortcuts="." aria-disabled="true"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+  <span id="where" class="muted"></span>
+  <button id="headings" class="tool" aria-label="Outline" aria-controls="outline" aria-keyshortcuts="e" title="Show or hide the outline of the note (e)" hidden><svg viewBox="0 0 24 24"><path d="M4 6h16M8 12h12M8 18h12"/></svg><span>Outline</span></button>
+  <button id="source" class="tool" aria-label="Source" aria-pressed="false" aria-keyshortcuts="s" title="Show the Markdown of the note (s)" hidden><svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg><span>Source</span></button>
+  <button id="toggle" class="tool" aria-expanded="false" aria-controls="comments" title="Show or hide the comments" hidden><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg><span>Comments</span> <b id="count"></b></button>
+  <a id="obsidian" class="tool" aria-label="Open in Obsidian" title="Open in Obsidian" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M10 5H5v14h14v-5"/></svg><span>Open in Obsidian</span></a>
+</header>
+<main id="main" tabindex="-1">
+  <div id="message" hidden></div>
+  <article id="note" hidden></article>
+  <section id="backlinks" aria-labelledby="backlinks-title" hidden></section>
+</main>
+<div id="right">
+  <nav id="outline" aria-label="Outline"><h2>Outline</h2><ul></ul><p class="muted">No headings</p></nav>
+  <aside id="comments" aria-label="Comments" hidden></aside>
+</div>
+<button id="add" class="btn" hidden>Comment</button>
+<footer id="foot" hidden><button class="btn send" id="send"></button><span id="state" class="muted" role="status"></span></footer>
+</body>
+</html>

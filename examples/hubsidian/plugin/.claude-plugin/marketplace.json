@@ -1,0 +1,6 @@
+{
+  "name": "claude-code-hub-hubsidian",
+  "description": "The skill and the commands of the Hubsidian add-on",
+  "owner": { "name": "NikiforovAll" },
+  "plugins": [{ "name": "hubsidian", "source": "./plugins/hubsidian", "description": "Keep notes for a session or a project in an Obsidian vault" }]
+}
