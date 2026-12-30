@@ -34,7 +34,7 @@ A linked extension is the dev loop: the hub runs the code where the user edits i
 | Changed | Then |
 |---|---|
 | App code, or an add-on's server | Restart it: `Ctrl+Alt+A`, select it, `Ctrl+R` |
-| Plugin | `claude-code-hub ext update <id>`, then a new Claude Code session. Claude Code runs a copy from its cache, and `update` reinstalls even at the same version |
+| Plugin | A new Claude Code session, or `/reload-plugins`. If the old text is still there, run `claude-code-hub ext update <id>` first: it reinstalls even at the same version |
 | `hub-app.json`, or a mod's files | Restart the hub |
 | `addon.json` or its icon file | Restart the add-on (`Ctrl+Alt+A`, select it, `Ctrl+R`): every session and project that has it gets the new details. With no `run`: `claude-code-hub ext update <id>` |
 

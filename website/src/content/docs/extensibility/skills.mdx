@@ -89,7 +89,7 @@ Claude Code loads plugins per config dir. `ext install` works on one: `--dir`, e
 claude-code-hub ext install review-notes --dir ~/.claude-work
 ```
 
-After you edit a skill, run `claude-code-hub ext update review-notes` and start a new session. Claude Code runs the copy in its cache, so it does not see the edit before that.
+After you edit a skill in a linked extension, start a new session or run `/reload-plugins`. If the old text is still there, run `claude-code-hub ext update review-notes` first.
 
 ## Trust
 

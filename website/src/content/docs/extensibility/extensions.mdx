@@ -81,7 +81,7 @@ claude-code-hub ext update <id>
 
 For an extension from GitHub, this gets the latest commit of its branch and installs the dependencies and the plugin again. An extension pinned to a commit stays there. When the new code fails a check, the hub goes back to the commit it had.
 
-For a linked extension, it installs the plugin again, also when the plugin's version did not change. Claude Code runs a copy from its cache, so an edit to a skill reaches it only this way.
+For a linked extension, it installs the plugin again, also when the plugin's version did not change. You do not need it for each edit to a skill: Claude Code reads the skills of a linked extension from your folder.
 
 An update covers each config dir that you added the extension to: its plugin, and an add-on in every session and project that has it.
 
@@ -93,7 +93,7 @@ After an update or an edit:
 | A mod, or `hub-app.json` | Restart the hub |
 | `addon.json`, after an update | Press <kbd>Ctrl+R</kbd> on the add-on's row. The details are new at once, and the server is the old one until then |
 | `addon.json`, after your own edit | Press <kbd>Ctrl+R</kbd> on the add-on's row, or restart the hub. For an add-on with no `run`, run `ext update <id>` |
-| Skills or hooks | Start a new Claude Code session |
+| Skills or hooks | Start a new Claude Code session, or run `/reload-plugins`. If the old text is still there, run `ext update <id>` first |
 
 ## Use another config dir
 
