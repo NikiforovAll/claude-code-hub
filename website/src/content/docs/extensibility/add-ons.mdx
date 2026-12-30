@@ -150,7 +150,11 @@ pickButton.onclick = async () => {
 };
 ```
 
-Call `setSettings` from a click or a key press in the page. Kanban refuses it at other times. An empty value clears the value of the session.
+Call `setSettings` from a click or a key press in the page. Kanban refuses it at other times. An empty value clears the value of the session. The answer has the value now in use and its scope, such as `{ok: true, values: {notes: {value, from: 'session'}}}`.
+
+To show where a value comes from, use the second argument of `onSettings((values, layers) => …)`. `layers` has the saved value of each scope, such as `{notes: {session, project}}`.
+
+Call `addon.openSettings('notes')` from a click to open the **Settings** window of Kanban at that setting. The window shows the value of each scope, marks the one in use, and has **Set**, **Change** and **Clear**. The user can also open it: right-click the add-on's icon or tab, and select **Settings…**.
 
 Do not use a setting for a secret. Kanban saves values as plain text, prints them and puts them in the URL.
 
