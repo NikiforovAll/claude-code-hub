@@ -47,6 +47,7 @@ let defaultConfigDir = null;
 // What Ctrl+Alt+W does: 'palette' opens the config-dir palette, 'swap' switches to the previous dir.
 let configDirSwitch = 'palette';
 let animations = 'system';
+let modSettings = {};
 // config.json voice.enabled; hub.voice has no default key without it.
 let voiceOn = false;
 // 'hex' or 'browser', which the hub picked for voice.provider 'auto'.
@@ -335,6 +336,7 @@ async function init() {
   rememberWindowDir();
   configDirSwitch = config.configDirSwitch ?? 'palette';
   setAnimations(config.animations);
+  setModSettings(config.modSettings);
   voiceOn = !!config.voice;
   voiceProvider = config.voice?.provider ?? null;
   voiceCommands = config.voice?.commands ?? [];
@@ -409,6 +411,7 @@ function listenHubEvents() {
   });
   events.addEventListener('dir-removed', reloadHub);
   events.addEventListener('animations', (e) => setAnimations(e.data));
+  events.addEventListener('mod-settings', (e) => setModSettings(JSON.parse(e.data)));
   events.addEventListener('error', () => {
     if (events.readyState === EventSource.CLOSED && hubEvents === events) setTimeout(listenHubEvents, 2000);
   });
@@ -1445,6 +1448,7 @@ function welcomeFor(data, appId) {
     origins: Object.keys(apps).map(originOf),
     settings: apps[appId]?.settings ?? {},
     animations,
+    modSettings,
     voice: voiceOn
       ? voiceCommands.filter((c) => actions[c.action]?.app === appId).map(({ say, help }) => ({ say, help }))
       : [],
@@ -1470,6 +1474,14 @@ function setAnimations(choice = 'system') {
   if (choice === animations) return;
   animations = choice;
   postToAll({ type: 'hub:animations', animations });
+}
+
+// The setting values of every mod, by mod id. Each page keeps only those of the mods it loads.
+function setModSettings(values = {}) {
+  if (JSON.stringify(values) === JSON.stringify(modSettings)) return;
+  modSettings = values;
+  window.hubMods?.setSettings(values);
+  postToAll({ type: 'hub:modSettings', settings: values });
 }
 
 function postToAll(message) {
@@ -3442,7 +3454,10 @@ function renderSettings() {
     ['general', 'General', [dirs, hubSec]],
     ['apps', 'Apps', [appsSec]],
     ['keys', 'Keyboard', [keysSec]],
-    ...s.apps.filter((a) => a.settings || a.dirSettings).map((a) => [`app:${a.id}`, a.name, [appSettingsSection(a)]]),
+    ...s.apps
+      .filter((a) => a.settings || a.dirSettings)
+      .map((a) => [`app:${a.id}`, a.name, [settingsSection('app', a)]]),
+    ...(s.mods ?? []).map((m) => [`mod:${m.id}`, m.name, [settingsSection('mod', m)]]),
   ];
   const current = pages.find(([id]) => id === settingsModal.section) ?? pages[0];
   settingsModal.section = current[0];
@@ -3496,21 +3511,23 @@ const BOOLEAN_CHOICES = [
   [true, 'On'],
 ];
 
-// The settings an app lists in its manifest. They apply at once, with no restart.
-function appSettingsSection(a) {
+// The settings an app or a mod lists in its manifest. They apply at once, with no restart.
+function settingsSection(kind, a) {
   const sec = el('section', 'set-sec');
   sec.append(el('h4', '', a.name));
   for (const setting of withDirSettings(a)) {
     const inDir = !!setting.path;
     const value = inDir ? settingsModal.dirValues?.[a.id]?.[setting.key] : setting.value;
     const save = (v) =>
-      inDir ? saveDirSetting(a.id, setting.key, v) : saveSetting({ app: { id: a.id, settings: { [setting.key]: v } } });
+      inDir
+        ? saveDirSetting(a.id, setting.key, v)
+        : saveSetting({ [kind]: { id: a.id, settings: { [setting.key]: v } } });
     let unavailable = null;
     if (value === undefined)
       unavailable = settingsModal.dirValues ? `${a.name} is not running or did not answer` : 'Loading…';
     const choices = setting.type === 'boolean' ? BOOLEAN_CHOICES : setting.options.map((o) => [o.value, o.label]);
     const seg = segmented(setting.label, choices, value, save, () => unavailable);
-    seg.dataset.focus = `app:${a.id}:${setting.key}`;
+    seg.dataset.focus = `${kind}:${a.id}:${setting.key}`;
     sec.append(settingRow(setting.label, seg, setting.help));
   }
   return sec;

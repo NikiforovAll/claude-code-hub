@@ -30,6 +30,10 @@
       }
     }
   ],
+  "settings": [
+    { "key": "snow", "type": "boolean", "label": "Snow", "help": "Snow over every tab. It falls faster while sessions work.", "default": true },
+    { "key": "decorations", "type": "boolean", "label": "Decorations", "help": "The lights, the garland, the hat, the countdown and the line along the top of the window.", "default": true }
+  ],
   "targets": {
     "hub": { "surface": 1, "css": ["hub.css"], "js": ["hub.js"] },
     "kanban": { "surface": 1, "css": ["kanban.css"], "js": ["kanban.js"] }

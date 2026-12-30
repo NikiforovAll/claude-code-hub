@@ -19,16 +19,13 @@
     ['trim', 14, -6, 2, 2],
   ];
   const svg = document.querySelector('[data-hub-part="idle-mascot"] svg');
-  if (svg) {
-    const ns = 'http://www.w3.org/2000/svg';
-    const g = document.createElementNS(ns, 'g');
-    for (const [part, x, y, width, height] of HAT) {
-      const r = document.createElementNS(ns, 'rect');
-      for (const [k, v] of Object.entries({ x, y, width, height })) r.setAttribute(k, v);
-      r.setAttribute('class', `xmas-hat-${part}`);
-      g.append(r);
-    }
-    svg.append(g);
+  const ns = 'http://www.w3.org/2000/svg';
+  const hat = document.createElementNS(ns, 'g');
+  for (const [part, x, y, width, height] of HAT) {
+    const r = document.createElementNS(ns, 'rect');
+    for (const [k, v] of Object.entries({ x, y, width, height })) r.setAttribute(k, v);
+    r.setAttribute('class', `xmas-hat-${part}`);
+    hat.append(r);
   }
 
   const footer = document.querySelector('[data-hub-part="sidebar-footer"]');
@@ -41,8 +38,23 @@
     const text = days <= 0 ? '★ Merry Christmas' : `★ ${days} ${days === 1 ? 'day' : 'days'} to Christmas`;
     footer?.style.setProperty('--xmas-advent', JSON.stringify(text));
   }
-  advent();
-  setInterval(advent, 3600000);
+
+  // The rest of the decorations are CSS under the same setting. An older hub gives no settings: they are then on.
+  let timer = 0;
+  function setDecorations(on) {
+    if (on === !!timer) return;
+    if (on) {
+      svg?.append(hat);
+      advent();
+      timer = setInterval(advent, 3600000);
+    } else {
+      hat.remove();
+      clearInterval(timer);
+      timer = 0;
+    }
+  }
+  setDecorations(mod.settings?.xmas?.decorations !== false);
+  mod.on('settings.changed', ({ id, settings }) => id === 'xmas' && setDecorations(settings.decorations));
 
   // The hub's snow falls a little faster and thicker while sessions work. The level is a number
   // from 0 to 1 and goes to the hub page only when it changes.

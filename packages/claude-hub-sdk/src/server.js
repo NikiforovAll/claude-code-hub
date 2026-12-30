@@ -28,10 +28,11 @@ function sampleStats() {
 
 // The hub spawns each app with an IPC channel. A loopback connect can fail while the app is fine,
 // so before the hub replaces an app it asks over the channel, which does not go through TCP.
-function answerHub() {
+function answerHub(onModSettings) {
   if (!process.channel) return;
   process.on('message', (m) => {
     if (m?.type === 'hub:ping') process.send({ type: 'hub:pong', id: m.id });
+    if (m?.type === 'hub:modSettings') onModSettings(m.settings);
     if (m?.type === 'hub:stats')
       sampleStats().then((s) => process.connected && process.send({ type: 'hub:stats', id: m.id, ...s }));
   });
@@ -47,7 +48,7 @@ function bundle(file) {
   return parts.map(read).join('\n');
 }
 
-// HUB_MODS, fixed for the process's life: {assets, files}. `assets` is the page's mod list as the
+// HUB_MODS, {assets, files}, fixed for the process's life but for `assets.settings`, which the hub sends again on a change. `assets` is the page's mod list as the
 // client reads it; `files` maps each /mods path to the file on disk, and only those are served.
 // The hub builds both (lib/mods.js appModEnv), so the URL format is not repeated here.
 function readMods() {
@@ -61,11 +62,13 @@ function readMods() {
 
 // Mount before express.static: the hub's client must win over the app's stub in public/vendor.
 function mount(app) {
-  answerHub();
   const { assets, files } = readMods();
-  const prefix = assets ? `self.ClaudeHubMods = ${JSON.stringify(assets)};\n` : '';
-  const client = prefix + bundle('client.js');
-  app.get('/vendor/claude-hub-sdk.js', (_req, res) => res.type('js').send(client));
+  answerHub((settings) => {
+    if (assets) assets.settings = settings;
+  });
+  const prefix = () => (assets ? `self.ClaudeHubMods = ${JSON.stringify(assets)};\n` : '');
+  const client = bundle('client.js');
+  app.get('/vendor/claude-hub-sdk.js', (_req, res) => res.type('js').send(prefix() + client));
   if (files.size) {
     // app.use, not a route pattern, so it works on each app's Express version.
     app.use('/mods', (req, res, next) => {

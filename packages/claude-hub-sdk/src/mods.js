@@ -23,6 +23,7 @@ var ClaudeHubModKit = (() => {
     const wrappedNames = new Set();
     const outbox = new Map();
     let sender = null;
+    let settings = Object.freeze({});
     const report = (what, err) => win.console?.error?.(`[hub mod] ${what}:`, err);
 
     function load() {
@@ -118,8 +119,32 @@ var ClaudeHubModKit = (() => {
       outbox.clear();
     }
 
+    // Mod id → its setting values. Values of a mod that this page does not load are dropped.
+    function setSettings(next) {
+      for (const id of ids) {
+        const values = next?.[id];
+        if (!values || JSON.stringify(values) === JSON.stringify(settings[id])) continue;
+        settings = Object.freeze({ ...settings, [id]: Object.freeze({ ...values }) });
+        // setAttribute makes the name lowercase, and a CSS attribute selector matches it in any case.
+        for (const [key, value] of Object.entries(values))
+          doc.documentElement.setAttribute(`data-hub-mod-${id}-${key}`, String(value));
+        emit('settings.changed', { id, settings: settings[id] });
+      }
+    }
+
+    setSettings(assets?.settings);
     load();
-    return { mod: { list, wrap, on, emit, send }, connectSender };
+    const mod = {
+      list,
+      wrap,
+      on,
+      emit,
+      send,
+      get settings() {
+        return settings;
+      },
+    };
+    return { mod, connectSender, setSettings };
   }
 
   return { createMods, TOPIC_RE };

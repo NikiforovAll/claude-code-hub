@@ -104,6 +104,19 @@ describe('server mount', () => {
     }
   });
 
+  it('puts new setting values from the hub into the next page it serves', async () => {
+    const { appModEnv } = require('../../../lib/mods');
+    const mods = [{ id: 'xmas', root: '.', version: 'v1', targets: { kanban: { css: ['a.css'] } } }];
+    const url = await start({ HUB_MODS: appModEnv(mods, 'kanban', { xmas: { snow: true } }) });
+    const head = async () => (await (await fetch(`${url}/vendor/claude-hub-sdk.js`)).text()).split('\n')[0];
+    assert.match(await head(), /"settings":\{"xmas":\{"snow":true\}\}/);
+    child.send({ type: 'hub:modSettings', settings: { xmas: { snow: false } } });
+    const pong = next('hub:pong');
+    child.send({ type: 'hub:ping', id: 1 });
+    await pong;
+    assert.match(await head(), /"settings":\{"xmas":\{"snow":false\}\}/);
+  });
+
   it('serves a client that runs as one classic script', async () => {
     const url = await start();
     const body = await (await fetch(`${url}/vendor/claude-hub-sdk.js`)).text();

@@ -1,9 +1,9 @@
 // Snow over every tab. A canvas above the app frames that takes no clicks. It draws at
 // 30 fps at most, stops while the window is hidden, and never starts when the OS asks for less motion.
+// With the Snow setting off there is no canvas.
 (() => {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const canvas = Object.assign(document.createElement('canvas'), { className: 'xmas-snow', ariaHidden: 'true' });
-  const ctx = canvas.getContext('2d');
+  const mod = window.ClaudeHub?.mod;
   const rand = (a, b) => a + Math.random() * (b - a);
 
   // Three depths: far flakes are small, slow and faint; near ones are larger, faster, and some are crystals.
@@ -13,6 +13,8 @@
     { share: 0.1, r: [2.2, 3.4], v: [30, 44], a: [0.45, 0.7], wind: 1.2, crystal: 0.5 },
   ];
 
+  let canvas = null;
+  let ctx = null;
   let w = 0;
   let h = 0;
   let frame = 0;
@@ -96,6 +98,7 @@
   // composites a quarter of the pixels.
   function size() {
     resizing = 0;
+    if (!canvas) return;
     w = innerWidth;
     h = innerHeight;
     canvas.width = w;
@@ -168,7 +171,7 @@
   }
 
   function start() {
-    if (frame || document.hidden || motion.matches) return;
+    if (!canvas || frame || document.hidden || motion.matches) return;
     last = performance.now();
     frame = requestAnimationFrame(draw);
   }
@@ -178,22 +181,38 @@
     frame = 0;
   }
 
-  window.ClaudeHub?.mod.on('xmas:activity', ({ data }) => {
+  function setSnow(on) {
+    if (on === !!canvas) return;
+    if (on) {
+      canvas = Object.assign(document.createElement('canvas'), { className: 'xmas-snow', ariaHidden: 'true' });
+      ctx = canvas.getContext('2d');
+      size();
+      document.body.appendChild(canvas);
+      start();
+    } else {
+      stop();
+      canvas.remove();
+      canvas = ctx = null;
+      flakes = [];
+    }
+  }
+
+  mod?.on('xmas:activity', ({ data }) => {
     if (typeof data !== 'number') return;
     level = Math.min(1, Math.max(0, data));
     retarget();
   });
 
-  size();
-  document.body.appendChild(canvas);
   addEventListener('resize', () => {
-    resizing ||= requestAnimationFrame(size);
+    if (canvas) resizing ||= requestAnimationFrame(size);
   });
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
   motion.addEventListener('change', () => {
     stop();
-    ctx.clearRect(0, 0, w, h);
+    ctx?.clearRect(0, 0, w, h);
     start();
   });
-  start();
+  // An older hub gives no settings: the snow is then on.
+  setSnow(mod?.settings?.xmas?.snow !== false);
+  mod?.on('settings.changed', ({ id, settings }) => id === 'xmas' && setSnow(settings.snow));
 })();

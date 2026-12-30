@@ -51,7 +51,7 @@
       return hub;
     }
 
-    const mod = { list: [], wrap: () => false, on: () => off, emit() {}, send: () => false };
+    const mod = { list: [], wrap: () => false, on: () => off, emit() {}, send: () => false, settings: {} };
     return { connect, comboOf, mod };
   }
 

@@ -2,6 +2,11 @@
 
 The SDK follows semver. A new function or message is a minor version, a change that breaks an app is a major version. The protocol version is separate ([Versioning](https://nikiforovall.blog/claude-code-hub/reference/protocol/#versioning)).
 
+## 1.15.0
+
+- `ClaudeHub.mod.settings` gives the values of the settings in each loaded mod's `mod.json`, as a frozen `{modId: {key: value}}`. `mod.on('settings.changed', fn)` calls `fn` with `{id, settings}` when the user changes one. The page also has each value in the attribute `data-hub-mod-<mod id>-<key>` on `<html>`, for CSS. In the stub, `settings` is `{}`.
+- The values come in `assets.settings` of `HUB_MODS`, so they are set before the first paint. After a change the hub sends `hub:modSettings` to the open pages, and the same message over IPC to the app's process, which `mount()` puts into the next page it serves. `welcome.modSettings` covers a change between the two.
+
 ## 1.14.0
 
 - The page follows the hub's **Animations** setting. `welcome.animations` and the new `hub:animations` message carry `system`, `on` or `off`. With `on` or `off`, the client changes the media queries that name `prefers-reduced-motion` in the page's style sheets, and `matchMedia` answers with the choice and fires `change` when it changes. An app needs no code for it. The choice is kept in `localStorage` for the first paint of the next load. A page with no hub, or under a hub that sends no value, follows the system. The stub is unchanged.

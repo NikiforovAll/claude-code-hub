@@ -1118,6 +1118,28 @@ describe('mod', () => {
     assert.equal(errors.length, 2);
   });
 
+  it('gives the setting values of its mods, on <html> and in JS, and each change', async () => {
+    const env = fakeEnv({ readyState: 'loading' });
+    const attrs = {};
+    env.win.document.documentElement = { dataset: {}, setAttribute: (k, v) => (attrs[k] = v) };
+    env.win.ClaudeHubMods = { mods: [{ id: 'xmas', version: 'v1' }], settings: { xmas: { snow: true, size: 'big' } } };
+    const hub = createClaudeHub(env.win);
+    assert.deepEqual(hub.mod.settings, { xmas: { snow: true, size: 'big' } });
+    assert.deepEqual(attrs, { 'data-hub-mod-xmas-snow': 'true', 'data-hub-mod-xmas-size': 'big' });
+    const got = [];
+    hub.mod.on('settings.changed', (d) => got.push(d));
+    hub.connect();
+    env.load();
+    await settle();
+    env.fromHub(welcome({ modSettings: { xmas: { snow: true, size: 'big' }, other: { x: 1 } } }));
+    assert.deepEqual(got, []);
+    env.fromHub({ type: 'hub:modSettings', settings: { xmas: { snow: false, size: 'big' }, other: { x: 2 } } });
+    assert.deepEqual(got, [{ id: 'xmas', settings: { snow: false, size: 'big' } }]);
+    assert.deepEqual(hub.mod.settings, { xmas: { snow: false, size: 'big' } });
+    assert.equal(attrs['data-hub-mod-xmas-snow'], 'false');
+    assert.deepEqual(Object.keys(attrs).length, 2);
+  });
+
   it('has the same mod API in the stub, where it changes nothing', () => {
     const real = createClaudeHub(modWin(undefined).win).mod;
     const fake = stub.createClaudeHub(modWin(undefined).win).mod;

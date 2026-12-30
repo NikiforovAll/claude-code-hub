@@ -105,6 +105,18 @@ describe('settings', () => {
     assert.match(set('kanban', 'on'), /must be an object/);
   });
 
+  it('saves the settings of an installed mod in its entry, with the same checks', () => {
+    const saved = { mods: [{ id: 'snow', source: 'bundled' }, { id: 'plain', source: 'bundled' }] };
+    const set = (from, id, settings) => applySettings(from, { mod: { id, settings } }, undefined, {}, [], { snow: schemas.kanban, gone: [] });
+    const on = set(saved, 'snow', { zenCentered: true });
+    assert.deepEqual(on.config.mods, [{ id: 'snow', source: 'bundled', settings: { zenCentered: true } }, saved.mods[1]]);
+    assert.deepEqual(set(on.config, 'snow', { zenCentered: false }).config, saved);
+    assert.match(set(saved, 'snow', { zenCentered: 'yes' }).error, /boolean/);
+    assert.match(set(saved, 'snow', { nope: true }).error, /no setting/);
+    for (const id of ['plain', 'gone']) assert.match(set(saved, id, {}).error, /Unknown mod/);
+    assert.match(set({}, 'snow', {}).error, /Unknown mod/);
+  });
+
   it('changes the apps shape only for what a restart changes', () => {
     const before = appsShape(appSettings([]));
     assert.equal(appsShape(appSettings([{ id: 'kanban', port: 1 }])), before);

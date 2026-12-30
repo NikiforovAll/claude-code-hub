@@ -102,7 +102,7 @@ Click **Review update…** in the notice, or open the hub settings and choose **
 
 ## Hub settings
 
-Press <kbd>Ctrl+,</kbd> to open the hub settings, and <kbd>Esc</kbd> or <kbd>Ctrl+,</kbd> to close them. The list on the left has a page for **General**, **Apps** and **Keyboard**, then one page for each tool that has settings, such as **Kanban**. Press <kbd>↑</kbd> <kbd>↓</kbd> in the list to change the page, <kbd>Tab</kbd> to move between the controls and <kbd>←</kbd> <kbd>→</kbd> to change a choice, or click it. The hub saves each change in the [config file](#the-config-file) at once.
+Press <kbd>Ctrl+,</kbd> to open the hub settings, and <kbd>Esc</kbd> or <kbd>Ctrl+,</kbd> to close them. The list on the left has a page for **General**, **Apps** and **Keyboard**, then one page for each tool and each installed [mod](/claude-code-hub/extensibility/mods/) that has settings, such as **Kanban**. Press <kbd>↑</kbd> <kbd>↓</kbd> in the list to change the page, <kbd>Tab</kbd> to move between the controls and <kbd>←</kbd> <kbd>→</kbd> to change a choice, or click it. The hub saves each change in the [config file](#the-config-file) at once.
 
 | Setting | Values | Takes effect |
 | --- | --- | --- |
@@ -115,6 +115,7 @@ Press <kbd>Ctrl+,</kbd> to open the hub settings, and <kbd>Esc</kbd> or <kbd>Ctr
 | **Start**, one row per tool | **With hub**, or **On demand** (`deferredStart`) | After a hub restart |
 | **Top bar**, on the **Kanban** page | **Off** or **On**. Each config dir has its own value, the same one that Kanban's **Toggle top bar** command changes | At once |
 | **Terminal style**, on the **Kanban** page | **Tab** (default): Terminal is one of the session tabs, which you can move and split. **Quake style**: the terminal covers the whole session view. Each config dir has its own value, the same one that Kanban's **Toggle terminal style** command changes | At once |
+| **Snow** and **Decorations**, on the page of the [Christmas](/claude-code-hub/extensibility/mods/#the-christmas-mod) mod | **On** (default) or **Off** | At once, in every open window |
 
 The hub does not let you turn off every tool.
 
@@ -147,7 +148,7 @@ The hub keeps its settings in `config.json` in the hub folder, `~/.claude-hub` b
 - `apps` is for you to edit. It sets which tools run and the tab order. The ids are `kanban`, `marketplace`, `cost` and `memory`. The tools you list come first, in list order, and the tools you do not list follow in the default order. A tool with `"enabled": false` does not start, gets no tab and no port, and links from other tools to it do nothing. With Kanban off, the embedded terminal is off and the project palette has no project list. <kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>Alt</kbd>+<kbd>4</kbd> follow the tab order. `port` sets the tool's port, a whole number from 1 to 65535 (see [Ports](#ports)). The hub logs and ignores a value that is not valid, such as `"4543"` in quotes. `"hidden": true` keeps a tool running and in the app launcher, but gives it no <kbd>Alt</kbd>+number key and no place in the <kbd>Ctrl+Alt+Left</kbd>/<kbd>Right</kbd> cycle. `"deferredStart": true` does not start the tool with the hub; start it from the app launcher with <kbd>Ctrl+S</kbd>. See [Apps entry](/claude-code-hub/extensibility/reference/apps-entry/). The hub keeps this list when it writes the file, and does not start when every tool is off.
 - `keys` is for you to edit. It changes the hub's keys. See [Change the keys](/claude-code-hub/reference/shortcuts/#change-the-keys). The hub keeps this block when it writes the file.
 - `onboarding` is `"done"` or `"skipped"`. The setup checklist writes it when you finish or skip it. Until then, the hub page opens the checklist on each load if a step is not done. Delete the key to see the checklist again, or open it from the [hub settings](#hub-settings).
-- `mods` is the list of installed mods. `ext install` and `ext remove` write it. A mod with `"enabled": false` does not load. `"modsEnabled": false` turns off every mod, as `--no-mods` does. Use it when a mod breaks a page. To check without a restart, open the hub at `/?nomods`: that page loads no mod.
+- `mods` is the list of installed mods. `ext install` and `ext remove` write it. A mod with `"enabled": false` does not load. `settings` in an entry holds the values that you changed in the [hub settings](#hub-settings). `"modsEnabled": false` turns off every mod, as `--no-mods` does. Use it when a mod breaks a page. To check without a restart, open the hub at `/?nomods`: that page loads no mod.
 - `extFolders` is the list of [your own folders of extensions](/claude-code-hub/extensibility/extensions/#from-your-own-folder-of-extensions). `ext register` and `ext unregister` write it.
 
 Restart the hub after you edit the file by hand.

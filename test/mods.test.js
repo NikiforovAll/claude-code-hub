@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { APPS, HUB_ROOT, appRoot } = require('../lib/apps');
-const { BUNDLED, readMod, resolveMods, modAssets, hubModScript } = require('../lib/mods');
+const { BUNDLED, readMod, resolveMods, modAssets, modSettings, appModEnv, hubModScript } = require('../lib/mods');
 const { coreVars } = require('../lib/themes');
 
 describe('resolveMods', () => {
@@ -60,9 +60,32 @@ describe('resolveMods', () => {
     const script = hubModScript(modAssets(mods, 'hub'));
     assert.match(script, /^self\.ClaudeHubMods = \{"mods":\[\{"id":"probe","version":"\w+"\}\],"js":\["\/mods\/probe\/hub\.js\?v=\w+"\]\};\n/);
     assert.match(script, /var ClaudeHubModKit/);
-    assert.match(script, /self\.ClaudeHub = \{ mod: ClaudeHubModKit\.createMods\(self\)\.mod \};\n$/);
+    assert.match(script, /self\.hubMods = ClaudeHubModKit\.createMods\(self\);\nself\.ClaudeHub = \{ mod: hubMods\.mod \};\n$/);
     const cssOnly = [{ ...mods[0], targets: { hub: { css: ['hub.css'], js: [] } } }];
     assert.equal(hubModScript(modAssets(cssOnly, 'hub')), '');
+    const values = { probe: { snow: false }, other: { x: true } };
+    assert.match(hubModScript(modAssets(cssOnly, 'hub'), modSettings(cssOnly, 'hub', values)), /"js":\[\],"settings":\{"probe":\{"snow":false\}\}\};\n/);
+  });
+
+  it('reads the settings of a mod and gives a page the values of its own mods', () => {
+    const file = path.join(bundled, 'probe', 'mod.json');
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const snow = { key: 'snow', type: 'boolean', label: 'Snow', default: true };
+    write('mod.json', JSON.stringify({ ...manifest, settings: [snow] }));
+    const mods = resolve({ hub: 1, kanban: 2 });
+    assert.deepEqual(mods[0].settings, [snow]);
+    const values = { probe: { snow: false }, other: { x: true } };
+    assert.deepEqual(modSettings(mods, 'hub', values), { probe: { snow: false } });
+    assert.deepEqual(JSON.parse(appModEnv(mods, 'kanban', values)).assets.settings, { probe: { snow: false } });
+    assert.equal(modSettings(mods, 'hub', {}), undefined);
+
+    const apps = [{ id: 'probe', modRoot: path.join(bundled, 'probe') }];
+    const [ofApp] = resolveMods({}, os.tmpdir(), { warn: (l) => logs.push(l), surfaces: { hub: 1 }, apps });
+    assert.deepEqual(ofApp.settings, []);
+    assert.match(logs.join(), /ignored its settings/);
+
+    write('mod.json', JSON.stringify({ ...manifest, settings: [{ ...snow, default: 'yes' }] }));
+    assert.throws(() => readMod(path.join(bundled, 'probe')), /settings "snow": default is not a boolean/);
   });
 });
 
@@ -102,7 +125,9 @@ describe('the mods of this repo keep to the mod surface', () => {
         const topic = (name) => name.startsWith(`${id}:`);
         for (const part of all(css + js, /data-hub-part="([^"]+)"/g)) assert.ok(surface.parts[part], `part ${part}`);
         for (const fn of all(js, /mod\.wrap\('([^']+)'/g)) assert.ok(surface.functions[fn], `function ${fn}`);
-        for (const event of all(js, /mod\.on\('([^']+)'/g)) assert.ok(surface.events[event] || (target === 'hub' && topic(event)), `event ${event}`);
+        const attrs = (manifest.settings ?? []).map((s) => `data-hub-mod-${id}-${s.key}`);
+        for (const attr of all(css + js, /(data-hub-(?!part\b|mode\b)[\w-]+)/g)) assert.ok(attrs.includes(attr), `attribute ${attr}`);
+        for (const event of all(js, /mod\??\.on\('([^']+)'/g)) assert.ok(event === 'settings.changed' || surface.events[event] || (target === 'hub' && topic(event)), `event ${event}`);
         for (const t of all(js, /mod\.send\('([^']+)'/g)) assert.ok(topic(t), `topic ${t}`);
         const rules = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\([^)]*\)|"[^"]*"/g, '');
         for (const v of all(rules, /var\((--[\w-]+)/g)) assert.ok(own(v.slice(2)) || themeVars.has(v), `var ${v}`);

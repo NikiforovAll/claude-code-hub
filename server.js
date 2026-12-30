@@ -29,7 +29,7 @@ const { ping, stats } = require('./lib/ipc');
 const { killChild } = require('./lib/kill-child');
 const { createPortHealth } = require('./lib/port-health');
 const { readRegistry, themeConfig, modThemes } = require('./lib/themes');
-const { resolveMods, modAssets, appModEnv, readSurface, hubModScript } = require('./lib/mods');
+const { resolveMods, modAssets, appModEnv, readSurface, modSettings, hubModScript } = require('./lib/mods');
 const { pageManifest } = require('./lib/page-manifest');
 const { createUpdateCheck } = require('./lib/update-check');
 const { liveHub, removeRecord, writeRecord } = require('./lib/hub-record');
@@ -372,7 +372,7 @@ function childEnv(pool, name) {
     HUB_SDK_SERVER,
   };
   // The app's own process serves its mod files (the SDK's mount), so they load from the app's origin.
-  const mods = appModEnv(MODS, name);
+  const mods = appModEnv(MODS, name, modValues);
   if (mods) env.HUB_MODS = mods;
   else delete env.HUB_MODS;
   // A setting the app's server needs before any page connects, such as cck's terminal host for
@@ -1147,6 +1147,7 @@ app.get('/api/events', (req, res) => {
   clients.add(res);
   // For a window that missed a change while its stream was down.
   res.write(animationsEvent());
+  res.write(modSettingsEvent());
   req.on('close', () => {
     clients.delete(res);
     if (!clients.size && eventClients.get(dir) === clients) eventClients.delete(dir);
@@ -1154,6 +1155,7 @@ app.get('/api/events', (req, res) => {
 });
 
 const animationsEvent = () => `event: animations\ndata: ${animations(hubConfig)}\n\n`;
+const modSettingsEvent = () => `event: mod-settings\ndata: ${JSON.stringify(modValues)}\n\n`;
 
 function sendToWindows(event) {
   for (const clients of eventClients.values()) for (const res of clients) res.write(event);
@@ -1185,6 +1187,7 @@ app.get('/api/config', async (req, res) => {
     defaultConfigDir,
     configDirSwitch: configDirSwitch(hubConfig),
     animations: animations(hubConfig),
+    modSettings: modValues,
     voice: voice && { provider: voice.provider, auto: voice.auto, commands: voice.commands },
     version: HUB_VERSION,
     onboarding: process.env.CLAUDE_HUB_NO_ONBOARDING ? 'skipped' : (hubConfig.onboarding ?? null),
@@ -1322,18 +1325,35 @@ const SETTING_SCHEMAS = Object.fromEntries(
 const DIR_SETTINGS = Object.fromEntries(
   ENABLED_APPS.filter((a) => a.dirSettings.length).map((a) => [a.id, a.dirSettings]),
 );
-const savedEntry = (saved, id) => (Array.isArray(saved.apps) ? saved.apps.find((e) => e?.id === id) : undefined);
-// App settings apply at once, so the hub keeps their values here and in each page's welcome.
+// A mod that changes no running page has nothing to set.
+const MODS_WITH_SETTINGS = MODS.filter((m) => m.settings.length && Object.keys(m.targets).length);
+const MOD_SCHEMAS = Object.fromEntries(MODS_WITH_SETTINGS.map((m) => [m.id, m.settings]));
+const savedEntry = (list, id) => (Array.isArray(list) ? list.find((e) => e?.id === id) : undefined);
+// These settings apply at once, so the hub keeps their values here and in each page's welcome.
 const appValues = new Map();
-function loadAppValues(saved) {
+let modValues = {};
+function loadSettingValues(saved) {
   for (const [id, schema] of Object.entries(SETTING_SCHEMAS))
-    appValues.set(id, settingValues(schema, savedEntry(saved, id)?.settings));
+    appValues.set(id, settingValues(schema, savedEntry(saved.apps, id)?.settings));
+  modValues = Object.fromEntries(
+    MODS_WITH_SETTINGS.map((m) => [m.id, settingValues(m.settings, savedEntry(saved.mods, m.id)?.settings)]),
+  );
 }
-loadAppValues(hubConfig);
+loadSettingValues(hubConfig);
+
+// The open pages get a change from their window. The app's process writes the values into the page it serves next.
+function sendModSettings() {
+  sendToWindows(modSettingsEvent());
+  for (const { children } of pools.values())
+    for (const [id, child] of children) {
+      const settings = modSettings(MODS, id, modValues);
+      if (settings && child.connected) child.send({ type: 'hub:modSettings', settings }, () => {});
+    }
+}
 
 function settingsView(saved) {
   const apps = appSettings(Array.isArray(saved.apps) ? saved.apps : [], CONFIG_BASE);
-  const settingsOf = (id) => SETTING_SCHEMAS[id].map((s) => ({ ...s, value: appValues.get(id)[s.key] }));
+  const withValues = (schema, values) => schema.map((s) => ({ ...s, value: values[s.key] }));
   return {
     configDirSwitch: configDirSwitch(hubConfig),
     animations: animations(hubConfig),
@@ -1345,8 +1365,13 @@ function settingsView(saved) {
       state: a.state,
       deferredStart: a.deferredStart,
       name: appName(a),
-      ...(SETTING_SCHEMAS[a.id] && { settings: settingsOf(a.id) }),
+      ...(SETTING_SCHEMAS[a.id] && { settings: withValues(SETTING_SCHEMAS[a.id], appValues.get(a.id)) }),
       ...(DIR_SETTINGS[a.id] && { dirSettings: DIR_SETTINGS[a.id] }),
+    })),
+    mods: MODS_WITH_SETTINGS.map((m) => ({
+      id: m.id,
+      name: m.title,
+      settings: withValues(m.settings, modValues[m.id]),
     })),
     restartNeeded: appsShape(apps) !== RUNNING_APPS,
     keys: userKeyMap,
@@ -1379,7 +1404,7 @@ app.post('/api/settings', (req, res) => {
   }
   const saved = readSettingsConfig(res);
   if (!saved) return;
-  const r = applySettings(saved, req.body, CONFIG_BASE, SETTING_SCHEMAS, ENABLED_APPS);
+  const r = applySettings(saved, req.body, CONFIG_BASE, SETTING_SCHEMAS, ENABLED_APPS, MOD_SCHEMAS);
   if (r.error) {
     res.status(400).json({ error: r.error });
     return;
@@ -1387,8 +1412,9 @@ app.post('/api/settings', (req, res) => {
   writeHubConfig(r.config);
   copyLive(r.config, hubConfig);
   if (req.body.keys !== undefined) ({ keys: userKeyMap, lines: keyLines } = userKeys(r.config.keys, ENABLED_APPS));
-  loadAppValues(r.config);
+  loadSettingValues(r.config);
   if (req.body.animations !== undefined) sendToWindows(animationsEvent());
+  if (req.body.mod !== undefined) sendModSettings();
   res.json(settingsView(r.config));
 });
 
@@ -1993,9 +2019,13 @@ for (const file of ['keys.js', 'motion.js'])
 // Public like the rest of the page's styles. Only the files a manifest lists are served.
 const HUB_MOD_ASSETS = modAssets(MODS, 'hub');
 const HUB_MOD_CSS = HUB_MOD_ASSETS.css.map((u) => `@import url("${u}");`).join('\n');
-const HUB_MOD_JS = hubModScript(HUB_MOD_ASSETS);
 app.get('/mods/hub.css', (_req, res) => res.type('css').set('Cache-Control', 'no-cache').send(HUB_MOD_CSS));
-app.get('/mods/hub.js', (_req, res) => res.type('js').set('Cache-Control', 'no-cache').send(HUB_MOD_JS));
+app.get('/mods/hub.js', (_req, res) =>
+  res
+    .type('js')
+    .set('Cache-Control', 'no-cache')
+    .send(hubModScript(HUB_MOD_ASSETS, modSettings(MODS, 'hub', modValues))),
+);
 app.get('/mods/:id/*', (req, res, next) => {
   const abs = HUB_MOD_ASSETS.files.get(`/${req.params.id}/${req.params[0]}`);
   if (!abs) return next();

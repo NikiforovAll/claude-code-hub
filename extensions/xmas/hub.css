@@ -1,5 +1,5 @@
 /* A hairline of holly, pine and gold along the top edge of the window. Drawn once, no animation. */
-body::before {
+:root:not([data-hub-mod-xmas-decorations="false"]) body::before {
   content: "";
   position: fixed;
   inset: 0 0 auto 0;
@@ -18,7 +18,7 @@ body::before {
   );
 }
 
-:root[data-hub-mode="light"] body::before {
+:root[data-hub-mode="light"]:not([data-hub-mod-xmas-decorations="false"]) body::before {
   opacity: 0.55;
 }
 

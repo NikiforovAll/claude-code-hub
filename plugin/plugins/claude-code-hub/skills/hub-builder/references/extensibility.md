@@ -85,6 +85,8 @@ The SDK writes the hub's color variables (`--accent`, `--bg-surface`, …) on `d
 
 An app that has user preferences lists them in `settings` of `hub-app.json` (`boolean` or `choice`, each with `key`, `label` and `default`). The hub shows them in its settings modal (`Ctrl+,`), stores them in `config.json` once for every config dir, and sends them to the page: read `hub.settings`, or `hub.onSettings(fn)` for the values at welcome and on each change. Alone, the app uses its own defaults. Page: `extensibility/reference/manifest/#settings`.
 
+A mod lists its switches and choices the same way, in `settings` of `mod.json`, and reacts to them itself. The hub gives it a page in the settings modal and puts each value on `<html>` as `data-hub-mod-<mod id>-<key>` for CSS, and in `ClaudeHub.mod.settings` for JS, with the event `settings.changed` on a change. Treat a missing value as the default, because an older hub ignores `settings`. Page: `extensibility/mods/#give-the-mod-settings`.
+
 ## Connect to other tools
 
 Apps never talk to each other directly. Each page talks to the hub page through the SDK, and the hub passes the message on. There is no server-to-server channel. Page: `extensibility/reference/connect/`.

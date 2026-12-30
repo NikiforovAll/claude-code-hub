@@ -108,7 +108,7 @@ The launcher shows the installed version. When the plugin is not installed, is d
 "mod": "mod"
 ```
 
-The `id` in `mod.json` must be the app's id. The rest is as in [Write a mod](/claude-code-hub/extensibility/mods/#write-a-mod). The mod has no entry of its own: it loads while the app is enabled, and `ext install`, `ext update` and `ext remove` handle it with the app. `--no-mods` and `/?nomods` turn it off, and the app keeps running. A hub without support for this field ignores it.
+The `id` in `mod.json` must be the app's id. The rest is as in [Write a mod](/claude-code-hub/extensibility/mods/#write-a-mod). The mod has no entry of its own, so the hub ignores its `settings`: it loads while the app is enabled, and `ext install`, `ext update` and `ext remove` handle it with the app. `--no-mods` and `/?nomods` turn it off, and the app keeps running. A hub without support for this field ignores it.
 
 ## Requires
 

@@ -236,6 +236,7 @@
         appOrigins = strings(m.origins);
         adoptMotion(m.animations, origin);
         setSettings(m.settings);
+        mods.setSettings(m.modSettings);
         setStatus('live');
         if (welcome.themes.length) for (const fn of themesFns) fn(pickerThemes());
         themesFns.clear();
@@ -273,6 +274,9 @@
             return;
           case 'hub:settings':
             if (welcome) setSettings(m.settings);
+            return;
+          case 'hub:modSettings':
+            if (welcome) mods.setSettings(m.settings);
             return;
           case 'hub:animations':
             if (welcome) adoptMotion(m.animations, origin);

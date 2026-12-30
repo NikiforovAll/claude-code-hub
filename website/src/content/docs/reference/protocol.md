@@ -146,8 +146,9 @@ Each message is `{type: 'hub:<name>', …payload}`, sent with `postMessage`.
 | Direction | Type | Payload |
 |---|---|---|
 | App → hub | `hub:hello` | `{protocol: [1], subscribes?: string[]}` |
-| Hub → app | `hub:welcome` | `{protocol: 1, forward: string[], keys?: {[action]: string \| null}, themes: Theme[], actions: string[], origins?: string[], settings?: {[key]: boolean \| string}, animations?: 'system' \| 'on' \| 'off'}` |
+| Hub → app | `hub:welcome` | `{protocol: 1, forward: string[], keys?: {[action]: string \| null}, themes: Theme[], actions: string[], origins?: string[], settings?: {[key]: boolean \| string}, animations?: 'system' \| 'on' \| 'off', modSettings?: {[modId]: {[key]: boolean \| string}}}` |
 | Hub → app | `hub:animations` | `{animations: 'system' \| 'on' \| 'off'}` |
+| Hub → app | `hub:modSettings` | `{settings: {[modId]: {[key]: boolean \| string}}}`, after the user changes a setting of a mod |
 
 1. The app sends `hello` after its own `load` event, once `/hub-config` resolves with `enabled: true` and its message listeners are in place. It sends it once per document.
 2. `protocol` lists the versions the app speaks. The hub answers with the highest version in both lists. When there is none, the hub does not answer, and the app works as an app with no `welcome` ([No welcome](#no-welcome)).
@@ -161,6 +162,7 @@ Each message is `{type: 'hub:<name>', …payload}`, sent with `postMessage`.
    - `origins`: the origin of each enabled app. A link to one of them stays in the hub ([Links](#121-links)). A hub older than this field does not send it.
    - `settings`: the values of the app's own settings ([Settings](#122-settings)). `{}` for an app with none. A hub older than this field does not send it.
    - `animations`: the hub's **Animations** setting. `on` means the page shows its animations and `off` means it reduces them, whatever the system asks for. With `system`, or no value, the page follows the system. The hub sends `hub:animations` after each change. The SDK makes `prefers-reduced-motion` answer with the setting, so an app on the SDK needs no code. A hub older than this field does not send it.
+   - `modSettings`: the setting values of the hub's mods, by mod id. The SDK keeps those of the mods that the page loads and gives them in `ClaudeHub.mod.settings`.
    - `voice`: with voice on, `{say, help}` for each voice command whose action this app handles, for the app's help. `say` is the phrase after "hub". `[]` with voice off. A hub older than this field does not send it.
 
 ### 5.1 Nested pages
@@ -177,6 +179,7 @@ An app page can be framed inside another app's page, for example a Swarm page in
 | `hub:openExternal` | Yes |
 | `hub:settings` | Yes, the settings of the app the page belongs to |
 | `hub:animations` | Yes |
+| `hub:modSettings` | Yes. The SDK keeps only the mods that the page loads |
 | Other topics, `hub:publish` | No. Topics such as `project.changed` and `session.changed` belong to the tab |
 | `hub:active` | No. It names the tab on screen; a nested page is on screen when its parent shows it |
 | `hub:action` | No. The hub routes an action to the handler's tab |
