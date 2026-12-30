@@ -206,13 +206,16 @@ const canKeepWithRest = (c) => isOpen(c) && !isPicked(c) && c.sentChange === nul
 // The agent changed it, and the user saw that but did not answer.
 const isRevised = (c) => c.state === 'seen' && !!c.reason && c.sentChange === null && !c.sentQuestions.length;
 const hasDraft = (c) => isPicked(c) || !!question(c);
+// The user kept it, and the agent does not know. One with a change under way waits for the agent's `made`.
+const isKeptUnsent = (c) => c.kept && !c.sentKept && c.sentChange === null && !hasDraft(c);
 // Settled calls are folded, but not the one on display or one with something to send.
 const isListed = (c) => showSettled || isOpen(c) || c.id === cur || hasDraft(c);
 const unsent = () => state.record.pushes.findLast((p) => !p.delivered);
 
 // The board takes at most 50 items and 64 KB in one push. The rest stays a draft for the next one.
-const MAX_ITEMS = 50, MAX_PUSH = 60_000;
+const MAX_ITEMS = 50, MAX_PUSH = 60_000, MAX_KEPT = 50;
 function items() {
+  const kept = calls.filter(isKeptUnsent).slice(0, MAX_KEPT);
   const all = calls.flatMap((c) => {
     const about = { call: c.id, on: c.on, title: c.title };
     return [
@@ -220,6 +223,7 @@ function items() {
       ...(question(c) ? [{ action: 'discuss', data: { ...about, text: question(c) } }] : []),
     ];
   });
+  if (kept.length) all.unshift({ action: 'keep', data: { calls: kept.map((c) => ({ call: c.id, on: c.on, title: c.title, option: c.options[c.choice].name })) } });
   let size = 0;
   return all.slice(0, MAX_ITEMS).filter((i) => (size += new Blob([JSON.stringify(i)]).size + 1) <= MAX_PUSH);
 }
@@ -227,7 +231,7 @@ function items() {
 function label(c) {
   const toSend = [isPicked(c) && c.options[shown(c)].name, question(c) && 'question'].filter(Boolean);
   if (toSend.length) return `to send: ${toSend.join(', ')}`;
-  if (c.state === 'settled') return `${c.kept ? 'kept' : 'made'}: ${c.options[asked(c)].name}`;
+  if (c.state === 'settled') return `${!c.kept ? 'made' : isKeptUnsent(c) ? 'kept, not sent' : c.sentKept ? 'kept, sent' : 'kept'}: ${c.options[asked(c)].name}`;
   if (c.sentChange !== null) return `sent: ${c.options[c.sentChange].name}`;
   if (c.sentQuestions.length) return 'question sent';
   return isRevised(c) ? 'changed' : c.state;
@@ -288,10 +292,11 @@ function drawCall(c) {
 }
 
 function drawFoot() {
-  const out = items(), changes = out.filter((i) => i.action === 'change').length, questions = out.length - changes;
-  const parts = [changes && plural(changes, 'change'), questions && plural(questions, 'question')].filter(Boolean);
+  const out = items(), count = (action) => out.filter((i) => i.action === action).length;
+  const changes = count('change'), questions = count('discuss'), kept = out.find((i) => i.action === 'keep')?.data.calls.length;
+  const parts = [changes && plural(changes, 'change'), questions && plural(questions, 'question'), kept && `${kept} kept`].filter(Boolean);
   const retry = !out.length && unsent();
-  $('send').textContent = retry ? 'Try again' : !out.length ? 'Nothing to send' : `Send ${parts.join(' and ')}`;
+  $('send').textContent = retry ? 'Try again' : !out.length ? 'Nothing to send' : `Send ${new Intl.ListFormat('en').format(parts)}`;
   $('send').disabled = sending || offline || !(out.length || retry);
   const rest = calls.filter(canKeepWithRest).length;
   $('rest').hidden = !rest;
@@ -318,7 +323,7 @@ function draw() {
   const c = done ? undefined : calls.find((x) => x.id === cur) ?? calls[0];
   cur = c?.id ?? null;
   for (const id of ['list', 'call']) $(id).hidden = !c;
-  $('foot').hidden = !(calls.some((x) => isOpen(x) || hasDraft(x)) || unsent() || (c && (sending || result)));
+  $('foot').hidden = !(calls.some((x) => isOpen(x) || hasDraft(x) || isKeptUnsent(x)) || unsent() || sending || result);
   $('empty').hidden = !!c;
   $('count').textContent = !calls.length ? '' : open ? `${calls.filter(isUnseen).length} new, ${open} open` : 'All settled';
   if (!c) {

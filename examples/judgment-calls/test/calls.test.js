@@ -56,6 +56,13 @@ test('a cleared call goes away until the agent changes it', () => {
   assert.strictEqual(first({ c1: call(), x1: changed() }, { marks }).state, 'changed');
 });
 
+test('a kept call is sent until the agent changes it', () => {
+  const items = [{ action: 'keep', data: { calls: [{ call: 'c1', on: 'c1' }] } }];
+  assert.strictEqual(first({ c1: call() }, { marks: { c1: { state: 'kept', on: 'c1' } } }).sentKept, false);
+  assert.strictEqual(first({ c1: call() }, { items }).sentKept, true);
+  assert.strictEqual(first({ c1: call(), x1: changed() }, { items }).sentKept, false);
+});
+
 test('settled calls go last, and withdrawn ones go away', () => {
   const calls = callsOf(record({ c1: call(), c2: call(), c3: { ...call(), state: 'withdrawn' } }, { marks: { c1: { state: 'kept', on: 'c1' } } }));
   assert.deepStrictEqual(calls.map((c) => c.id), ['c2', 'c1']);

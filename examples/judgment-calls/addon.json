@@ -10,7 +10,7 @@
   "requires": { "hub": "1.50.0", "node": "18.0.0", "apps": ["kanban"] },
   "listing": {
     "tagline": "See the choices the agent made for you, and change them while it works",
-    "description": "A Kanban add-on. The agent logs each choice that you did not ask for, with the other options. You look at each option, keep the choice, pick another or ask about it. The session gets your changes and questions as one prompt.",
+    "description": "A Kanban add-on. The agent logs each choice that you did not ask for, with the other options. You look at each option, keep the choice, pick another or ask about it. The session gets your answers as one prompt.",
     "tags": ["review", "design", "session"],
     "screenshots": [
       {
@@ -37,7 +37,7 @@
     "license": "MIT"
   },
   "plugin": { "marketplace": "plugin", "name": "judgment-calls" },
-  "agent": "Shows the choices you made that the user did not ask for. Send each as a `call` as you make it, and go on working. Add previews only when the user can see the difference. The user's changes and questions arrive as a prompt: make each change, then send `made`. When later work changes a settled call, send `changed` with the reason. Never send data: the page keeps there what the user saw and kept (`addon read`). At a commit, a seen call with no answer counts as kept. A new one stays open: name it in your reply.",
+  "agent": "Shows the choices you made that the user did not ask for. Send each as a `call` as you make it, and go on working. Add previews only when the user can see the difference. The user's answers arrive as one prompt: make all the changes, then send one file with a `made` for each. For `keep`, go on with what waited for it. When later work changes a settled call, send `changed` with the reason. Never send data: the page keeps there what the user saw and kept (`addon read`). At a commit, a seen call with no answer counts as kept. A new one stays open: name it in your reply.",
   "contract": {
     "version": 1,
     "data": {
@@ -139,6 +139,32 @@
           }
         }
       },
+      "keep": {
+        "description": "The user agrees with these choices. Change nothing and send nothing back. Go on with the work that waited for them",
+        "schema": {
+          "type": "object",
+          "required": ["calls"],
+          "additionalProperties": false,
+          "properties": {
+            "calls": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "required": ["call", "on", "title", "option"],
+                "additionalProperties": false,
+                "properties": {
+                  "call": { "type": "string", "maxLength": 64 },
+                  "on": { "type": "string", "maxLength": 64, "description": "The last request of this call the user saw" },
+                  "title": { "type": "string", "maxLength": 200 },
+                  "option": { "type": "string", "maxLength": 100, "description": "The option in place" }
+                }
+              }
+            }
+          }
+        }
+      },
       "discuss": {
         "description": "The user's question or remark on a call. Answer it. If you then change the choice, send `made`",
         "schema": {
@@ -153,7 +179,7 @@
           }
         }
       },
-      "close": { "description": "Never sent: the user answers with change and discuss. The board needs one action for each input" }
+      "close": { "description": "Never sent: the user answers with change, keep and discuss. The board needs one action for each input" }
     }
   }
 }

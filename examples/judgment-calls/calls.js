@@ -36,6 +36,7 @@
       note,
       reason: why,
       sentChange: asked === undefined ? null : indexOf(asked),
+      sentKept: sent.some((i) => i.action === 'keep' && i.data.calls.some((x) => x.call === id && x.on === on)),
       sentQuestions: mine.filter((i) => i.action === 'discuss' && i.data.on === on).map((i) => i.data.text),
     };
   }
