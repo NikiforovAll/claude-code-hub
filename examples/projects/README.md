@@ -11,8 +11,9 @@ The system rests on a few principles. The skills apply them, and the rest is lef
 3. **The layout follows the project.** Only the index is fixed. A daily meeting routine and a migration need different files. The lead tidies them as work finishes, and proposes a new layout when the scope changes or the index no longer leads to an answer.
 4. **One writer.** Only the lead writes in the scratchpad. Workers report to it, so the knowledge stays consistent.
 5. **Continue recent work, start the rest new.** A worker that ran within the last hour gets the follow-up on its work. A late resume pays again for the whole old conversation, so other work goes to a new worker, with a task that it can do without the earlier conversation.
-6. **The user decides who leads.** A session becomes a lead only when the user promotes it, and the user can undo it. No other session gets extra instructions.
-7. **Keep the structure loose.** A project is a lead and a scratchpad. Groups, folders and the number of workers are choices, not rules.
+6. **The board shows the scope.** The lead keeps a task for each agreed piece of work, with its worker and what it waits for, so the user sees the state without asking.
+7. **The user decides who leads.** A session becomes a lead only when the user promotes it, and the user can undo it. No other session gets extra instructions.
+8. **Keep the structure loose.** A project is a lead and a scratchpad. Groups, folders and the number of workers are choices, not rules.
 
 ## Parts
 

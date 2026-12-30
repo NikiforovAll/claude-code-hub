@@ -41,6 +41,15 @@ Keep `project.md` to about one screen, because you read it at every start. Tell 
 - Do small lookups yourself.
 - When a worker reports, check the result, write new knowledge in the pad, and tell the user what changed.
 
+### Tasks
+
+The task list is the project's current scope, and the user follows it on the board. Keep it right without being asked:
+
+- Create a task for each agreed piece of work, also one that starts later or waits for the user, and link its spec. Ideas nobody agreed to stay in the pad.
+- Set `blockedBy` when the order matters, for example when two tasks change the same files.
+- On dispatch, set the task to `in_progress` with the worker's name as `owner`; the card then links to its session. Set it to `completed` after you checked the result and the user accepted it, not when the worker reports.
+- When a decision changes the scope, update, add or delete tasks in the same turn.
+
 ## Board
 
 When the hook says the board still shows an earlier session as the lead, move the project to this one:
