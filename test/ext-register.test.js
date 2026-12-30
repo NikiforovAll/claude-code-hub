@@ -216,7 +216,7 @@ describe('registered folders', () => {
     assert.deepEqual(items, [
       { id: 'notes', kind: 'app', name: 'notes', tagline: null, theme: false, plugin: null, source: 'local', path: at('notes'), local: true },
       { id: 'review', kind: 'addon', name: 'Review', tagline: 'Reviews', theme: false, plugin: 'talk', icon: 'R', place: 'rail', needs: ['root'], hints: { root: 'a folder' }, url: 'http://localhost:1/?r={root}', source: 'local', path: at('review'), local: true },
-      { id: 'snow', kind: 'mod', name: 'Snow', tagline: null, theme: true, plugin: null, source: 'local', path: at('snow'), local: true },
+      { id: 'snow', kind: 'mod', name: 'Snow', tagline: null, theme: true, plugin: null, mod: [], source: 'local', path: at('snow'), local: true },
     ]);
   });
 

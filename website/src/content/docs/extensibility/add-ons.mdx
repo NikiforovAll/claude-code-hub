@@ -21,7 +21,7 @@ The hub's registry has three official add-ons:
 
 An add-on has a place and a scope:
 
-- **Place.** `rail` is a button on the dock rail, the strip of buttons beside the terminal. `pane` is a tab of the session, for a page that needs more width. You can move an add-on, and an update keeps your place.
+- **Place.** `rail` is a button on the dock rail, the strip of buttons beside the terminal, for a page you glance at while you work with Claude. `pane` is a tab of the session, for a page you read or work in. You can move an add-on, and an update keeps your place.
 - **Scope.** An add-on is in one session, in every session of a project, or in every session of a config dir. An add-on in one session goes when that session expires. One in a project stays until you remove it.
 
 A project is the folder that Kanban shows for the session. The worktrees of a repo belong to the repo's project, so an add-on in the project is also in its worktree sessions. Kanban saves the choice in your config dir, never in the repo.
@@ -100,14 +100,15 @@ Keep these rules when you add to it:
 - Bind the server to `127.0.0.1`, and send no `X-Frame-Options` or `frame-ancestors` header, because Kanban shows the page in a frame.
 - One server answers every session. Send the session or the folder with each request, and keep no "current" one on the server.
 - The dock takes 40% of the terminal area until you drag it, and can be as narrow as 280 px. Let the page wrap at 280 px.
-- While the page has focus, it gets every key press. To give Kanban its keys back, add the script from the [build guide of the `addon` skill](https://github.com/NikiforovAll/claude-code-kanban/blob/main/plugin/plugins/claude-code-kanban/skills/addon/references/build.md).
+- While the page has focus, it gets every key press. To give Kanban its keys back, load [`cck-addon.js`](https://github.com/NikiforovAll/claude-code-hub/blob/main/examples/second-opinion/cck-addon.js) and call `CckAddon.keys()`. The [build guide of the `addon` skill](https://github.com/NikiforovAll/claude-code-kanban/blob/main/plugin/plugins/claude-code-kanban/skills/addon/references/build.md) says which keys your page can use, and how to keep them working with extensions such as Vimium.
 
 ### The fields of `addon.json`
 
 | Field | Meaning |
 | --- | --- |
 | `url` | The page. Kanban fills `{cwd}`, `{sessionId}` and `{project}` for each session. A `{name}` of your own takes its value from `--param`. The port is fixed: pick one that no other add-on uses |
-| `title`, `icon` | The rail button: the title, and one or two characters |
+| `title` | The name on the tab, and the tooltip of the rail button |
+| `icon` | One or two characters, or the path of an SVG file in the add-on's folder, such as `icon.svg`. Without it, the first letter of the title shows. See [Draw an icon](#draw-an-icon) |
 | `place` | Where the add-on shows when it is first added: `rail` (the default) or `pane` |
 | `run` | The command that starts the server, run in the add-on's folder with `PORT` set. Kanban runs it only when nothing answers on the port |
 | `agent` | How Claude uses the add-on, in 600 characters or fewer. Kanban's CLI prints it when it adds or lists the add-on |
@@ -115,6 +116,21 @@ Keep these rules when you add to it:
 | `paramHints` | What each `{name}` of your own is, for example `{"root": "Folder with your meeting notes"}`. The app launcher shows the text when it asks for the value |
 | `plugin` | The Claude Code plugin with the add-on's skills. See [Bring skills](#bring-skills) |
 | `requires`, `listing` | As in an [app manifest](/claude-code-hub/extensibility/reference/manifest/#requires) |
+
+### Draw an icon
+
+An SVG icon shows on the tab, on the rail and in the **+** list of the app launcher. It takes one color, that of the text around it, so it follows the theme and the selected state. Colors in the file have no effect.
+
+Draw it as a line icon that is readable at 13 px:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 3v12M6 9h12M6 21h12"/>
+</svg>
+```
+
+The file must be in the add-on's folder, be at most 16 KB and have `xmlns` and `viewBox`. When Kanban cannot use it, the install prints `Icon not used:` with the reason, and the first letter shows. Kanban keeps a copy of the drawing and reads the file again with `addon.json`. See [Update or remove it](#update-or-remove-it). When a new drawing is not usable, the icon from before stays.
 
 ## Bring skills
 
@@ -185,7 +201,8 @@ If the URL needs a value, give it with `--param <name>=<value>`, once for each v
 
 ### Update or remove it
 
-- **Update.** `claude-code-hub ext update <id>` gets the latest code of an add-on from GitHub, installs its plugin again and updates its entry in Kanban. Then restart its server: <kbd>Ctrl+R</kbd> on its row under Kanban in the app launcher. An add-on in single sessions or projects keeps its entry in each one. If its `addon.json` changed, run the install command there again.
+- **Update.** `claude-code-hub ext update <id>` gets the latest code of an add-on from GitHub, installs its plugin again and takes the new `addon.json` to every session and project that has the add-on, in each config dir that you added it to. Then restart its server: <kbd>Ctrl+R</kbd> on its row under Kanban in the app launcher. The add-on keeps its place, its values and its order on the rail. When it cannot be updated in some place, the command prints `Not updated:` with the reason, and the add-on stays there as it was.
+- **Edit your own.** For an add-on in a local folder, press <kbd>Ctrl+R</kbd> on its row, or restart the hub. Both read `addon.json` and the icon again. For an add-on with no `run`, use `ext update <id>`.
 - **Remove.** `claude-code-hub ext remove <id>` takes it out of Kanban and removes its plugin, in each config dir that you added it to. It also removes its entry from the hub and the clone of an add-on from GitHub. <kbd>Ctrl+D</kbd>, pressed twice, on its row in the app launcher only takes it out of Kanban.
 
 ## Exchange data with the session

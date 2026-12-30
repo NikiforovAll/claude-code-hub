@@ -33,6 +33,7 @@ const { resolveMods, modAssets, appModEnv, readSurface, hubModScript } = require
 const { pageManifest } = require('./lib/page-manifest');
 const { createUpdateCheck } = require('./lib/update-check');
 const { liveHub, removeRecord, writeRecord } = require('./lib/hub-record');
+const { hideLoggedToken, restartStdio } = require('./lib/hub-log');
 const { HUB_PLUGIN, claudeEnv } = require('./lib/install');
 const { pluginChecker } = require('./lib/plugin-status');
 const { readConfig, serializeConfig, writeConfigFile } = require('./lib/hub-config');
@@ -1955,7 +1956,7 @@ app.post('/api/shutdown', (_req, res) => {
 app.post('/api/restart', async (req, res) => {
   if (shuttingDown) return res.status(409).json({ error: 'The hub is already stopping' });
   if (await refuseLiveTerminals(req, res, [...pools.values()], 'The hub has live terminals')) return;
-  const args = process.argv.slice(1).filter((a) => a !== '--open');
+  const args = process.argv.slice(1).filter((a) => a !== '--open' && a !== '--show-token');
   if (!args.includes('--detached')) args.push('--detached');
   let child;
   try {
@@ -1963,7 +1964,7 @@ app.post('/api/restart', async (req, res) => {
     // console, so every console program it starts must pass windowsHide or it opens a window.
     child = spawn(process.execPath, [...process.execArgv, ...args], {
       detached: true,
-      stdio: restartStdio(),
+      stdio: restartStdio(HUB_DIR),
       windowsHide: true,
       env: { ...process.env, CLAUDE_HUB_RESTART_PID: String(process.pid) },
     });
@@ -1977,20 +1978,6 @@ app.post('/api/restart', async (req, res) => {
   res.on('finish', shutdown);
   res.json({ ok: true });
 });
-
-// The new hub cannot write to the terminal that started this one. Under the tray, stdout is already
-// hub.log through the tray's cmd redirect, which locks the file, so the new hub inherits that handle.
-function restartStdio() {
-  try {
-    if (fs.fstatSync(1).isFile()) return ['ignore', 'inherit', 'inherit'];
-  } catch {}
-  try {
-    const out = fs.openSync(path.join(HUB_DIR, 'hub.log'), 'a');
-    return ['ignore', out, out];
-  } catch {
-    return 'ignore';
-  }
-}
 
 // List-picked project paths skip this: they are byte-exact copies of what kanban reported.
 app.get('/api/resolve-path', (req, res) => {
@@ -2037,6 +2024,7 @@ const onReady = (actual) => {
   updateCheck.refresh();
   setInterval(checkPortHealth, HEALTH_INTERVAL_MS).unref();
   printBanner(actual);
+  hideLoggedToken(HUB_DIR, HUB_TOKEN);
   if (process.argv.includes('--open')) {
     import('open').then((m) => m.default(accessUrl(actual)));
   }

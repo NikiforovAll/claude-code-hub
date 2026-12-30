@@ -1102,7 +1102,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (!cur || e.ctrlKey || e.altKey || e.metaKey) return;
-  if (e.target.matches('input, textarea')) {
+  if (e.target.matches('input:not([readonly]), textarea')) {
     if (e.key === 'Escape' || (e.key === 'Enter' && e.target.matches('input'))) { e.target.blur(); if (isMine(cur) && !cur.comment.trim()) drop(); }
     return;
   }
@@ -1127,24 +1127,7 @@ addEventListener('message', (e) => {
   if (e.source !== parent || e.data?.type !== 'cck-show:tokens') return;
   for (const [k, v] of Object.entries(e.data.tokens)) document.documentElement.style.setProperty(k, v);
 });
-let boardKeys = new Set();
-let board = null;
-const sigs = (e) => {
-  const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'meta'].filter(Boolean).join('+');
-  return [e.code && `${mods}|c:${e.code}`, e.key && e.key !== 'Unidentified' && `${mods}|k:${e.key.toLowerCase()}`];
-};
-addEventListener('message', (e) => {
-  if (e.source !== parent || e.data?.type !== 'hub:hostKeys') return;
-  board = e.origin;
-  boardKeys = new Set(e.data.keys.map((k) => sigs(k).find(Boolean)));
-  parent.postMessage({ type: 'hub:hostReady' }, board);
-});
-addEventListener('keydown', (e) => {
-  if (!board || !sigs(e).some((s) => boardKeys.has(s))) return;
-  e.preventDefault();
-  parent.postMessage({ type: 'hub:hostKey', key: e.key, code: e.code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, board);
-}, true);
-for (const on of [true, false]) addEventListener(on ? 'focus' : 'blur', () => parent.postMessage({ type: 'cck-show:focus', on }, '*'));
+CckAddon.keys({ own: 'up and down arrow, 1 to 6, A, D, S, P, L, N, C', scroll: '.doc, #one.card' });
 </script>
 </body>
 </html>

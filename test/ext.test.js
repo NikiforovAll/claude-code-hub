@@ -59,6 +59,7 @@ describe('ext', () => {
   };
   const kanbanCmd = (args) => `"${process.execPath}" "${path.join(kanbanDir(), 'server.js')}" ${args}`;
   const dockAdd = (dir = root) => kanbanCmd(`addon add --manifest "${dir}" --global --offline`);
+  const dockUpdate = () => `${dockAdd()} --existing`;
   const dockRm = () => kanbanCmd('addon rm --key probe --offline');
 
   beforeEach(() => {
@@ -749,12 +750,13 @@ describe('ext', () => {
         assert.match(out[0], /dock add-on, in single sessions or projects$/);
       });
 
-      it('updates without touching a dock, and removes it from every session', () => {
+      it('updates the places that have it and adds none, and removes it from every session', () => {
         ext('install', root, '--scope', 'session');
         commands = [];
         assert.equal(ext('update', 'probe'), true);
-        assert.deepEqual(commands, []);
-        assert.match(out.at(-1), /ext install probe --scope session in each session/);
+        assert.deepEqual(commands, [dockUpdate()]);
+        assert.doesNotMatch(out.at(-1), /ext install/);
+        commands = [];
         assert.equal(ext('remove', 'probe'), true);
         assert.deepEqual(commands, [dockRm()]);
       });
@@ -819,9 +821,10 @@ describe('ext', () => {
         assert.equal(ext('install', root, '--scope', 'project', '--session', SESSION), true);
         assert.ok(out.includes('  Project: C:\\Work (old)\\App'), out.join('\n'));
         const lost = 'Not kept: the values of the project C:\\Work for root.';
-        results[kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)] = { ok: true, output: `${lost}\na2  Probe (every session)` };
+        const icon = 'Icon not used: icon.svg is missing. The first letter of the title shows.';
+        results[kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)] = { ok: true, output: `${icon}\n${lost}\na2  Probe (every session)` };
         assert.equal(ext('install', 'probe', '--from-sessions'), true);
-        assert.ok(out.includes(`  ${lost}`), out.join('\n'));
+        for (const line of [icon, lost]) assert.ok(out.includes(`  ${line}`), out.join('\n'));
       });
 
       it('refuses it for an add-on of every session, and flags that do not go together', () => {
@@ -975,12 +978,12 @@ describe('ext', () => {
         assert.deepEqual(commands, [kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)]);
       });
 
-      it('updates the plugin of an add-on in single sessions, and leaves the docks alone', () => {
+      it('updates the plugin of an add-on in single sessions, then the places that have it', () => {
         recorded('install', root, ...session);
         commands = [];
         assert.equal(recorded('update', 'probe'), true);
-        assert.deepEqual(commands, updateCmds());
-        assert.match(out.at(-1), /load plugin changes\. If its addon\.json changed/);
+        assert.deepEqual(commands, [...updateCmds(), dockUpdate()]);
+        assert.match(out.at(-1), /load plugin changes\.$/);
       });
 
       it('takes the plugin out again when the dock step fails', () => {
@@ -1101,6 +1104,18 @@ describe('ext', () => {
         fs.rmSync(other, { recursive: true, force: true });
         assert.equal(at(configDir, 'remove', 'probe'), true);
         assert.equal(fs.existsSync(other), false);
+      });
+
+      it('updates the dock in each config dir, also one without the plugin, and shows what stayed as it was', () => {
+        setPlugins(other, []);
+        const note = 'Not updated: probe, a3 in session 11111111: it needs a value for {repo}';
+        results[dockUpdate()] = { ok: true, output: `${note}\nUpdated probe in 1 place.` };
+        const dirs = [];
+        const run = ctx({ configDir: () => configDir, exec: fakeClaude(configDir) });
+        assert.equal(runExt(['update', 'probe'], { ...run, execFile: (file, args, env) => (dirs.push(env.CLAUDE_CONFIG_DIR ?? configDir), execFile(file, args)) }), true);
+        assert.deepEqual(dirs, [configDir, other]);
+        assert.deepEqual(plugins(other), []);
+        assert.equal(out.filter((l) => l.trim() === note).length, 2);
       });
 
       it('moves each config dir to the new plugin when an update renames it', () => {

@@ -3,7 +3,7 @@
   "kind": "addon",
   "id": "judgment-calls",
   "title": "Judgment Calls",
-  "icon": "J",
+  "icon": "icon.svg",
   "url": "http://localhost:4172/?cwd={cwd}",
   "place": "pane",
   "run": "node server.js",

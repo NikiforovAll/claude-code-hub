@@ -127,7 +127,7 @@ The paths are for the default hub folder.
 | --- | --- |
 | `~/.claude-hub/tray/` | The copy of the tray and its `config.json` |
 | `~/.claude-hub/hub.json` | The process id and port of the running hub. The hub deletes it when it stops. |
-| `~/.claude-hub/hub.log` | The hub's output when the tray starts it. At 5 MB, the tray moves it to `hub.log.1` on the next start. |
+| `~/.claude-hub/hub.log` | The hub's output when the tray starts it. At 5 MB, the tray moves it to `hub.log.1` on the next start. The hub masks its token in both files when it starts. |
 | `~/.claude-hub/tray.log` | When the tray starts and stops the hub |
 | `~/.claude-hub/tray.pid` | The process id of the tray |
 

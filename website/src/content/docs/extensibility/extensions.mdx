@@ -83,7 +83,7 @@ For an extension from GitHub, this gets the latest commit of its branch and inst
 
 For a linked extension, it installs the plugin again, also when the plugin's version did not change. Claude Code runs a copy from its cache, so an edit to a skill reaches it only this way.
 
-An update covers the plugin in each config dir that you added the extension to.
+An update covers each config dir that you added the extension to: its plugin, and an add-on in every session and project that has it.
 
 After an update or an edit:
 
@@ -91,7 +91,8 @@ After an update or an edit:
 | --- | --- |
 | The code of an app, or the server of an add-on | Press <kbd>Ctrl+R</kbd> on its row in the app launcher |
 | A mod, or `hub-app.json` | Restart the hub |
-| `addon.json` | Run the install command again |
+| `addon.json`, after an update | Press <kbd>Ctrl+R</kbd> on the add-on's row. The details are new at once, and the server is the old one until then |
+| `addon.json`, after your own edit | Press <kbd>Ctrl+R</kbd> on the add-on's row, or restart the hub. For an add-on with no `run`, run `ext update <id>` |
 | Skills or hooks | Start a new Claude Code session |
 
 ## Use another config dir
@@ -119,7 +120,7 @@ claude-code-hub ext <command> [--hub-dir <path>] [--dir <config dir>]
 | `ext install <dir>` | Link the extension in `<dir>` |
 | `ext install <id>` | For something the hub has: install or update its plugin and its add-on in the config dir |
 | `ext list` | List the extensions with their source or folder and the state of their plugin in the config dir, then the registered folders with what is not installed from them |
-| `ext update <id>` | Get the latest code from GitHub, and install the plugin again |
+| `ext update <id>` | Get the latest code from GitHub, install the plugin again, and update an add-on in each place that has it |
 | `ext remove <id>` | Remove the entry from the hub, and the plugin with its marketplace and the add-on from each config dir that you added them to. A marketplace with other installed plugins stays. The clone of an extension from GitHub is deleted. A linked folder stays. For a built-in tool, only its plugin goes, from one config dir |
 | `ext register <folder>` | Show the extensions of the folder in the `+` list. It installs nothing |
 | `ext unregister <folder>` | Take the folder off the list. What you installed from it stays |

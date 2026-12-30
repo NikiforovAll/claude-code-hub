@@ -116,6 +116,17 @@ describe('add-on picker', () => {
       assert.deepEqual([(await p.list({ dir: DIR, wait: true })).registry, fetched.length > 1], ['failed', true]);
     });
 
+    it('gives the SVG icon of the folder, the registry or the board, and never a path as the short icon', async () => {
+      const draw = (x) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M${x} 1h2"/></svg>`;
+      installed('review', { manifest: { icon: 'icon.svg' } });
+      fs.writeFileSync(path.join(hubDir, 'review', 'icon.svg'), draw(1));
+      installed('gone', { manifest: { icon: 'icon.svg' } });
+      web[REGISTRY].extensions = [listed('review', { iconSvg: draw(9) }), listed('daily', { iconSvg: draw(2) }), listed('path', { icon: 'icon.svg' }), listed('bad', { iconSvg: '<p/>' })];
+      rows = [boardRow('a3', 'own', { iconSvg: draw(3) }), boardRow('a4', 'short', { icon: 'S' })];
+      const { addons } = await picker().list({ dir: DIR, wait: true });
+      assert.deepEqual(Object.fromEntries(addons.map((a) => [a.name, a.iconSvg ?? a.icon])), { review: draw(1), daily: draw(2), path: null, bad: null, gone: null, own: draw(3), short: 'S' });
+    });
+
     it('keeps the installed add-ons when the registry does not answer', async () => {
       installed('review');
       delete web[REGISTRY];

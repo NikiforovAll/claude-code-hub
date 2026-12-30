@@ -17,7 +17,7 @@ Ask these questions in order and stop at the first yes. When a request has two p
 - A hub tab that follows the open session is an app: it subscribes to `session.changed`. So is a view over all sessions, which reads the transcripts in `<CLAUDE_CONFIG_DIR>/projects`.
 - A new control or view in Cost, Marketplace or Memory, and any server route, is a change to a built-in tool.
 - An app can bring a mod and skills, and a mod or an add-on can bring skills: name the plugin in the `plugin` field of its manifest. An add-on with a `plugin` needs `"requires": { "hub": "1.50.0" }`, because an older hub ignores the field. When Claude only needs to know how to use the add-on's page, write that in `agent` and bring no plugin. A folder has one main manifest.
-- Build an add-on with the skill of Kanban's plugin, `/claude-code-kanban:addon build <what the page shows>`. It writes the page, the server and the `addon.json`, and puts the add-on on the dock. Run `claude-code-hub ext install <dir>` only for an add-on that is not on the dock yet.
+- Build an add-on with the skill of Kanban's plugin, `/claude-code-kanban:addon build <what the page shows>`. It writes the page, the server and the `addon.json`, and puts the add-on on the dock. Its `icon` is one or two characters, or an SVG file in the folder (`icon.svg`, a line icon with `viewBox="0 0 24 24"`, at most 16 KB). Run `claude-code-hub ext install <dir>` only for an add-on that is not on the dock yet.
 - A theme to share is a mod with `themes`. A theme that only this user will use goes in `themes.json`: [`themes.md`](themes.md).
 - Patching the npm package is the last resort of a built-in tool change, for a few lines: the last section of `extensibility/fork/`.
 

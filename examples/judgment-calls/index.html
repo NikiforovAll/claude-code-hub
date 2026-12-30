@@ -56,8 +56,7 @@
   main > * + * { margin-top: 12px; }
   h2 { font-size: 18px; line-height: 1.3; font-weight: 650; text-wrap: balance; overflow-wrap: anywhere; }
   .file { padding: 0; font: 12px var(--font-mono); color: var(--color-info); overflow-wrap: anywhere; margin-top: 3px; }
-  .context, .why { margin-top: 10px; max-width: 75ch; font-size: 15px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
-  .why b { display: block; font-size: 13px; }
+  .context { margin-top: 10px; max-width: 75ch; font-size: 15px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
   .note { margin-top: 10px; overflow-wrap: anywhere; }
   .note { border-left: 3px solid var(--k, var(--color-border)); padding-left: 10px; }
   .back { --k: var(--color-warning); }
@@ -65,14 +64,16 @@
   #scene { margin-bottom: -6px; }
   iframe { display: block; width: 100%; border: 0; }
   pre { font: 12.5px/1.6 var(--font-mono); padding: 10px 14px; overflow: auto; max-height: 320px; tab-size: 4; }
-  #opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
-  #opts button { border: 1px solid var(--edge); border-radius: 8px; padding: 9px 13px; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+  #opts { display: grid; gap: 8px; }
+  #opts button { border: 1px solid var(--edge); border-radius: 8px; padding: 10px 13px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: start; overflow-wrap: anywhere; }
+  #opts button > * { grid-column: 2; }
+  #opts .why { margin-top: 6px; font-size: 13px; line-height: 1.5; white-space: pre-line; }
   #opts button:hover { border-color: var(--color-accent); }
   #opts button[aria-pressed=true] { border-color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink); background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
-  #opts b { font-size: 15px; font-weight: 600; } #opts small { font-size: 13px; color: var(--color-text-muted); }
-  #opts .pick { color: var(--accent-ink); font-weight: 600; }
+  #opts b { font-size: 15px; font-weight: 600; } #opts .why b { font-size: inherit; } #opts small { font-size: 13px; color: var(--color-text-muted); }
+  #opts .tag { margin-left: 10px; font-size: 12px; font-weight: 600; color: var(--color-text-muted); }
+  #opts .pick { color: var(--accent-ink); }
   label { display: block; margin-bottom: 5px; font-weight: 600; }
-  #opts .was { font-weight: 600; }
   textarea { display: block; width: 100%; min-height: 62px; max-height: 240px; field-sizing: content; resize: vertical; font: inherit; padding: 8px 11px; border: 1px solid var(--edge); border-radius: 8px; background: var(--color-bg); color: inherit; }
   #acts { display: flex; gap: 8px; }
   .btn { padding: 6px 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--color-bg); font-weight: 600; }
@@ -80,6 +81,8 @@
   .btn:hover { border-color: var(--color-text-muted); }
   .send { background: var(--color-text); color: var(--color-bg); border-color: var(--color-text); }
   .btn:disabled { background: transparent; color: var(--color-text-muted); border-color: var(--color-border); font-weight: 400; cursor: default; }
+  kbd { margin-left: 8px; padding: 0 5px; border: 1px solid var(--edge); border-radius: 4px; font: 500 11px/1.5 var(--font-mono); color: var(--color-text-muted); }
+  #opts kbd { grid-area: 1 / 1; margin: 3px 0 0; }
   footer { border-top: 1px solid var(--color-border); }
   /* The board's zoom buttons lie over the bottom right corner of an add-on tab. */
   footer { padding-right: max(150px, 50% - 380px); }
@@ -109,14 +112,16 @@
     .row .dot { align-self: start; margin-top: 5px; }
     .row span:nth-child(2) { white-space: normal; text-wrap: pretty; }
     .row span + span { grid-column: 2; max-width: none; margin-top: -8px; }
-    main { padding: 28px 40px 32px; }
-    main > * { max-width: 1100px; }
-    main > * + * { margin-top: 18px; }
+    main { padding: 28px 40px 32px; align-content: safe center; }
+    main > * { max-width: 860px; margin-inline: auto; }
+    main > * + * { margin-top: 26px; }
     h2 { font-size: 22px; }
     #scene { margin-bottom: -10px; }
-    #opts { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-    .context, .why { font-size: 16px; margin-top: 14px; }
-    #opts b { font-size: 16px; } #opts small { font-size: 14px; }
+    #opts { gap: 12px; }
+    #opts button { padding: 16px 18px; column-gap: 16px; }
+    .context { font-size: 16px; margin-top: 14px; }
+    #opts b { font-size: 16px; } #opts small, #opts .why { font-size: 14px; }
+    #opts .why { margin-top: 10px; } #opts .why b { font-size: inherit; }
   }
   @media (min-width: 1900px) { body { zoom: 1.3; } }
 </style>
@@ -258,7 +263,7 @@ function whose(c, i) {
   const text = i === c.choice ? (now && settled ? (!c.kept ? 'Made' : c.yours ? 'Your pick, kept' : 'Agent’s choice, kept') : 'Agent’s choice')
     : now ? (isPicked(c) ? 'Your pick' : settled ? 'Your pick, kept' : 'Your pick, sent')
     : i === 0 ? 'Agent’s first choice' : '';
-  return text && `<span class="${now || i === c.choice ? 'pick' : 'was'}">${text}</span>`;
+  return text && `<span class="tag${now || i === c.choice ? ' pick' : ''}">${text}</span>`;
 }
 
 function drawCall(c) {
@@ -267,7 +272,6 @@ function drawCall(c) {
     ${c.file ? `<button class="file" data-key="file" title="Preview the file on the board">${esc(shortFile(c.file))}${c.line ? `:${c.line}` : ''}</button>` : ''}
     ${c.context ? `<p class="context">${esc(c.context)}</p>` : ''}
     ${c.reason ? `<p class="note back"><b>Changed after it was settled:</b> ${esc(c.reason)}</p>` : ''}
-    <p class="why"><b>Why the agent ${c.choice ? 'first ' : ''}chose “${esc(c.options[0].name)}”</b>${esc(c.why)}</p>
     ${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}
     ${c.sentChange !== null && !settled ? `<p class="note">You asked for “${esc(c.options[c.sentChange].name)}”. The agent has not reported it as made yet.</p>` : ''}
     ${c.sentQuestions.map((q) => `<p class="note"><b>You asked:</b> ${esc(q)}</p>`).join('')}`);
@@ -276,11 +280,11 @@ function drawCall(c) {
   $('scene').textContent = c.scene ?? '';
   $('stage').hidden = !stage;
   put('stage', stage);
-  put('opts', c.options.map((o, i) => `<button data-key="o${i}" data-o="${i}" aria-pressed="${i === pick}"><b>${esc(o.name)}</b><small>${[whose(c, i), esc(o.cost)].filter(Boolean).join(' · ')}</small></button>`).join(''));
+  put('opts', c.options.map((o, i) => `<button data-key="o${i}" data-o="${i}" aria-pressed="${i === pick}"><kbd>${i + 1}</kbd><span><b>${esc(o.name)}</b>${whose(c, i)}</span>${o.cost ? `<small>${esc(o.cost)}</small>` : ''}${i === 0 ? `<span class="why"><b>Why:</b> ${esc(c.why)}</span>` : ''}</button>`).join(''));
   put('talk', d?.open ? `<label for="text">Your question or remark. It goes to the agent when you press Send.</label><textarea id="text" data-key="text" data-of="${esc(c.id)}" maxlength="2000"></textarea>` : '');
   const box = $('text');
   if (box && box.value !== (d.text ?? '')) box.value = d.text ?? '';
-  put('acts', `<button class="btn" data-key="keep">${settled ? 'Reopen' : c.sentChange !== null ? 'Settle it now' : 'Keep the agent’s choice'}</button><button class="btn" data-key="talk" aria-expanded="${!!d?.open}">Discuss</button>`);
+  put('acts', `<button class="btn" data-key="keep">${settled ? 'Reopen' : c.sentChange !== null ? 'Settle it now' : 'Keep the agent’s choice'}<kbd>K</kbd></button><button class="btn" data-key="talk" aria-expanded="${!!d?.open}">Discuss<kbd>D</kbd></button>`);
 }
 
 function drawFoot() {
@@ -344,7 +348,7 @@ function open(id) {
 function step(n) {
   const listed = calls.filter(isListed), next = listed[listed.findIndex((c) => c.id === cur) + n];
   if (next) open(next.id);
-  $('list').querySelector('[aria-current=true]').focus();
+  if ($('list').contains(document.activeElement)) $('list').querySelector('[aria-current=true]').focus();
 }
 function pick(i) {
   const c = current();
@@ -415,9 +419,23 @@ document.addEventListener('input', (e) => {
   draw();
 });
 document.addEventListener('keydown', (e) => {
-  if (!cur || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !e.target.closest('#list, body:focus')) return;
+  if (!cur || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  if (e.target.matches('textarea')) {
+    if (e.key === 'Escape') { e.preventDefault(); e.target.blur(); }
+    return;
+  }
   const n = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-  if (n) { e.preventDefault(); step(n); }
+  if (n) {
+    if (e.target.matches('pre')) return;
+    e.preventDefault();
+    step(n);
+    return;
+  }
+  const act = { k: keep, d: talk }[e.key.toLowerCase()] ?? (current().options[e.key - 1] && (() => pick(e.key - 1)));
+  if (!act) return;
+  e.preventDefault();
+  // A held key would settle one call after the other.
+  if (!e.repeat) act();
 });
 addon.onState((next) => {
   const same = state && next.sessionId === state.sessionId && next.record.addedAt === state.record.addedAt;
@@ -448,24 +466,7 @@ addEventListener('message', (e) => {
   }
   if (cur) draw();
 });
-let boardKeys = new Set();
-let board = null;
-const sigs = (e) => {
-  const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'meta'].filter(Boolean).join('+');
-  return [e.code && `${mods}|c:${e.code}`, e.key && e.key !== 'Unidentified' && `${mods}|k:${e.key.toLowerCase()}`];
-};
-addEventListener('message', (e) => {
-  if (e.source !== parent || e.data?.type !== 'hub:hostKeys') return;
-  board = e.origin;
-  boardKeys = new Set(e.data.keys.map((k) => sigs(k).find(Boolean)));
-  parent.postMessage({ type: 'hub:hostReady' }, board);
-});
-addEventListener('keydown', (e) => {
-  if (!board || !sigs(e).some((s) => boardKeys.has(s))) return;
-  e.preventDefault();
-  parent.postMessage({ type: 'hub:hostKey', key: e.key, code: e.code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, board);
-}, true);
-for (const on of [true, false]) addEventListener(on ? 'focus' : 'blur', () => parent.postMessage({ type: 'cck-show:focus', on }, '*'));
+CckAddon.keys({ own: 'up and down arrow, 1 to 6, K, D', scroll: '#call' });
 </script>
 </body>
 </html>

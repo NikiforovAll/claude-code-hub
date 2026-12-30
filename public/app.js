@@ -2357,7 +2357,7 @@ const ADDON_GROUPS = ['registry', 'installed', 'sessions'];
 const isHubRow = (row) => row.group === 'hub';
 
 function hubKind(row) {
-  const kind = row.theme ? 'theme' : row.kind;
+  const kind = !row.theme ? row.kind : row.changesUi ? 'mod + theme' : 'theme';
   return row.skills && kind !== 'skill' ? `${kind} + skills` : kind;
 }
 
@@ -2383,10 +2383,23 @@ function addonButton(text, primary, run) {
   return btn;
 }
 
+// A mask takes the color of the text, and a script or a link in the file cannot run.
+function addonGlyph({ icon, iconSvg, name }) {
+  // An older hub server sends the path of an SVG icon.
+  const short = /\.svg$/i.test(icon ?? '') ? null : icon;
+  const glyph = el('span', 'addon-glyph', iconSvg ? '' : [...(short || name)].slice(0, short ? 2 : 1).join(''));
+  if (iconSvg) {
+    const mark = el('span', 'addon-icon');
+    mark.style.setProperty('--icon', `url("data:image/svg+xml,${encodeURIComponent(iconSvg)}")`);
+    glyph.append(mark);
+  }
+  return glyph;
+}
+
 function addonHead(li, row, q) {
   const text = el('span', 'addon-text');
   li.classList.add('addon');
-  li.append(el('span', 'addon-glyph', [...(row.icon || row.name)].slice(0, row.icon ? 2 : 1).join('')), text);
+  li.append(addonGlyph(row), text);
   const name = markedSpan('name', row.name, q);
   if (row.local) name.append(el('span', 'addon-kind', 'Local'));
   if (isHubRow(row)) {

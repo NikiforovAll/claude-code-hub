@@ -66,13 +66,14 @@
 }
 
 /* The open session's border is a thin garland, like the hub's top line. Diagonal stripes masked
-   to a ring put short dashes on all four sides and keep the card's rounded corners. */
-[data-hub-part="session-card"].active {
+   to a ring put short dashes on all four sides and keep the card's rounded corners. The keyboard
+   cursor is a ring on the same border, so the garland gives way to it. */
+[data-hub-part="session-card"].active:not(.kb-selected) {
   border-color: transparent;
   box-shadow: 0 0 14px -8px rgba(221, 184, 101, 0.5);
 }
 
-[data-hub-part="session-card"].active::after {
+[data-hub-part="session-card"].active:not(.kb-selected)::after {
   content: "";
   position: absolute;
   inset: -1px;
@@ -93,7 +94,7 @@
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 
-:root[data-hub-mode="light"] [data-hub-part="session-card"].active::after {
+:root[data-hub-mode="light"] [data-hub-part="session-card"].active:not(.kb-selected)::after {
   opacity: 0.6;
 }
 

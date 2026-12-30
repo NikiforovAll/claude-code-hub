@@ -21,7 +21,8 @@ describe('hub extensions of the + list', () => {
 
   const registry = [
     { id: 'notes', name: 'Notes', kind: 'app', source: 'github:o/r/notes', tagline: 'Writes', plugin: 'notes' },
-    { id: 'snow', name: 'Snow', kind: 'mod', theme: true, source: 'github:o/r/snow' },
+    { id: 'snow', name: 'Snow', kind: 'mod', theme: true, mod: ['hub'], source: 'github:o/r/snow' },
+    { id: 'ink', name: 'Ink', kind: 'mod', theme: true, mod: [], source: 'github:o/r/ink' },
     { id: 'voice', name: 'Voice', kind: 'feature', source: 'github:o/r/voice' },
     { id: 'cost', name: 'Cost skill', kind: 'skill', source: 'github:o/r/cost', pluginId: 'c@c' },
     { id: 'review', name: 'Review', kind: 'addon', source: 'github:o/r/review' },
@@ -93,11 +94,12 @@ describe('hub extensions of the + list', () => {
   it('lists every kind but add-ons, and an installed skill of a built-in tool as removable', () => {
     toolState = 'ok';
     const r = list(make());
-    assert.deepEqual(r.hub.map((x) => [x.id, x.kind, x.installed, x.removable, x.theme, x.skills]), [
-      ['notes', 'app', false, false, false, true],
-      ['snow', 'mod', false, false, true, false],
-      ['voice', 'feature', false, false, false, false],
-      ['cost', 'skill', true, true, false, false],
+    assert.deepEqual(r.hub.map((x) => [x.id, x.kind, x.installed, x.removable, x.theme, x.skills, x.changesUi]), [
+      ['notes', 'app', false, false, false, true, false],
+      ['snow', 'mod', false, false, true, false, true],
+      ['ink', 'mod', false, false, true, false, false],
+      ['voice', 'feature', false, false, false, false, false],
+      ['cost', 'skill', true, true, false, false, false],
     ]);
     assert.deepEqual(r.restart, []);
     toolState = 'missing';

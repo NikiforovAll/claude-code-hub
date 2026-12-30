@@ -3,7 +3,7 @@
   "kind": "addon",
   "id": "file-explorer",
   "title": "Files",
-  "icon": "./",
+  "icon": "icon.svg",
   "url": "http://localhost:4118/?cwd={cwd}",
   "place": "rail",
   "run": "node server.js",

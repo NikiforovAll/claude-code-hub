@@ -36,7 +36,7 @@ A linked extension is the dev loop: the hub runs the code where the user edits i
 | App code, or an add-on's server | Restart it: `Ctrl+Alt+A`, select it, `Ctrl+R` |
 | Plugin | `claude-code-hub ext update <id>`, then a new Claude Code session. Claude Code runs a copy from its cache, and `update` reinstalls even at the same version |
 | `hub-app.json`, or a mod's files | Restart the hub |
-| `addon.json` | `claude-code-hub ext install <dir>` again |
+| `addon.json` or its icon file | Restart the add-on (`Ctrl+Alt+A`, select it, `Ctrl+R`): every session and project that has it gets the new details. With no `run`: `claude-code-hub ext update <id>` |
 
 ## Share
 
@@ -45,7 +45,7 @@ Push the folder to a public GitHub repo and give others `claude-code-hub ext ins
 ## Manage
 
 - **Another config dir.** Claude Code loads plugins per config dir: `ext install <id> --dir <config dir>`. It works for a built-in tool too (`ext install kanban`), and is safe to run again.
-- **Update.** `ext update <id>` moves a GitHub extension to the tip of its branch (a pinned commit stays), installs its dependencies and plugin again, and goes back to the old commit when a check fails. Then load it as the Develop table says for what changed.
+- **Update.** `ext update <id>` moves a GitHub extension to the tip of its branch (a pinned commit stays), installs its dependencies and plugin again, updates an add-on in every session and project that has it, and goes back to the old commit when a check fails. Then load it as the Develop table says for what changed.
 - **Remove.** `ext remove <id>` takes an add-on out of Kanban and removes the plugin and its marketplace (unless another plugin from it is installed), in each config dir it was added to. It also removes the entry in the hub, deletes the clone of a GitHub extension, and keeps a linked folder. An app or a mod needs a hub restart after it, an add-on does not.
 - `ext update` acts only on entries that `ext install` added. `ext remove` also takes a built-in tool's id (`cost`, `memory`, `kanban`): it removes only the plugin from the config dir, and the tool stays.
 

@@ -11,7 +11,9 @@ const SITE = process.cwd();
 const REGISTRY = path.join(SITE, 'src', 'content', 'extensions');
 const CACHE = path.join(SITE, 'node_modules', '.cache', 'extensions');
 const { manifestError, listedPlugin, APPS } = createRequire(path.join(SITE, 'package.json'))('../lib/apps.js');
-const { fromManifest } = createRequire(path.join(SITE, 'package.json'))('../lib/addon-picker.js');
+const { fromManifest, iconOf } = createRequire(path.join(SITE, 'package.json'))('../lib/addon-manifest.js');
+const { isSvgFile, svgError } = createRequire(path.join(SITE, 'package.json'))('../lib/addon-icon.js');
+const { isContained } = createRequire(path.join(SITE, 'package.json'))('../lib/contain.js');
 
 const SOURCE_RE = /^github:([\w.-]+)\/([\w.-]+)(?:\/(.+))?$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
@@ -48,7 +50,8 @@ export interface Extension {
   scope?: 'session';
   // Of an add-on, for the hub's add-on list: where it opens, its rail glyph and its URL's values to ask for.
   place?: 'rail' | 'pane';
-  icon?: string;
+  icon?: string | null;
+  iconSvg?: string;
   needs?: string[];
   hints?: Record<string, string>;
   url?: string;
@@ -179,6 +182,16 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     theme && 'Theme',
   ].filter(Boolean) as string[];
   const { needs, hints, url } = fromManifest(manifest);
+  // The text of the file goes in the registry, so the hub shows the icon of an add-on that is not installed with no second request.
+  let iconSvg: string | null = null;
+  if (kind === 'addon' && isSvgFile(manifest.icon)) {
+    const rel = path.posix.normalize(manifest.icon.trim().replaceAll('\\', '/'));
+    const root = path.resolve(SITE, '.extension-root');
+    const inside = isContained(path.resolve(root, rel), root);
+    if (inside) iconSvg = await readAt(src, sha, rel, dir);
+    const problem = !inside ? "is outside the add-on's folder" : iconSvg === null ? 'is missing' : svgError(iconSvg);
+    if (problem) throw new Error(`${file}: ${manifest.icon} ${problem}`);
+  }
   return {
     id,
     pluginId,
@@ -204,7 +217,7 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     pinned,
     tree: `https://github.com/${src.owner}/${src.repo}/tree/${pinned ? sha : 'HEAD'}/${src.subdir}`,
     scope: entry.scope,
-    ...(kind === 'addon' && { place: manifest.place ?? 'rail', icon: manifest.icon, needs, hints, url }),
+    ...(kind === 'addon' && { place: manifest.place ?? 'rail', ...iconOf({ icon: manifest.icon, iconSvg }), needs, hints, url }),
     install: `claude-code-hub ext install ${id}${entry.scope ? ` --scope ${entry.scope}` : ''}`,
   };
 }

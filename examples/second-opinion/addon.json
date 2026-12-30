@@ -3,7 +3,7 @@
   "kind": "addon",
   "id": "second-opinion",
   "title": "Second Opinion",
-  "icon": "◐",
+  "icon": "icon.svg",
   "url": "http://localhost:4171/?session={sessionId}",
   "place": "pane",
   "run": "node server.js",

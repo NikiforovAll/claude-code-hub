@@ -490,6 +490,15 @@
 
     .addon.selected .addon-glyph { color: var(--accent); }
 
+    .addon-icon {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      background: currentColor;
+      mask: var(--icon) center / contain no-repeat;
+      vertical-align: -3px;
+    }
+
     .addon .addon-text {
       display: flex;
       flex: 1;

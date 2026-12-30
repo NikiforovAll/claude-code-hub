@@ -6,6 +6,7 @@ const { execFile } = require('node:child_process');
 
 const port = Number(process.argv[2] || process.env.PORT) || 4117;
 const page = fs.readFileSync(path.join(__dirname, 'index.html'));
+const helper = fs.readFileSync(path.join(__dirname, 'cck-addon.js'));
 const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
 const THROTTLE_MS = 300;
 
@@ -385,6 +386,7 @@ http
     const q = url.searchParams;
     try {
       if (url.pathname === '/') return send(res, 200, page, 'text/html; charset=utf-8');
+      if (url.pathname === '/cck-addon.js') return send(res, 200, helper, 'text/javascript');
       if (url.pathname === '/api/diff') return json(res, 200, { text: await diff(folder(q.get('root')), q.get('path'), q.get('kind')) });
       if (url.pathname === '/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });

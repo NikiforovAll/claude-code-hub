@@ -3,7 +3,7 @@
   "kind": "addon",
   "id": "git-changes",
   "title": "Changes",
-  "icon": "±",
+  "icon": "icon.svg",
   "url": "http://localhost:4117/?cwd={cwd}",
   "place": "rail",
   "run": "node server.js",

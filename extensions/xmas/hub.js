@@ -1,4 +1,4 @@
-// Sparse snow over every tab. A canvas above the app frames that takes no clicks. It draws at
+// Snow over every tab. A canvas above the app frames that takes no clicks. It draws at
 // 30 fps at most, stops while the window is hidden, and never starts when the OS asks for less motion.
 (() => {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -100,7 +100,7 @@
     h = innerHeight;
     canvas.width = w;
     canvas.height = h;
-    base = Math.round(Math.min(40, Math.max(18, (w * h) / 60000)));
+    base = Math.round(Math.min(100, Math.max(45, (w * h) / 24000)));
     while (flakes.length < base) flakes.push(flake(false));
     retarget();
   }
