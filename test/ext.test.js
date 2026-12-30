@@ -717,7 +717,7 @@ describe('ext', () => {
       assert.equal(ext('list'), true);
       assert.deepEqual(out, [`  probe  local ${root.replaceAll('\\', '/')}  dock add-on`]);
       assert.equal(ext('remove', 'probe'), true);
-      assert.deepEqual(commands, [dockAdd(), dockAdd(), dockAdd(), dockAdd(), dockRm()]);
+      assert.deepEqual(commands, [dockAdd(), dockAdd(), dockAdd(), `${dockAdd()} --existing`, dockRm()]);
       assert.match(out.at(-1), /no longer in Kanban/);
       assert.deepEqual(config().addons, []);
       assert.ok(fs.existsSync(path.join(root, 'addon.json')));
@@ -746,7 +746,7 @@ describe('ext', () => {
         assert.deepEqual(commands, [here(), here()]);
         out = [];
         ext('list');
-        assert.match(out[0], /dock add-on, in single sessions$/);
+        assert.match(out[0], /dock add-on, in single sessions or projects$/);
       });
 
       it('updates without touching a dock, and removes it from every session', () => {
@@ -788,6 +788,48 @@ describe('ext', () => {
         for (const target of ['kanban', 'voice', 'xmas']) {
           assert.equal(ext('install', target, '--scope', 'session'), false);
           assert.match(out.at(-1), /is not a dock add-on/);
+        }
+      });
+    });
+
+    describe('--scope project', () => {
+      const SESSION = '11111111-2222-4333-8444-555555555555';
+      const add = (where) => kanbanCmd(`addon add --manifest "${root}" ${where}`);
+
+      it('names the folder, or lets the board find the project of the session', () => {
+        for (const where of [`--project "${root}"`, `--project --session ${SESSION} --from-sessions`]) results[add(where)] = { ok: true, output: 'a1  Probe\nProject: C:\\Work' };
+        assert.equal(ext('install', root, '--scope', 'project', '--project', root), true);
+        assert.deepEqual(commands, [add(`--project "${root}"`)]);
+        assert.equal(config().addons[0].scope, 'session');
+        assert.match(out.at(-1), /every session of the project/);
+        commands = [];
+        assert.equal(ext('install', 'probe', '--scope', 'project', '--session', SESSION, '--from-sessions'), true);
+        assert.deepEqual(commands, [add(`--project --session ${SESSION} --from-sessions`)]);
+        assert.equal(config().addons[0].scope, 'session');
+      });
+
+      it('fails when a Kanban from before the project scope adds it to one session', () => {
+        results[add(`--project --session ${SESSION}`)] = { ok: true, output: 'a1  Probe (this session)' };
+        assert.equal(ext('install', root, '--scope', 'project', '--session', SESSION), false);
+        assert.match(out.join('\n'), /does not know project add-ons.*Update Kanban/);
+      });
+
+      it('names the project that the board found, and the values that a move does not keep', () => {
+        results[add(`--project --session ${SESSION}`)] = { ok: true, output: 'a1  Probe (every session of the project) (updated)\n  For the agent: x\nProject: C:\\Work (old)\\App' };
+        assert.equal(ext('install', root, '--scope', 'project', '--session', SESSION), true);
+        assert.ok(out.includes('  Project: C:\\Work (old)\\App'), out.join('\n'));
+        const lost = 'Not kept: the values of the project C:\\Work for root.';
+        results[kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)] = { ok: true, output: `${lost}\na2  Probe (every session)` };
+        assert.equal(ext('install', 'probe', '--from-sessions'), true);
+        assert.ok(out.includes(`  ${lost}`), out.join('\n'));
+      });
+
+      it('refuses it for an add-on of every session, and flags that do not go together', () => {
+        ext('install', root);
+        assert.equal(ext('install', 'probe', '--scope', 'project', '--project', root, '--from-sessions'), false);
+        assert.match(out.at(-1), /already in every session.*ext remove probe first/);
+        for (const flags of [['--project', root], ['--scope', 'project', '--project', root, '--session', SESSION], ['--scope', 'project', '--project', root, '--dir', configDir]]) {
+          assert.equal(ext('install', 'probe', ...flags), false, flags.join(' '));
         }
       });
     });
@@ -904,7 +946,7 @@ describe('ext', () => {
         assert.match(out[0], / {2}dock add-on, probe@probe-market ok$/);
         commands = [];
         assert.equal(recorded('update', 'probe'), true);
-        assert.deepEqual(commands, [...updateCmds(), dockAdd()]);
+        assert.deepEqual(commands, [...updateCmds(), `${dockAdd()} --existing`]);
         assert.match(out.at(-1), /Start a new Claude Code session to load plugin changes/);
         commands = [];
         assert.equal(recorded('remove', 'probe'), true);
@@ -927,7 +969,7 @@ describe('ext', () => {
         assert.deepEqual(commands, [...installCmds(), here(other)]);
         out = [];
         recorded('list');
-        assert.match(out[0], / {2}dock add-on, in single sessions, probe@probe-market ok$/);
+        assert.match(out[0], / {2}dock add-on, in single sessions or projects, probe@probe-market ok$/);
         commands = [];
         assert.equal(recorded('install', 'probe', '--from-sessions'), true);
         assert.deepEqual(commands, [kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)]);

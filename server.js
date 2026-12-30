@@ -1724,10 +1724,10 @@ async function callBoard(dir, method, url, body) {
   return data;
 }
 
-// `ext` prints, asks and blocks, so it runs in a child. A session add goes through the board of this dir.
+// `ext` prints, asks and blocks, so it runs in a child. An add to a session or a project goes through the board of this dir.
 async function runExtChild(args, { dir, scope }) {
   const env = claudeEnv(dir);
-  if (scope === 'session') env.CCK_URL = `http://127.0.0.1:${await boardPort(dir)}`;
+  if (scope !== 'global') env.CCK_URL = `http://127.0.0.1:${await boardPort(dir)}`;
   return runHub(args, env);
 }
 
@@ -1823,8 +1823,10 @@ app.get('/api/addons', (req, res) =>
 
 app.post('/api/addons', (req, res) =>
   plusRoute(res, () => {
-    const { ref, scope, session, confirm, shown, params } = req.body ?? {};
-    return oneInstall(({ addons }) => addons.add({ dir: req.dir, ref, scope, session, confirm, shown, params }));
+    const { ref, scope, session, project, confirm, shown, params } = req.body ?? {};
+    return oneInstall(({ addons }) =>
+      addons.add({ dir: req.dir, ref, scope, session, project, confirm, shown, params }),
+    );
   }),
 );
 

@@ -7,7 +7,7 @@ An extension is a folder that `claude-code-hub ext` installs, updates and remove
 - `ext install <dir>` makes it a *linked* extension: the hub runs it from that folder in place and copies nothing.
 - `ext register <folder>` shows the user's own extensions in the `+` list of the app launcher, marked **Local**, and installs nothing. The folder is one extension, or has one in each direct subfolder. The user then installs one from the list, or with `ext install <id>`. `ext list` shows what is left out and why. `ext unregister <folder>` takes the folder off the list and keeps what is installed. Use it when the user keeps personal extensions in one place, such as dotfiles.
 
-A dock add-on (`"kind": "addon"`) goes in every session. When the user wants it in this session only, add `--scope session`, and run the same command in each other session that needs it. The skills that an add-on brings are for every session of the config dir in both cases. `ext list` shows the add-ons that are already downloaded.
+A dock add-on (`"kind": "addon"`) goes in every session. When the user wants it in this session only, add `--scope session`, and run the same command in each other session that needs it. When the user wants it for this project, add `--scope project`: it goes in every session of the project, with the worktrees of its repo. The skills that an add-on brings are for every session of the config dir in all cases. `ext list` shows the add-ons that are already downloaded.
 
 `claude-code-hub ext` prints the commands and their options. In a clone of the hub, run `node server.js ext …` from the clone.
 

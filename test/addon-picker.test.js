@@ -15,6 +15,7 @@ describe('add-on picker', () => {
   let hubDir;
   let config;
   let rows;
+  let project;
   let calls;
   let fetched;
   let web;
@@ -58,7 +59,7 @@ describe('add-on picker', () => {
         },
       }),
       board: async (_dir, method, url, body) => {
-        if (method === 'GET') return { addons: rows };
+        if (method === 'GET') return { addons: rows, project };
         calls.push([method, url, body]);
         return { addon: { id: 'a9', place: 'rail' } };
       },
@@ -75,6 +76,7 @@ describe('add-on picker', () => {
     hubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-picker-'));
     config = { addons: [] };
     rows = [];
+    project = undefined;
     calls = [];
     fetched = [];
     clock = 1000;
@@ -336,6 +338,78 @@ describe('add-on picker', () => {
       ['DELETE', `/api/addons/a1?session=${S1}`, undefined],
       ['DELETE', '/api/addons/a2', undefined],
     ]);
-    assert.deepEqual([await p.usage(DIR, 'review'), await p.usage(DIR, 'daily')], [{ every: false, sessions: 1 }, { every: true, sessions: 0 }]);
+    assert.deepEqual([await p.usage(DIR, 'review'), await p.usage(DIR, 'daily')], [{ every: false, sessions: 1, projects: [] }, { every: true, sessions: 0, projects: [] }]);
+  });
+
+  describe('project scope', () => {
+    const APP = 'C:/work/app';
+    const toProject = (p, more) => add(p, { scope: 'project', project: APP, ...more });
+
+    it('offers the project when the board knows it, and names it', async () => {
+      installed('daily');
+      rows = [boardRow('a1', 'review', { project: 'a1', projects: [APP] }), boardRow('a2', 'mine', { here: 'a2', sessions: 1 })];
+      const p = picker();
+      const list = async (session = S1) => p.list({ dir: DIR, session, wait: true });
+      assert.equal('project' in (await list()), false, 'a Kanban from before the scope');
+      project = null;
+      const unknown = await list();
+      assert.deepEqual([unknown.project, unknown.addons.some((a) => a.canProject)], [null, false]);
+      project = APP;
+      const known = await list();
+      assert.deepEqual(known.project, { path: APP, name: 'app' });
+      assert.deepEqual(known.addons.map((a) => [a.ref, a.state, a.open, a.canSession, a.canProject]), [
+        ['ext:review', 'project', 'a1', false, false],
+        ['ext:daily', 'none', null, false, false],
+        ['board:a2', 'session', 'a2', false, true],
+      ]);
+      assert.equal('project' in (await list(null)), false);
+    });
+
+    it('names the entry of the state when the session has its own one beside it', async () => {
+      project = APP;
+      rows = [boardRow('a2', 'mine', { here: 'a2', project: 'a1', projects: [APP], sessions: 1 })];
+      const [row] = (await picker().list({ dir: DIR, session: S1, wait: true })).addons.filter((a) => a.ref === 'board:a2');
+      assert.deepEqual([row.state, row.open, row.shared], ['project', 'a2', 'a1']);
+    });
+
+    it('installs for the folder the user saw, and moves only the sessions of the project', async () => {
+      installed('review', { entry: { scope: 'session' } });
+      project = APP;
+      rows = [boardRow('a1', 'review', { here: 'a1', sessions: 3, projectSessions: 2 })];
+      const p = picker();
+      const body = await refused(toProject(p), 409);
+      assert.deepEqual([body.ask, body.sessions], [['move'], 2]);
+      await toProject(p, { confirm: ['move'] });
+      assert.deepEqual(calls[0], [['ext', 'install', 'review', '--yes', '--scope', 'project', '--session', S1, '--from-sessions'], { dir: DIR, scope: 'project' }]);
+      assert.match((await refused(toProject(p, { project: 'C:/other' }), 409)).error, /is C:\/work\/app now/);
+      project = null;
+      await refused(toProject(p), 409);
+      project = undefined;
+      await refused(toProject(p), 501);
+      assert.equal(calls.length, 1);
+    });
+
+    it('copies through the board, and names the projects that a move to every session takes it off', async () => {
+      project = APP;
+      rows = [boardRow('a2', 'mine', { sessions: 1, projectSessions: 0 })];
+      const p = picker();
+      await toProject(p, { ref: 'board:a2' });
+      assert.deepEqual(calls, [['POST', '/api/hub/addons/a2/copy', { scope: { project: APP }, params: {}, fromSessions: false }]]);
+      rows = [boardRow('a2', 'mine', { project: 'a2', projects: [APP] })];
+      assert.match((await refused(add(p, { ref: 'board:a2' }), 409)).error, /every session of the project C:\/work\/app/);
+      const body = await refused(add(p, { ref: 'board:a2', scope: 'global' }), 409);
+      assert.deepEqual([body.ask, body.projects], [['move'], [APP]]);
+    });
+
+    it('takes it off the whole project after a confirm that names the project', async () => {
+      project = APP;
+      rows = [boardRow('a1', 'review', { project: 'a1', projects: [APP] })];
+      const p = picker();
+      const { code, project: named, stays } = await refused(p.remove({ dir: DIR, session: S1, id: 'a1' }), 409);
+      assert.deepEqual([code, named, stays], ['confirm', APP, false]);
+      await p.remove({ dir: DIR, session: S1, id: 'a1', confirm: true });
+      assert.deepEqual(calls, [['DELETE', `/api/addons/a1?session=${S1}`, undefined]]);
+      assert.deepEqual(await p.usage(DIR, 'review'), { every: false, sessions: 0, projects: [APP] });
+    });
   });
 });

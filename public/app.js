@@ -2303,6 +2303,7 @@ async function loadAddonList() {
     rows: last?.rows ?? [],
     hub: last?.hub ?? [],
     restart: last?.restart ?? [],
+    project: last?.project,
     loading: true,
   };
   palette.addons = view;
@@ -2316,6 +2317,7 @@ async function loadAddonList() {
       view.loading = data.registry === 'pending';
       view.error = data.registryError;
       view.boardError = data.boardError;
+      view.project = data.project;
       view.hub = data.hub ?? [];
       view.restart = data.restart ?? [];
       showAddonRows(view, data.addons);
@@ -2418,18 +2420,49 @@ function fillHubRow(li, row) {
 function fillAddonRow(li, row, q) {
   addonHead(li, row, q);
   if (isHubRow(row)) return fillHubRow(li, row);
+  const { project } = palette.addons;
   if (row.state !== 'none') {
-    li.append(el('span', 'addon-state on', row.state === 'global' ? 'In every session' : 'In this session'));
+    const state = el('span', 'addon-state on', inScope(row.state));
+    if (row.state === 'project') state.title = project.path;
+    li.append(state);
   } else li.append(el('span', 'addon-state addon-rest', 'Add'));
   const more = [
     row.canSession && addonButton('This session', true, 'this'),
+    row.canProject && projectButton('This project', false, 'project'),
     row.state !== 'global' && addonButton('Every session', !row.canSession && row.state === 'none', 'every'),
-    row.state !== 'none' &&
-      addonButton(row.state === 'global' ? 'Off every session' : 'Off this session', false, 'del'),
+    row.state !== 'none' && offButton(row.state),
   ].filter(Boolean);
   for (const btn of more) btn.classList.add('addon-more');
   li.append(...more);
   if (row.installed) li.append(addonButton('Uninstall', false, 'uninstall'));
+}
+
+const inScope = (scope) =>
+  scope === 'global'
+    ? 'In every session'
+    : scope === 'project'
+      ? `In project ${palette.addons.project.name}`
+      : 'In this session';
+
+function projectButton(text, primary, run) {
+  const btn = addonButton(text, primary, run);
+  btn.title = `Every session of the project ${palette.addons.project.path}`;
+  return btn;
+}
+
+function offButton(scope) {
+  const btn = addonButton('Take off', false, 'del');
+  btn.title = `Off ${{ global: 'every session', project: `every session of the project ${palette.addons.project?.path}`, session: 'this session' }[scope]}`;
+  return btn;
+}
+
+// Why the open session has no project to add to; null when it has one.
+function noProject() {
+  const { session, project } = palette.addons;
+  if (project) return null;
+  if (!session) return 'No session is open in Kanban, so there is no project to add it to.';
+  if (project === null) return 'Kanban does not know the project of this session yet.';
+  return 'Restart the hub to add to a project.';
 }
 
 function openAddon(row, session) {
@@ -2448,6 +2481,20 @@ function addonToSession(row) {
       ? `${row.name} is installed for every session, so it cannot go to a single one. Ctrl+Enter adds it to every session here.`
       : 'No session is open in Kanban. Ctrl+Enter adds it to every session.',
   );
+}
+
+function addonToProject(row) {
+  if (isHubRow(row)) return;
+  if (row.canProject) return addAddon(row, 'project');
+  const { project } = palette.addons;
+  const why =
+    row.state === 'global'
+      ? `${row.name} is already in every session.`
+      : (noProject() ??
+        (row.state === 'project'
+          ? `${row.name} is already in the project ${project.name}.`
+          : `${row.name} is installed for every session, so it cannot go to one project. Ctrl+Enter adds it to every session here.`));
+  setPaletteHint(why);
 }
 
 function addonToAll(row) {
@@ -2500,7 +2547,17 @@ function plusDone(message) {
 async function addAddon(row, scope, step = null) {
   const view = palette.addons;
   const params = step?.params ?? {};
-  const body = { ref: row.ref, scope, session: view.session, confirm: step?.ask ?? [], shown: step?.shown, params };
+  const project = scope === 'project' ? view.project.path : undefined;
+  const body = {
+    ref: row.ref,
+    scope,
+    session: view.session,
+    project,
+    // A yes to a move counts for the scope that the step named.
+    confirm: (step?.ask ?? []).filter((q) => q !== 'move' || scope === step.scope),
+    shown: step?.shown,
+    params,
+  };
   const text = { doing: `Adding ${row.name}…`, failTitle: `Could not add ${row.name}` };
   const answer = await plusRequest(step, text, () => sendJson('POST', '/api/addons', body));
   if (!answer) return;
@@ -2508,10 +2565,13 @@ async function addAddon(row, scope, step = null) {
     const missing = step?.ask.includes('values') && answer.ask.ask.includes('values');
     palette.addonStep = { row, scope, params, ...answer.ask, error: missing ? 'Fill in each value.' : null };
     renderAddonStep(true);
-  } else if (scope === 'session' && answer.data.addon) {
+  } else if (scope !== 'global' && answer.data.addon) {
     palette.addonStep = null;
     openAddon({ open: answer.data.addon }, view.session);
-  } else plusDone(`${row.name} is in every session.${row.skills ? ` ${SKILLS_NOTE}` : ''}`);
+  } else {
+    const where = { global: 'every session', project: `the project ${project}`, session: 'this session' };
+    plusDone(`${row.name} is in ${where[scope]}.${row.skills ? ` ${SKILLS_NOTE}` : ''}`);
+  }
 }
 
 // An op that asks once: `op.request(false)` gets what to show, and `op.request(true)` does it.
@@ -2562,11 +2622,13 @@ const REMOVE_NOTES = {
 function removeLines(row, { goes, stays }) {
   const { kind, code, looks, copy, usage, otherDirs } = goes;
   const n = usage?.sessions ?? 0;
+  const inProjects = usage?.projects ?? [];
   const parts = [
     kind === 'feature' && 'the feature, turned off',
     kind === 'skill' && 'its Claude Code plugin, from this config dir',
     usage?.every && 'its place in every session',
     n > 0 && (n === 1 ? 'its place in one session' : `its place in ${n} sessions`),
+    ...inProjects.map((p) => `its place in the project ${p}`),
     ...code,
     ...looks,
     otherDirs &&
@@ -2622,18 +2684,28 @@ function uninstallRow(row) {
   });
 }
 
-function offEverySession(row) {
+function offShared(row) {
+  const { session, project } = palette.addons;
+  const ofProject = row.state === 'project';
+  const from = ofProject ? `the project ${project.name}` : 'every session';
   return confirmedOp({
     row,
-    ok: 'Take off every session',
+    ok: ofProject ? 'Take off this project' : 'Take off every session',
     asking: `Checking ${row.name}…`,
-    doing: `Taking ${row.name} off every session…`,
+    doing: `Taking ${row.name} off ${from}…`,
     failTitle: `Could not take off ${row.name}`,
-    done: () => `${row.name} is off every session.`,
-    request: (confirm) =>
-      sendJson('DELETE', `/api/addons/${encodeURIComponent(row.open)}${confirm ? '?confirm=1' : ''}`),
+    done: () => `${row.name} is off ${from}.`,
+    request: (confirm) => {
+      const q = new URLSearchParams({ ...(ofProject && { session }), ...(confirm && { confirm: '1' }) });
+      return sendJson('DELETE', `/api/addons/${encodeURIComponent(row.shared ?? row.open)}?${q}`);
+    },
     lines: ({ stays }) => [
-      el('div', '', `Take ${row.name} off? It goes from every session, not only from this one.`),
+      el(
+        'div',
+        '',
+        `Take ${row.name} off? It goes from every session${ofProject ? ' of this project' : ''}, not only from this one.`,
+      ),
+      ...(ofProject ? [el('div', 'addon-source', `Project: ${project.path}`)] : []),
       el(
         'div',
         '',
@@ -2649,12 +2721,18 @@ function addonStepButtons(step) {
   const { row, scope, op } = step;
   const add = (to) => () => addAddon(row, to, step);
   const move = step.ask?.includes('move');
+  const { project } = palette.addons;
   const buttons = op
     ? [addonButton(op.ok, true, () => confirmedOp(op, step))]
     : move
-      ? [addonButton('Move to every session', true, add('global'))]
+      ? [
+          scope === 'project'
+            ? projectButton('Move to this project', true, add('project'))
+            : addonButton('Move to every session', true, add('global')),
+        ]
       : [
           row.canSession && addonButton('Add to this session', scope === 'session', add('session')),
+          row.canProject && project && projectButton('Add to this project', scope === 'project', add('project')),
           addonButton('Add to every session', scope === 'global', add('global')),
         ].filter(Boolean);
   buttons.push(addonButton('Cancel', false, closeAddonStep));
@@ -2689,15 +2767,28 @@ function fillAddStep(box, step) {
   if (step.ask.includes('plugin')) box.append(...pluginLines(step.plugin));
   if (step.ask.includes('move')) {
     const n = step.sessions;
-    const from = n === 1 ? 'one session' : `${n} sessions`;
+    const ofProject = step.scope === 'project';
+    const projects = step.projects ?? [];
+    const from = [
+      ...projects.map((p) => `the project ${p}`),
+      n > 0 && `${n === 1 ? 'one session' : `${n} sessions`}${ofProject ? ' of this project' : ''}`,
+    ]
+      .filter(Boolean)
+      .join(', ');
     box.append(
       el(
         'div',
         '',
-        `${row.name} is in ${from} now. This moves it to every session${step.place === 'pane' ? ', and each one gets the tab' : ''}.`,
+        `${row.name} is in ${from} now. This moves it to every session${ofProject ? ' of the project' : ''}${step.place === 'pane' ? ', and each one gets the tab' : ''}.`,
       ),
     );
+    if (projects.length && step.needs.length)
+      box.append(
+        el('div', '', 'The values of a project are not kept. A session that set its own values keeps the ones it has.'),
+      );
   }
+  if (step.scope === 'project' || (row.canProject && !step.ask.includes('move')))
+    box.append(el('div', 'addon-source', `This project: ${palette.addons.project.path}, with its worktrees`));
   for (const name of step.needs) {
     const label = el('label', '', name);
     const input = el('input', '');
@@ -2756,6 +2847,7 @@ function onAddonStepKey(e) {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !onButton)) {
     e.preventDefault();
     if (step.op) confirmedOp(step.op, step);
+    else if (e.shiftKey && step.row.canProject && !step.ask.includes('move')) addAddon(step.row, 'project', step);
     else addAddon(step.row, e.ctrlKey || e.metaKey ? 'global' : step.scope, step);
   } else if (e.key === 'Tab') {
     e.preventDefault();
@@ -2765,17 +2857,17 @@ function onAddonStepKey(e) {
   }
 }
 
-// Takes the add-on off where it is: this session at once, every session after a confirm. The hub keeps it
+// Takes the add-on off where it is: this session at once, its project or every session after a confirm. The hub keeps it
 // installed. One that is in neither place can only be uninstalled.
 async function removeAddon(row) {
   const view = palette.addons;
   if (view.busy) return;
   if (isHubRow(row) || (row.state === 'none' && row.installed)) return uninstallRow(row);
   if (row.state === 'none') return;
-  if (row.state === 'global') return offEverySession(row);
+  if (row.state !== 'session') return offShared(row);
   // Nothing else keeps an add-on that no extension installed, so its last session asks twice.
   const confirm = `addon\n${row.ref}`;
-  if (row.group === 'sessions' && row.sessions <= 1 && palette.confirmOp !== confirm) {
+  if (row.group === 'sessions' && row.sessions + (row.projects?.length ?? 0) <= 1 && palette.confirmOp !== confirm) {
     palette.confirmOp = confirm;
     return setPaletteHint(`No other session has ${row.name}, so this deletes it. Press Delete again to remove it.`);
   }
@@ -2953,8 +3045,19 @@ const PALETTE_MODES = {
       if (palette.addonStep) {
         const { scope, ask, row, op } = palette.addonStep;
         if (op) return `Enter ${op.ok.toLowerCase()} · Esc back`;
-        if (scope === 'global') return `Enter ${ask.includes('move') ? 'move to ' : ''}every session · Esc back`;
-        return 'Enter this session · Ctrl+Enter every session · Esc back';
+        const move = ask.includes('move') ? 'move to ' : '';
+        if (scope === 'global') return `Enter ${move}every session · Esc back`;
+        const project = row.canProject && palette.addons.project.name;
+        if (scope === 'project')
+          return `Enter ${move}project ${project}${move ? '' : ' · Ctrl+Enter every session'} · Esc back`;
+        return [
+          'Enter this session',
+          project && `Shift+Enter project ${project}`,
+          'Ctrl+Enter every session',
+          'Esc back',
+        ]
+          .filter(Boolean)
+          .join(' · ');
       }
       const row = palette.rows?.[palette.sel];
       if (!row) return '';
@@ -2965,8 +3068,10 @@ const PALETTE_MODES = {
       }
       return [
         palette.addons.session && (row.state !== 'none' ? 'Enter open' : row.canSession && 'Enter add to this session'),
+        row.canProject && `Shift+Enter project ${palette.addons.project.name}`,
         row.state !== 'global' && 'Ctrl+Enter every session',
-        row.state !== 'none' && `Delete off ${row.state === 'global' ? 'every' : 'this'} session`,
+        row.state !== 'none' &&
+          `Delete off ${{ global: 'every session', project: 'this project', session: 'this session' }[row.state]}`,
         row.installed && `${row.state === 'none' ? '' : 'Shift+'}Delete uninstall`,
         restart,
       ]
@@ -2976,7 +3081,17 @@ const PALETTE_MODES = {
     get about() {
       const view = palette.addons;
       if (!view) return '';
-      return view.session ? `for ${view.name}` : 'no session open: every session only';
+      if (!view.session) return 'no session open: every session only';
+      const project = view.project
+        ? ` in ${view.project.name}`
+        : view.project === null
+          ? ' · its project is not known'
+          : '';
+      return `for ${view.name}${project}`;
+    },
+    get aboutTitle() {
+      const project = palette.addons?.project;
+      return project ? `Project: ${project.path}` : '';
     },
     get empty() {
       return addonNote() ?? 'No matching extension';
@@ -2991,6 +3106,7 @@ const PALETTE_MODES = {
     fillRow: fillAddonRow,
     rowKeys: {
       this: addonToSession,
+      project: addonToProject,
       every: addonToAll,
       del: removeAddon,
       uninstall: uninstallRow,
@@ -3963,7 +4079,9 @@ function renderPalette() {
   // sel is null until the first render that has rows: the cached list may be empty until load() lands.
   if (palette.sel === null && rows.length > 0) palette.sel = spec.initialSel?.(rows) ?? 0;
   palette.sel = Math.min(palette.sel, Math.max(0, rows.length - 1));
-  document.getElementById('palette-for').textContent = spec.about ?? '';
+  const about = document.getElementById('palette-for');
+  about.textContent = spec.about ?? '';
+  about.title = spec.aboutTitle ?? '';
   renderRestartLine();
   if (palette.addonStep) return;
   spec.preview?.(rows[palette.sel]);
@@ -4103,10 +4221,11 @@ function pagePaletteSel(dir) {
   selectPaletteRow(Math.max(0, palette.sel + dir * page));
 }
 
-async function commitPalette(all = false) {
+// `key` is a row key that takes Enter with a modifier, in a list that has it.
+async function commitPalette(key) {
   const row = palette.rows[palette.sel];
   const { spec } = paletteView();
-  if (row) await ((all && spec.rowKeys?.every) || spec.commit)(row);
+  if (row) await (spec.rowKeys?.[key] ?? spec.commit)(row);
 }
 
 async function commitProject(row) {
@@ -4245,7 +4364,7 @@ function bindPalette() {
       onAddonStepKey(e);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      commitPalette(e.ctrlKey || e.metaKey);
+      commitPalette(e.ctrlKey || e.metaKey ? 'every' : e.shiftKey ? 'project' : undefined);
     } else if (e.key === 'Delete' && paletteView().spec.rowKeys?.del && input.selectionStart === input.value.length) {
       e.preventDefault();
       const row = palette.rows[palette.sel];

@@ -306,8 +306,8 @@ describe('add-on list of the launcher', () => {
           throw Object.assign(new Error('confirm'), { status: 409, data: { code: 'confirm', shown: 'x1', brings, goes, stays: { folder: null, otherDirs: false } } });
         }
         if (!url.startsWith('/api/addons')) return real(method, url, body);
-        if (method === 'GET') return { addons: rows, hub, restart: ['old'], registry: 'ready' };
-        window.sent.push([method, url, body && [body.ref, body.scope, body.confirm, body.params]]);
+        if (method === 'GET') return { addons: rows, hub, restart: ['old'], registry: 'ready', project: window.project };
+        window.sent.push([method, url, body && [body.ref, body.scope, body.confirm, body.params, body.project]]);
         if (method === 'POST' && body.ref === 'ext:review' && !body.confirm.length)
           throw Object.assign(new Error('confirm'), { status: 409, data: { code: 'confirm', ask: ['first'], needs: [], run: 'node server.js', source: 'github:o/r' } });
         return { addon: null };
@@ -341,7 +341,7 @@ describe('add-on list of the launcher', () => {
     await waitFor(step, 'the confirm step again');
     await page.keyboard.press('Enter');
     await waitFor(async () => (await sent()).length === 3, 'the add');
-    assert.deepEqual((await sent())[2][2], ['ext:review', 'session', ['first'], {}]);
+    assert.deepEqual((await sent())[2][2], ['ext:review', 'session', ['first'], {}, undefined]);
   });
 
   it('adds to every session with Ctrl+Enter, in the list and in the confirm step', async () => {
@@ -350,6 +350,74 @@ describe('add-on list of the launcher', () => {
     await page.keyboard.press('Control+Enter');
     await waitFor(async () => (await sent()).length === 2, 'the add');
     assert.deepEqual((await sent()).map((s) => s[2][1]), ['global', 'global']);
+  });
+
+  it('adds to the project with Shift+Enter, names it, and says why when it cannot', async () => {
+    const hint = () => page.locator('#palette-hint').textContent();
+    const reload = (project) =>
+      page.evaluate(async (p) => {
+        window.project = p;
+        const real = sendJson;
+        sendJson = async (method, url, body) => {
+          const data = await real(method, url, body);
+          if (method === 'GET' && url.startsWith('/api/addons')) data.addons = data.addons.map((r) => ({ ...r, canProject: !!p }));
+          return data;
+        };
+        await loadAddonList();
+        sendJson = real;
+      }, project);
+    await page.keyboard.press('Shift+Enter');
+    assert.match(await hint(), /Restart the hub/);
+    await reload(null);
+    assert.equal(await page.locator('#palette-for').textContent(), 'for notes · its project is not known');
+    await page.keyboard.press('Shift+Enter');
+    assert.match(await hint(), /does not know the project/);
+    assert.deepEqual(await sent(), []);
+    await reload({ path: 'C:/work/app', name: 'app' });
+    assert.equal(await page.locator('#palette-for').textContent(), 'for notes in app');
+    assert.match(await page.locator('.addon-btn[data-row-key="project"]').first().getAttribute('title'), /C:\/work\/app/);
+    await page.keyboard.press('Shift+Enter');
+    await waitFor(step, 'the confirm step');
+    assert.match(await page.locator('.addon-step').textContent(), /C:\/work\/app/);
+    await page.keyboard.press('Shift+Enter');
+    await waitFor(async () => (await sent()).length === 2, 'the add');
+    assert.deepEqual((await sent()).map((s) => [s[2][1], s[2][4]]), [['project', 'C:/work/app'], ['project', 'C:/work/app']]);
+    await page.evaluate(() => {
+      window.project = undefined;
+    });
+  });
+
+  it('asks again when a move to the project becomes a move to every session', async () => {
+    await page.evaluate(() => {
+      window.realSend = sendJson;
+      sendJson = async (method, url, body) => {
+        if (method !== 'POST' || url !== '/api/addons') return window.realSend(method, url, body);
+        window.sent.push([body.scope, body.confirm]);
+        if (!body.confirm.includes('move')) throw Object.assign(new Error('confirm'), { status: 409, data: { code: 'confirm', ask: ['move'], needs: [], sessions: 2, projects: [] } });
+        return { addon: null };
+      };
+      palette.addons.project = { path: 'C:/work/app', name: 'app' };
+      addAddon(palette.addons.rows?.[0] ?? { ref: 'ext:review', name: 'review' }, 'project');
+    });
+    await waitFor(step, 'the move step');
+    await page.keyboard.press('Control+Enter');
+    await waitFor(async () => (await sent()).length === 2, 'the second question');
+    await waitFor(step, 'the wider move step');
+    await page.keyboard.press('Control+Enter');
+    await waitFor(async () => (await sent()).length === 3, 'the add');
+    assert.deepEqual(await sent(), [['project', []], ['global', []], ['global', ['move']]]);
+    await page.evaluate(() => {
+      sendJson = window.realSend;
+    });
+  });
+
+  it('takes the shared entry off, not the one of the session', async () => {
+    await page.evaluate(() => {
+      palette.addons.project = { path: 'C:/work/app', name: 'app' };
+      offShared({ ref: 'ext:both', name: 'both', state: 'project', open: 'a1', shared: 'a7', projects: ['C:/work/app'], sessions: 1 });
+    });
+    await waitFor(async () => (await sent()).length === 1, 'the removal');
+    assert.match((await sent())[0][1], /\/api\/addons\/a7\?/);
   });
 
   it('removes with Delete at the end of the text only', async () => {

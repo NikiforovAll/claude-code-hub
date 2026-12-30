@@ -22,7 +22,9 @@ The hub's registry has three official add-ons:
 An add-on has a place and a scope:
 
 - **Place.** `rail` is a button on the dock rail, the strip of buttons beside the terminal. `pane` is a tab of the session, for a page that needs more width. You can move an add-on, and an update keeps your place.
-- **Scope.** An add-on is in one session or in every session of a config dir. An add-on in one session goes when that session expires.
+- **Scope.** An add-on is in one session, in every session of a project, or in every session of a config dir. An add-on in one session goes when that session expires. One in a project stays until you remove it.
+
+A project is the folder that Kanban shows for the session. The worktrees of a repo belong to the repo's project, so an add-on in the project is also in its worktree sessions. Kanban saves the choice in your config dir, never in the repo.
 
 Kanban fills the page's URL for each session, so one add-on shows each session its own data.
 
@@ -123,7 +125,7 @@ When Claude only needs to know how to use the page, the `agent` text is enough. 
 "plugin": { "marketplace": "plugin", "name": "session-folder" }
 ```
 
-- The skills are for every session of the config dir, also when the add-on is in one session only.
+- The skills are for every session of the config dir, also when the add-on is in one session or one project only.
 - Start a new Claude Code session to use them.
 - They also load in a session that does not have the add-on. Say in the skill's `description` when to use it, and in the skill what to do when the page is not there.
 - When you take the add-on off a session or off every session, or its session expires, the skills stay. `ext remove` takes both away.
@@ -135,7 +137,7 @@ When Claude only needs to know how to use the page, the `agent` text is enough. 
 ### From the app launcher
 
 1. Open a session in Kanban, press <kbd>Ctrl+Alt+A</kbd> and type `+`. The **+** at the end of the dock rail opens the same list with add-ons only. The first group shows the add-ons of the registry and the ones that your other sessions use. Text after the `+` filters the list.
-2. Press <kbd>Enter</kbd> to add the selected add-on to the open session. Press <kbd>Ctrl+Enter</kbd> to add it to every session. The **This session** and **Every session** buttons do the same.
+2. Press <kbd>Enter</kbd> to add the selected add-on to the open session. Press <kbd>Shift+Enter</kbd> to add it to every session of the project, or <kbd>Ctrl+Enter</kbd> to add it to every session. The **This session**, **This project** and **Every session** buttons do the same. The list names the project beside the session.
 3. The first time, the launcher shows the source, the command that the add-on runs and the plugin that it brings. Confirm it, or press <kbd>Esc</kbd> to go back. If the add-on needs a value, such as a folder, type it in the same step. In a config dir that does not have the plugin yet, the launcher asks about the plugin again.
 
 The add-on opens after you add it to the session. With no session open, you can add an add-on to every session only.
@@ -145,8 +147,9 @@ In the list, these keys work on an add-on that you have:
 | Key | Button | Action |
 | --- | --- | --- |
 | <kbd>Enter</kbd> | | Open it |
-| <kbd>Delete</kbd> | **Off this session** | Take it off this session. The hub keeps an add-on that it installed. Any other is deleted with its last session, after a second <kbd>Delete</kbd>. For an add-on in every session, the button is **Off every session** and asks first |
-| <kbd>Ctrl+Enter</kbd> | **Every session** | Move it from single sessions to every session, after a confirm |
+| <kbd>Delete</kbd> | **Take off** | Take it off this session. The hub keeps an add-on that it installed. Any other is deleted with its last session, after a second <kbd>Delete</kbd>. An add-on in the project comes off the whole project, and one in every session comes off every session. Both ask first |
+| <kbd>Shift+Enter</kbd> | **This project** | Move it from the single sessions of the project to the whole project, after a confirm |
+| <kbd>Ctrl+Enter</kbd> | **Every session** | Move it from single sessions and projects to every session, after a confirm |
 | <kbd>Shift+Delete</kbd> | **Uninstall** | Remove it from the hub and from each config dir and session that has it, after a confirm |
 
 ### From a terminal
@@ -170,13 +173,19 @@ The first install asks for your consent, and a command that Claude runs has no t
 
 The hub gets the code once. Run the same command in each session that needs the add-on. From another terminal, name the session with `--session <id>`. When a session expires, the add-on leaves it, but `ext list` still shows the add-on.
 
-An add-on has one scope. To move it from single sessions to every session, run `ext install <id> --from-sessions`. For the other way, run `ext remove <id>` and install it again.
+To put it in every session of a project, use the project scope, with Kanban running. The project is the one of the calling session. To name another, add `--project <dir>`:
+
+```bash
+claude-code-hub ext install git-changes --scope project
+```
+
+An add-on has one scope. To move it from single sessions and projects to every session, run `ext install <id> --from-sessions`. To move it from the single sessions of a project to the whole project, run `ext install <id> --scope project --from-sessions`. For the other way, run `ext remove <id>` and install it again.
 
 If the URL needs a value, give it with `--param <name>=<value>`, once for each value.
 
 ### Update or remove it
 
-- **Update.** `claude-code-hub ext update <id>` gets the latest code of an add-on from GitHub, installs its plugin again and updates its entry in Kanban. Then restart its server: <kbd>Ctrl+R</kbd> on its row under Kanban in the app launcher. An add-on in single sessions keeps its entry in each one. If its `addon.json` changed, run the install command there again.
+- **Update.** `claude-code-hub ext update <id>` gets the latest code of an add-on from GitHub, installs its plugin again and updates its entry in Kanban. Then restart its server: <kbd>Ctrl+R</kbd> on its row under Kanban in the app launcher. An add-on in single sessions or projects keeps its entry in each one. If its `addon.json` changed, run the install command there again.
 - **Remove.** `claude-code-hub ext remove <id>` takes it out of Kanban and removes its plugin, in each config dir that you added it to. It also removes its entry from the hub and the clone of an add-on from GitHub. <kbd>Ctrl+D</kbd>, pressed twice, on its row in the app launcher only takes it out of Kanban.
 
 ## Exchange data with the session

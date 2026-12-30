@@ -25,6 +25,7 @@
     { "name": "Windows US: cck Alt+W closes a pane, not an add-on tab", "platform": "win", "key": "w", "code": "KeyW", "mods": ["alt"], "expect": "text" },
     { "name": "Windows US: + stays with the app", "platform": "win", "key": "+", "code": "Equal", "mods": ["shift"], "expect": "text" },
     { "name": "Windows US: Ctrl+Enter stays with the app", "platform": "win", "key": "Enter", "code": "Enter", "mods": ["ctrl"], "expect": "text" },
+    { "name": "Windows US: Shift+Enter stays with the app", "platform": "win", "key": "Enter", "code": "Enter", "mods": ["shift"], "expect": "text" },
     { "name": "Windows US: Delete stays with the app", "platform": "win", "key": "Delete", "code": "Delete", "mods": [], "expect": "text" },
     { "name": "Windows Polish: AltGr+A types ą", "platform": "win", "key": "ą", "code": "KeyA", "mods": ["ctrl", "alt"], "altGraph": true, "expect": "text" },
     { "name": "Windows Polish: AltGr+S types ś", "platform": "win", "key": "ś", "code": "KeyS", "mods": ["ctrl", "alt"], "altGraph": true, "expect": "text" },
