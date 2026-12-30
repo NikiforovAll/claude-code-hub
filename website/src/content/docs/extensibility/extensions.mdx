@@ -3,6 +3,10 @@ title: Install and share
 description: Install, update and remove hub extensions from the app launcher or with one command, and share your own.
 ---
 
+import categories from '../../extension-categories.json';
+
+export const join = (parts) => parts.flatMap((p, i) => [i === 0 ? '' : i === parts.length - 1 ? ' and ' : ', ', p]);
+
 An extension is a folder that the hub can install, update and remove as one package. It can be an add-on, a mod, an app or skills. To make one, start at [Choose a kind](/claude-code-hub/extensibility/overview/).
 
 The [Extensions page](/claude-code-hub/extensions/) is the registry. Official extensions install from their latest code. Every other one was reviewed, and installs at the commit that was reviewed. Agents read the same list as JSON at [`/claude-code-hub/extensions.json`](/claude-code-hub/extensions.json).
@@ -119,7 +123,7 @@ claude-code-hub ext <command> [--hub-dir <path>] [--dir <config dir>]
 | `ext install github:<owner>/<repo>[/<folder>][@<ref>]` | Install an extension from GitHub |
 | `ext install <dir>` | Link the extension in `<dir>` |
 | `ext install <id>` | For something the hub has: install or update its plugin and its add-on in the config dir |
-| `ext list` | List the extensions with their source or folder and the state of their plugin in the config dir, then the registered folders with what is not installed from them |
+| `ext list` | List the extensions by category, with their source or folder and the state of their plugin in the config dir, then the registered folders with what is not installed from them |
 | `ext update <id>` | Get the latest code from GitHub, install the plugin again, and update an add-on in each place that has it |
 | `ext remove <id>` | Remove the entry from the hub, and the plugin with its marketplace and the add-on from each config dir that you added them to. A marketplace with other installed plugins stays. The clone of an extension from GitHub is deleted. A linked folder stays. For a built-in tool, only its plugin goes, from one config dir |
 | `ext register <folder>` | Show the extensions of the folder in the `+` list. It installs nothing |
@@ -149,7 +153,7 @@ When a marketplace with that name is already registered from another folder, `ex
 
 1. Push the folder to a public GitHub repository. It can be a folder of a larger repository.
 2. Give others the command `claude-code-hub ext install github:<owner>/<repo>/<folder>`.
-3. To list it on the [Extensions page](/claude-code-hub/extensions/), fill in [`listing`](/claude-code-hub/extensibility/reference/manifest/#listing) in its manifest and open a pull request that adds `website/src/content/extensions/<id>.json` with its `source` and `sha` to the [hub repository](https://github.com/NikiforovAll/claude-code-hub).
+3. To list it on the [Extensions page](/claude-code-hub/extensions/), fill in [`listing`](/claude-code-hub/extensibility/reference/manifest/#listing) in its manifest and open a pull request that adds `website/src/content/extensions/<id>.json` with its `source`, `sha` and `category` to the [hub repository](https://github.com/NikiforovAll/claude-code-hub). The categories are {join(categories.map((c) => <code>{c.id}</code>))}. It is not part of your manifest.
 
 The `id` must not be `kanban`, `marketplace`, `cost` or `memory`.
 

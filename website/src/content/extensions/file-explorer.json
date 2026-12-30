@@ -1,5 +1,6 @@
 {
   "source": "github:NikiforovAll/claude-code-hub/examples/file-explorer",
+  "category": "workspace",
   "official": true,
   "order": 2
 }

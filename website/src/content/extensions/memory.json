@@ -1,5 +1,6 @@
 {
   "source": "github:NikiforovAll/claude-code-memory",
+  "category": "knowledge",
   "official": true,
   "order": 10
 }

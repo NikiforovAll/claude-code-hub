@@ -696,6 +696,21 @@ describe('ext', () => {
     assert.deepEqual(out, [`  probe  local ${root.replaceAll('\\', '/')}  probe@probe-market missing`]);
   });
 
+  it('lists by category with no network, and what has none under Other', () => {
+    const content = path.join(configDir, 'content');
+    writeJson(path.join(content, 'extension-categories.json'), [{ id: 'a', name: "A's" }, { id: 'empty', name: 'Empty' }, { id: 'b', name: 'B' }]);
+    for (const [id, category] of [['one', 'b'], ['two', 'a'], ['odd', 'gone']]) writeJson(path.join(content, 'extensions', `${id}.json`), { category });
+    const entries = ['one', 'odd', 'two', 'mine'].map((id) => ({ id, path: root, source: 'local' }));
+    writeJson(configFile(), { apps: [], mods: entries });
+    const listed = (dir) => {
+      out = [];
+      assert.equal(runExt(['list'], { ...ctx(), content: dir }), true);
+      return out.map((l) => l.trim().split('  ')[0]);
+    };
+    assert.deepEqual(listed(content), ["A's", 'two', 'B', 'one', 'Other', 'odd', 'mine']);
+    assert.deepEqual(listed(path.join(configDir, 'none')), ['one', 'odd', 'two', 'mine']);
+  });
+
   describe('a Kanban dock add-on', () => {
     beforeEach(() => addonManifest());
 

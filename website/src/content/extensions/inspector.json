@@ -1,5 +1,6 @@
 {
   "source": "github:NikiforovAll/claude-code-hub/examples/inspector",
+  "category": "insights",
   "official": true,
   "order": 5
 }

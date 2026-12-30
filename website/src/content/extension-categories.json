@@ -1,0 +1,8 @@
+[
+  { "id": "review", "name": "Review" },
+  { "id": "knowledge", "name": "Knowledge" },
+  { "id": "agents", "name": "Agents" },
+  { "id": "insights", "name": "Insights" },
+  { "id": "workspace", "name": "Workspace" },
+  { "id": "themes", "name": "Themes" }
+]

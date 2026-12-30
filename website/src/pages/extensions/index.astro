@@ -1,13 +1,9 @@
 ---
 import Shell from '../../extensions/Shell.astro';
 import { url } from '../../kit/family';
-import { loadExtensions, onSite } from '../../extensions/load';
+import { byCategory, loadExtensions, onSite } from '../../extensions/load';
 
-const extensions = await loadExtensions();
-const sections = [
-  { id: 'tools', title: null, items: extensions.filter((x) => !x.theme) },
-  { id: 'themes', title: 'Themes', items: extensions.filter((x) => x.theme) },
-].filter((s) => s.items.length > 0);
+const sections = byCategory(await loadExtensions());
 ---
 
 <Shell
@@ -26,8 +22,8 @@ const sections = [
 
   {
     sections.map((section) => (
-      <section aria-labelledby={section.title ? section.id : undefined}>
-        {section.title && <h2 id={section.id}>{section.title}</h2>}
+      <section aria-labelledby={section.id}>
+        <h2 id={section.id}>{section.name}</h2>
         <ul class="grid">
           {
             section.items.map((x) => (
@@ -97,11 +93,8 @@ const sections = [
     font: 600 clamp(1.75rem, 4vw, 2.5rem) / 1.1 var(--font-display);
     letter-spacing: -0.02em;
   }
-  h2 + .grid {
-    margin-top: 1.25rem;
-  }
   .grid {
-    margin: clamp(2rem, 5vw, 3.5rem) 0 0;
+    margin: 1.25rem 0 0;
     padding: 0;
     list-style: none;
     display: grid;

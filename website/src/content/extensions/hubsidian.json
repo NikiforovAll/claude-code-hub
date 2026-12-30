@@ -1,5 +1,6 @@
 {
   "source": "github:NikiforovAll/claude-code-hub/examples/hubsidian",
+  "category": "knowledge",
   "official": true,
   "order": 4,
   "scope": "session"

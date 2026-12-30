@@ -1,5 +1,6 @@
 {
   "source": "github:NikiforovAll/claude-code-kanban/extensions/swarm",
+  "category": "agents",
   "official": true,
   "order": 6
 }

@@ -13,6 +13,7 @@ const CACHE = path.join(SITE, 'node_modules', '.cache', 'extensions');
 const { manifestError, listedPlugin, APPS } = createRequire(path.join(SITE, 'package.json'))('../lib/apps.js');
 const { fromManifest, iconOf } = createRequire(path.join(SITE, 'package.json'))('../lib/addon-manifest.js');
 const { isSvgFile, svgError } = createRequire(path.join(SITE, 'package.json'))('../lib/addon-icon.js');
+const { categoryError, readCategories, sectionsOf } = createRequire(path.join(SITE, 'package.json'))('../lib/ext-categories.js');
 const { isContained } = createRequire(path.join(SITE, 'package.json'))('../lib/contain.js');
 
 const SOURCE_RE = /^github:([\w.-]+)\/([\w.-]+)(?:\/(.+))?$/;
@@ -23,6 +24,7 @@ export interface Extension {
   name: string;
   // `skill` is the plugin of a built-in app: the hub already runs the app, so the entry lists only its plugin.
   kind: 'app' | 'addon' | 'feature' | 'mod' | 'skill';
+  category: string;
   official: boolean;
   theme: boolean;
   // What the extension is made of: it can bring a skill and a mod.
@@ -56,6 +58,16 @@ export interface Extension {
   url?: string;
   install: string;
 }
+
+export interface Category {
+  id: string;
+  name: string;
+}
+
+// In the order that they show.
+const loadCategories = (): Category[] => readCategories();
+export const byCategory = (extensions: Extension[]): (Category & { items: Extension[] })[] =>
+  sectionsOf(extensions, loadCategories(), (x: Extension) => x.category);
 
 // EXTENSIONS_LOCAL=<id>=<dir>,… reads those extensions from local folders (relative to website/), to preview a
 // manifest before its commit is pushed. The deploy build does not set it.
@@ -105,7 +117,7 @@ function head(owner: string, repo: string): Promise<string> {
   return heads.get(key)!;
 }
 
-async function loadOne(file: string, local: Map<string, string>): Promise<Extension> {
+async function loadOne(file: string, local: Map<string, string>, categories: Category[]): Promise<Extension> {
   const id = path.basename(file, '.json');
   const entry = JSON.parse(fs.readFileSync(path.join(REGISTRY, file), 'utf8'));
   const m = SOURCE_RE.exec(entry.source ?? '');
@@ -114,6 +126,8 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
   if (pinned && !SHA_RE.test(entry.sha)) throw new Error(`${file}: sha is not a full commit SHA`);
   // Only an official extension follows its default branch: every other one was reviewed at the commit it pins.
   if (!pinned && entry.official !== true) throw new Error(`${file}: sha is missing`);
+  const uncategorized = categoryError(entry.category, categories);
+  if (uncategorized) throw new Error(`${file}: ${uncategorized}`);
   const src = { owner: m[1], repo: m[2], subdir: m[3] ?? '' };
   const sha: string = pinned ? entry.sha : await head(src.owner, src.repo);
   const dir = local.get(id);
@@ -196,6 +210,7 @@ async function loadOne(file: string, local: Map<string, string>): Promise<Extens
     pluginId,
     name,
     kind,
+    category: entry.category,
     official: entry.official === true,
     theme,
     badges,
@@ -246,8 +261,9 @@ function modError(m: { kind?: unknown; id?: unknown; title?: unknown; targets?: 
 
 async function load(): Promise<Extension[]> {
   const local = localDirs();
+  const categories = loadCategories();
   const files = fs.readdirSync(REGISTRY).filter((f) => f.endsWith('.json'));
-  const all = await Promise.all(files.map((f) => loadOne(f, local)));
+  const all = await Promise.all(files.map((f) => loadOne(f, local, categories)));
   return all.sort((a, b) => a.order - b.order || Number(b.official) - Number(a.official) || a.name.localeCompare(b.name));
 }
 

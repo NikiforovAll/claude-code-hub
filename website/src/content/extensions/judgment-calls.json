@@ -1,5 +1,6 @@
 {
   "source": "github:NikiforovAll/claude-code-hub/examples/judgment-calls",
+  "category": "review",
   "official": true,
   "order": 4,
   "scope": "session"

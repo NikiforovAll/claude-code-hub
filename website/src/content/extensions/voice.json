@@ -1,5 +1,6 @@
 {
   "source": "github:NikiforovAll/claude-code-hub/features/voice",
+  "category": "workspace",
   "official": true,
   "order": 3
 }

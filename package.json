@@ -65,7 +65,9 @@
     "mod-surface.json",
     "plugin/**/*",
     "tray/**/*",
-    "packages/claude-hub-sdk/src/**/*"
+    "packages/claude-hub-sdk/src/**/*",
+    "website/src/content/extension-categories.json",
+    "website/src/content/extensions/*.json"
   ],
   "devDependencies": {
     "@biomejs/biome": "^2.4.10",
