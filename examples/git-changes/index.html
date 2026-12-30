@@ -619,7 +619,7 @@ document.addEventListener('click', (e) => {
   const row = e.target.closest('.row[data-key]');
   if (!row) return;
   if ((e.ctrlKey || e.metaKey) && row.dataset.open) {
-    parent.postMessage({ type: 'cck-addon:open', path: row.dataset.open, pane: true }, board || '*');
+    parent.postMessage({ type: 'cck-addon:open', path: row.dataset.open, pane: true }, '*');
     return;
   }
   const key = row.dataset.key;

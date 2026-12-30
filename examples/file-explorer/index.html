@@ -128,7 +128,7 @@ addEventListener('message', (e) => {
 
 // The board previews the file; with `pane` it opens the file as a pane of the session.
 function ask(target, opts) {
-  if (parent !== window) parent.postMessage({ type: 'cck-addon:open', path: target, ...opts }, board || '*');
+  if (parent !== window) parent.postMessage({ type: 'cck-addon:open', path: target, ...opts }, '*');
 }
 
 const join = (dir, name) => (dir.endsWith(sep) ? dir + name : dir + sep + name);
@@ -172,8 +172,12 @@ function render() {
   if (focused) rowOf(focused)?.focus();
 }
 
+// The page also gets the focus from a mouse press. A scroll then would move the row away before the release.
 function focusFirstRow() {
-  if (document.hasFocus() && document.activeElement === document.body) firstRow()?.focus();
+  if (!document.hasFocus() || document.activeElement !== document.body) return;
+  const top = document.querySelector('header').getBoundingClientRect().bottom;
+  const inView = [...$('main').querySelectorAll('.row')].find((r) => r.getBoundingClientRect().top >= top);
+  inView?.focus({ preventScroll: true });
 }
 addEventListener('focus', focusFirstRow);
 
