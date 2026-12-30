@@ -8,7 +8,7 @@ import Lightbox from '../../../../kit/Lightbox.astro';
 
 [Second Opinion](/claude-code-hub/extensions/second-opinion/) is an [add-on](/claude-code-hub/extensibility/add-ons/) that gives your plan or spec a second reader. An agent that has not seen your conversation reads the document, and its notes show in the margin, each beside the words that it is about. You decide on each note, and the session gets all your answers as one prompt. It reviews code in the same way. Its source is in [`examples/second-opinion`](https://github.com/NikiforovAll/claude-code-hub/tree/main/examples/second-opinion) in the hub repository.
 
-<Shot src="shots/extensibility/second-opinion.webp" alt="Second Opinion with a plan as wrapped text and notes in the margin: one note is open beside the marked words, with the views of the reviewer and the author and the Accept, Skip and Discuss buttons" width={3010} height={1792} />
+<Shot src="shots/extensibility/second-opinion.webp" alt="Second Opinion with a plan as wrapped text and notes in the margin: one note is open beside the marked words, with the views of the reviewer and the agent and the Accept, Skip and Discuss buttons" width={3010} height={1792} />
 
 ## Use it
 
@@ -38,7 +38,7 @@ import Lightbox from '../../../../kit/Lightbox.astro';
    <Shot src="shots/extensibility/second-opinion-rewrite.webp" alt="Second Opinion with a note that has a rewrite: the removed words are struck through, the new words are marked, and Accept is selected" width={3010} height={1792} />
 
 4. To add a comment of your own, select the text and press **Comment**.
-5. Press **Send**. The session makes the changes that you accepted, leaves the ones that you skipped, and discusses the rest. It marks what it closed, and it can send a new round of notes to the same tab.
+5. Press **Send**, or Ctrl+Enter (⌘+Enter on macOS). The session makes the changes that you accepted, leaves the ones that you skipped, and discusses the rest. It marks what it closed, and it can send a new round of notes to the same tab.
 
 A Markdown document opens as its source, so each note points at a real line. Press **Preview** to read it as a formatted page, with the notes still beside it.
 
@@ -50,6 +50,7 @@ A Markdown document opens as its source, so each note points at a real line. Pre
 | <kbd>C</kbd> | Comment on the selected text |
 | <kbd>P</kbd> | Show the Markdown preview or the source |
 | <kbd>L</kbd> | List all notes |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Send your answers |
 
 To keep the terminal in view, show the **Second Opinion** and **Terminal** tabs side by side in a [split](https://nikiforovall.blog/claude-code-kanban/guides/panes/#split-view).
 

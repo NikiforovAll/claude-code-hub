@@ -83,9 +83,8 @@
   .btn:disabled { background: transparent; color: var(--color-text-muted); border-color: var(--color-border); font-weight: 400; cursor: default; }
   kbd { margin-left: 8px; padding: 0 5px; border: 1px solid var(--edge); border-radius: 4px; font: 500 11px/1.5 var(--font-mono); color: var(--color-text-muted); }
   #opts kbd { grid-area: 1 / 1; margin: 3px 0 0; }
+  .send kbd { color: inherit; border-color: color-mix(in srgb, currentColor 40%, transparent); }
   footer { border-top: 1px solid var(--color-border); }
-  /* The board's zoom buttons lie over the bottom right corner of an add-on tab. */
-  footer { padding-right: max(150px, 50% - 380px); }
   #state { flex: 1; min-width: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
   .empty { grid-row: 3; text-align: center; padding-top: 12vh; color: var(--color-text-muted); }
   .empty h2 { color: var(--color-text); margin-top: 14px; }
@@ -104,7 +103,6 @@
     body { grid-template: auto minmax(0, 1fr) auto / clamp(320px, 32%, 520px) minmax(0, 1fr); zoom: 1.15; }
     body > * { padding-inline: 24px; }
     header, footer, .empty { grid-column: 1 / -1; }
-    footer { padding-right: 150px; }
     .empty { grid-row: 2; }
     #list { max-height: none; padding: 12px; border-bottom: 0; border-right: 1px solid var(--color-border); }
     .row { grid-template-columns: 9px minmax(0, 1fr); padding: 9px 12px; }
@@ -138,7 +136,7 @@
   <div id="acts"></div>
 </main>
 <div class="empty" id="empty">Loading…</div>
-<footer id="foot" hidden><button class="btn send" id="send"></button><button class="btn" id="rest"></button><span id="state" role="status"></span></footer>
+<footer id="foot" hidden><span id="state" role="status"></span><button class="btn" id="rest"></button><button class="btn send" id="send"></button></footer>
 <script src="cck-addon.js"></script>
 <script src="calls.js"></script>
 <script>
@@ -291,13 +289,16 @@ function drawCall(c) {
   put('acts', `<button class="btn" data-key="keep">${settled ? 'Reopen' : c.sentChange !== null ? 'Settle it now' : 'Keep the agent’s choice'}<kbd>K</kbd></button><button class="btn" data-key="talk" aria-expanded="${!!d?.open}">Discuss<kbd>D</kbd></button>`);
 }
 
+const SEND_KEY = /Mac/.test(navigator.platform) ? '⌘ Enter' : 'Ctrl+Enter';
 function drawFoot() {
   const out = items(), count = (action) => out.filter((i) => i.action === action).length;
   const changes = count('change'), questions = count('discuss'), kept = out.find((i) => i.action === 'keep')?.data.calls.length;
   const parts = [changes && plural(changes, 'change'), questions && plural(questions, 'question'), kept && `${kept} kept`].filter(Boolean);
   const retry = !out.length && unsent();
-  $('send').textContent = retry ? 'Try again' : !out.length ? 'Nothing to send' : `Send ${new Intl.ListFormat('en').format(parts)}`;
-  $('send').disabled = sending || offline || !(out.length || retry);
+  const text = retry ? 'Try again' : !out.length ? 'Nothing to send' : `Send ${new Intl.ListFormat('en').format(parts)}`;
+  const off = sending || offline || !(out.length || retry);
+  put('send', off ? text : `${text}<kbd>${SEND_KEY}</kbd>`);
+  $('send').disabled = off;
   const rest = calls.filter(canKeepWithRest).length;
   $('rest').hidden = !rest;
   $('rest').textContent = rest === calls.filter(isOpen).length ? `Keep all ${rest}` : `Keep the other ${rest}`;
@@ -424,6 +425,11 @@ document.addEventListener('input', (e) => {
   draw();
 });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    if (!e.repeat && !$('foot').hidden) $('send').click();
+    return;
+  }
   if (!cur || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
   if (e.target.matches('textarea')) {
     if (e.key === 'Escape') { e.preventDefault(); e.target.blur(); }

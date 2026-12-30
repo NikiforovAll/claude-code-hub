@@ -63,7 +63,7 @@
   .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
   .side { border-radius: 10px; padding: 14px 16px; }
   .side b { display: block; font-size: 13px; margin-bottom: 4px; }
-  .r { background: color-mix(in srgb, var(--color-accent) 10%, transparent); } .r b { color: color-mix(in srgb, var(--color-accent) 65%, var(--color-text)); } .a { background: color-mix(in srgb, var(--color-success) 10%, transparent); } .a b { color: color-mix(in srgb, var(--color-success) 65%, var(--color-text)); }
+  .r { background: color-mix(in srgb, var(--color-accent) 10%, transparent); } .r b { color: color-mix(in srgb, var(--color-accent) 65%, var(--color-text)); } .a { --s: var(--color-success); background: color-mix(in srgb, var(--s) 10%, transparent); } .a b { color: color-mix(in srgb, var(--s) 65%, var(--color-text)); } .a.no { --s: var(--color-warning); background: color-mix(in srgb, var(--s) 18%, transparent); }
   .ev { border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg-subtle); overflow: hidden; margin-bottom: 14px; }
   .ev button { width: 100%; font: 12.5px var(--font-mono); padding: 8px 14px; border-bottom: 1px solid var(--color-border); color: var(--color-info); }
   pre { font: 12.5px/1.6 var(--font-mono); padding: 10px 14px; overflow: auto; }
@@ -177,8 +177,7 @@
   .start .again { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--color-border); color: var(--color-text-muted); } .again button { color: var(--color-info); font-weight: 600; }
   #drop { color: var(--color-text-muted); } #drop:hover { color: var(--color-danger); }
   #state { color: var(--color-text-muted); margin-left: auto; text-align: right; }
-  /* The board's zoom buttons lie over the bottom right corner of an add-on tab. */
-  footer { border-top: 1px solid var(--color-border); background: var(--color-bg-subtle); padding: 10px 150px 10px 22px; display: flex; gap: 14px; align-items: center; }
+  footer { border-top: 1px solid var(--color-border); background: var(--color-bg-subtle); padding: 10px 22px; display: flex; gap: 14px; align-items: center; }
   .bar { width: 130px; height: 6px; border-radius: 9px; background: var(--color-border); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--color-success); transition: width .2s; }
   .send { background: var(--color-text); color: var(--color-bg); padding: 8px 17px; border-radius: 8px; font-weight: 600; } .send:disabled { background: color-mix(in srgb, var(--color-text) 9%, transparent); color: color-mix(in srgb, var(--color-text-muted) 75%, var(--color-text)); cursor: default; }
   @container page (min-width: 1300px) { .md { font-size: 16px; } .md pre { font-size: 14px; } .margin { font-size: 14px; } }
@@ -384,7 +383,7 @@ function batch() {
 function summary() {
   const all = found(), n = (g) => all.filter((f) => group(f) === g && !choice(f)).length;
   const split = n('split'), done = all.filter((f) => group(f) === 'done').length, ask = n('ask'), open = split + n('open') + n('agree');
-  return [open && plural(open, 'open note'), ask && plural(ask, 'question'), !open && !ask && 'No note waits for you', done && `${done} closed`, split && `the reviewer and the author disagree on ${split}`].filter(Boolean).join(', ');
+  return [open && plural(open, 'open note'), ask && plural(ask, 'question'), !open && !ask && 'No note waits for you', done && `${done} closed`, split && `the reviewer and the agent disagree on ${split}`].filter(Boolean).join(', ');
 }
 function empty(title, text, start = '') {
   cur = null; doc = null; notes.clear(); CSS.highlights.clear();
@@ -413,17 +412,21 @@ function drawList() {
   $('sum').textContent = summary();
   const all = found().filter((f) => !['done', 'mine'].includes(group(f))), n = all.filter(choice).length;
   $('prog').style.width = `${all.length ? (n / all.length) * 100 : 100}%`;
-  $('count').textContent = `${n} of ${all.length} answered${n || ready().length || !all.some(canDecide) ? '' : '. Answer one or more to send.'}`;
+  $('count').textContent = !all.some(canDecide) ? 'All answered' : `${n} of ${all.length} answered${n || ready().length ? '' : '. Answer one or more to send.'}`;
   const o = reading().filter((f) => !isMine(f));
   $('pos').textContent = isMine(cur) ? 'Comment' : `${isAsk(cur) ? 'Question' : 'Note'} ${o.indexOf(cur) + 1} of ${o.length}`;
   drawSend();
 }
+const SEND_KEY = /Mac/.test(navigator.platform) ? '⌘ Enter' : 'Ctrl+Enter';
 function drawSend() {
   const items = batch(), all = ready().length, mine = items.filter((i) => i.action === 'comment').length, n = items.length - mine;
   const retry = !items.length && unsent();
-  $('send').textContent = retry ? 'Send again' : !items.length ? 'Send to the agent'
+  const text = retry ? 'Send again' : !items.length ? 'Send to the agent'
     : `Send ${items.length < all ? `the first ${items.length} of ${all}` : [n && plural(n, 'answer'), mine && plural(mine, 'comment')].filter(Boolean).join(' and ')}`;
-  $('send').disabled = sending || offline || !(items.length || retry);
+  const off = sending || offline || !(items.length || retry);
+  $('send').innerHTML = off ? text : `${text}<kbd>${SEND_KEY}</kbd>`;
+  $('send').disabled = off;
+  $('send').hidden = off && !sending && !found().some(canDecide);
   $('state').textContent = sending ? 'Sending…' : result || (retry ? 'Your answers are saved, but the agent did not get them' : '');
 }
 function decisionHtml(f) {
@@ -452,7 +455,7 @@ function rewriteHtml({ quote = '', rewrite }) {
 }
 const hasRewrite = (f) => f.rewrite !== undefined;
 const bodyHtml = (f, evidence = '') => `<div class="meta">${dotOf(f)}${[labelOf(f), wholeOf(f)].filter(Boolean).join(' · ')}${f.solved ? tagOf(f) : ''}</div><h3>${esc(f.title)}</h3><p class="why">${esc(f.why)}</p>
-    ${f.reviewer || f.author ? `<div class="sides">${f.reviewer ? `<div class="side r"><b>Reviewer</b>${esc(f.reviewer)}</div>` : ''}${f.author ? `<div class="side a"><b>Author</b>${esc(f.author)}</div>` : ''}</div>` : ''}
+    ${f.reviewer || f.author ? `<div class="sides">${f.reviewer ? `<div class="side r"><b>Reviewer</b>${esc(f.reviewer)}</div>` : ''}${f.author ? `<div class="side a${f.agree ? '' : ' no'}"><b>Agent ${f.agree ? 'agrees' : 'disagrees'}</b>${esc(f.author)}</div>` : ''}</div>` : ''}
     ${evidence}
     ${hasRewrite(f) ? rewriteHtml(f) : ''}
     ${f.suggestion ? `<p class="sug"><b>Suggested:</b> ${esc(f.suggestion)}</p>` : ''}
@@ -1186,6 +1189,11 @@ document.addEventListener('input', (e) => {
   result = ''; drawList();
 });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    if (!e.repeat && cur) $('send').click();
+    return;
+  }
   if (!cur || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.target.matches('input:not([readonly]), textarea')) {
     if (e.key === 'Escape' || (e.key === 'Enter' && e.target.matches('input'))) { e.target.blur(); if (isMine(cur) && !cur.comment.trim()) drop(); }

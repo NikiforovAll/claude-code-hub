@@ -15,7 +15,7 @@
     "screenshots": [
       {
         "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/second-opinion.webp",
-        "alt": "Second Opinion with a plan as wrapped text and notes in the margin: one note is open beside the marked words, with the views of the reviewer and the author and the Accept, Skip and Discuss buttons",
+        "alt": "Second Opinion with a plan as wrapped text and notes in the margin: one note is open beside the marked words, with the views of the reviewer and the agent and the Accept, Skip and Discuss buttons",
         "title": "Notes beside the words",
         "caption": "Each note sits beside the words that it is about, with both views. Choose Accept, Skip or Discuss.",
         "card": true
@@ -116,7 +116,7 @@
             },
             "agree": {
               "type": "boolean",
-              "description": "Whether the author agrees with the reviewer"
+              "description": "Whether you agree with the reviewer"
             },
             "file": {
               "type": "string",
