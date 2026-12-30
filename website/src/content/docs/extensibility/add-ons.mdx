@@ -106,16 +106,31 @@ Keep these rules when you add to it:
 
 | Field | Meaning |
 | --- | --- |
-| `url` | The page. Kanban fills `{cwd}`, `{sessionId}` and `{project}` for each session. A `{name}` of your own takes its value from `--param`. The port is fixed: pick one that no other add-on uses |
+| `url` | The page. Kanban fills `{cwd}`, `{sessionId}` and `{project}` for each session. A `{name}` of your own takes its value from `--param`. The port is the one the add-on prefers. See [The port](#the-port) |
 | `title` | The name on the tab, and the tooltip of the rail button |
 | `icon` | One or two characters, or the path of an SVG file in the add-on's folder, such as `icon.svg`. Without it, the first letter of the title shows. See [Draw an icon](#draw-an-icon) |
 | `place` | Where the add-on shows when it is first added: `rail` (the default) or `pane` |
-| `run` | The command that starts the server, run in the add-on's folder with `PORT` set. Kanban runs it only when nothing answers on the port |
+| `run` | The command that starts the server, run in the add-on's folder with `PORT` set. The server must listen on that port. Kanban runs the command when you open the add-on and its server is not running |
 | `agent` | How Claude uses the add-on, in 600 characters or fewer. Kanban's CLI prints it when it adds or lists the add-on |
 | `contract` | The data that the session and the page exchange. See [Exchange data with the session](#exchange-data-with-the-session) |
 | `paramHints` | What each `{name}` of your own is, for example `{"root": "Folder with your meeting notes"}`. The app launcher shows the text when it asks for the value |
 | `plugin` | The Claude Code plugin with the add-on's skills. See [Bring skills](#bring-skills) |
 | `requires`, `listing` | As in an [app manifest](/claude-code-hub/extensibility/reference/manifest/#requires) |
+
+### The port
+
+An add-on with a `run` command gets a port of its own when you add it. It is the port in `url` when that one is free, else the next free one, and the install prints which:
+
+```text
+Port 4172 is used by Judgment calls. This add-on got 4174.
+```
+
+The add-on keeps this port through updates and restarts, because the browser saves drafts and settings for each port. Each config dir has its own server, so the same add-on in two config dirs has two ports. An add-on from before this rule has no saved port: it stays on the one in its `url`, and all config dirs share its server.
+
+When another program is on the port as you open the add-on, Kanban does not load the page and shows **Another program uses port 4172**:
+
+- **Use another port** gives the add-on a free port and starts its server there. Drafts that the page saved in the browser stay behind on the old port.
+- **Show anyway** loads what is there, until Kanban stops. Use it for a server of the add-on that you started by hand. When the port belongs to another add-on, the message names it and this button does not show.
 
 ### Draw an icon
 

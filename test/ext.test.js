@@ -821,10 +821,11 @@ describe('ext', () => {
         assert.equal(ext('install', root, '--scope', 'project', '--session', SESSION), true);
         assert.ok(out.includes('  Project: C:\\Work (old)\\App'), out.join('\n'));
         const lost = 'Not kept: the values of the project C:\\Work for root.';
+        const port = 'Port 4172 is used by Judgment calls. This add-on got 4174.';
         const icon = 'Icon not used: icon.svg is missing. The first letter of the title shows.';
-        results[kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)] = { ok: true, output: `${icon}\n${lost}\na2  Probe (every session)` };
+        results[kanbanCmd(`addon add --manifest "${root}" --global --offline --from-sessions`)] = { ok: true, output: `${icon}\n${port}\n${lost}\na2  Probe (every session)` };
         assert.equal(ext('install', 'probe', '--from-sessions'), true);
-        for (const line of [icon, lost]) assert.ok(out.includes(`  ${line}`), out.join('\n'));
+        for (const line of [icon, port, lost]) assert.ok(out.includes(`  ${line}`), out.join('\n'));
       });
 
       it('refuses it for an add-on of every session, and flags that do not go together', () => {

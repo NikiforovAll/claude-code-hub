@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const port = Number(process.argv[2] || process.env.PORT) || 4118;
+const port = Number(process.env.PORT || process.argv[2]) || 4118;
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/cck-addon.js': ['cck-addon.js', 'text/javascript'] };
 const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
 const MAX_ENTRIES = 500;

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 
-const port = Number(process.argv[2] || process.env.PORT) || 4117;
+const port = Number(process.env.PORT || process.argv[2]) || 4117;
 const page = fs.readFileSync(path.join(__dirname, 'index.html'));
 const helper = fs.readFileSync(path.join(__dirname, 'cck-addon.js'));
 const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
