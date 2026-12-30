@@ -7,28 +7,28 @@
   "url": "http://localhost:4171/?session={sessionId}",
   "place": "pane",
   "run": "node server.js",
-  "requires": { "node": "22.1.0", "apps": ["kanban"] },
+  "requires": { "hub": "1.50.0", "node": "22.1.0", "apps": ["kanban"] },
   "listing": {
-    "tagline": "Review findings beside the code, with your decisions sent to the session",
-    "description": "A Kanban add-on. A session sends it the findings of a review and its questions. Each finding shows in the margin beside its line of code, and you choose Fix, Skip or Discuss, or select code to add your own comment. The session gets your answers as one prompt.",
-    "tags": ["review", "dock", "code"],
+    "tagline": "A second reader for your plans and specs. You decide on each note.",
+    "description": "A Kanban add-on with a skill. Type /second-opinion, and an agent that has not seen the conversation reads your plan. Its notes show in the margin beside the exact words, some with the new wording. You accept, skip or discuss each one, or add your own comment, and the session gets your answers as one prompt. It reviews code too.",
+    "tags": ["review", "plan", "dock"],
     "screenshots": [
       {
         "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/second-opinion.webp",
-        "alt": "Second Opinion with a JavaScript file and its findings in the margin: one finding is open beside the marked lines, with the views of the reviewer and the author, a suggestion, and the Fix, Skip and Discuss buttons",
-        "title": "Findings beside the code",
-        "caption": "Each finding sits beside its lines, with both views. Choose Fix, Skip or Discuss.",
+        "alt": "Second Opinion with a plan as wrapped text and notes in the margin: one note is open beside the marked words, with the views of the reviewer and the author and the Accept, Skip and Discuss buttons",
+        "title": "Notes beside the words",
+        "caption": "Each note sits beside the words that it is about, with both views. Choose Accept, Skip or Discuss.",
         "card": true
       },
       {
-        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/second-opinion-comment.webp",
-        "alt": "Second Opinion with a comment by the user in the margin beside line 4, two findings below it, and a button that sends one answer and one comment",
-        "title": "Your own comments",
-        "caption": "Select code and write a comment. Send gives the session your answers and comments as one prompt."
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/second-opinion-rewrite.webp",
+        "alt": "Second Opinion with a note that has a rewrite: the removed words are struck through, the new words are marked, and Accept is selected",
+        "title": "The new wording",
+        "caption": "A note can bring a rewrite. Accept it, and the agent makes exactly that change."
       },
       {
         "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/second-opinion-dock.webp",
-        "alt": "Kanban with a Claude Code session in the embedded terminal on the left and Second Opinion on the right, with a finding marked Fix",
+        "alt": "Kanban with a Claude Code session in the embedded terminal on the left and Second Opinion on the right, with a note on the plan accepted and ready to send",
         "title": "Beside the terminal",
         "caption": "Second Opinion is a tab of the session. Split the pane to keep the terminal in view."
       }
@@ -36,7 +36,8 @@
     "author": "NikiforovAll",
     "license": "MIT"
   },
-  "agent": "Shows plans, specs, other documents and code with a reviewer's notes beside the words to decide on. Send data {title, root}, one note per point with file, line, the exact words in quote and your view in author and agree, and your questions. A note on the whole file has no line or quote. Use plain words. The answers arrive as a prompt that names a file: make the accepted changes, leave the skipped, talk about the ones to discuss, act on comments. Then send data with root and solved {<id>: what you did}. Ask again with a new id and the next round. New review: reset true.",
+  "plugin": { "marketplace": "plugin", "name": "second-opinion" },
+  "agent": "Shows plans, specs, other documents and code with a reviewer's notes beside the words to decide on. Send data {title, root}, one note per point with file, line, the exact words in quote, your view in author and agree, a rewrite where new wording fixes it, and questions. Use plain words. A note on the whole file has no line or quote. The answers arrive as a prompt that names a file: make the accepted changes, leave the skipped, discuss the rest, act on comments. Then send the same data plus all solved {<id>: what you did}. Ask again with a new id and the next round. New review: reset true.",
   "contract": {
     "version": 1,
     "data": {
@@ -57,7 +58,7 @@
         },
         "solved": {
           "type": "object",
-          "description": "What was done, by request id or comment id",
+          "description": "What was done, by request id or comment id. Data replaces the data before it, so repeat the earlier ones",
           "additionalProperties": {
             "type": "string",
             "maxLength": 1000
@@ -104,7 +105,8 @@
             },
             "reviewer": {
               "type": "string",
-              "maxLength": 2000
+              "maxLength": 2000,
+              "description": "The reviewer's own words, when they add to why"
             },
             "author": {
               "type": "string",
@@ -132,7 +134,13 @@
             },
             "suggestion": {
               "type": "string",
-              "maxLength": 2000
+              "maxLength": 2000,
+              "description": "What to change, when a rewrite does not say it"
+            },
+            "rewrite": {
+              "type": "string",
+              "maxLength": 4000,
+              "description": "The new wording that replaces exactly the words in quote, so it needs a quote. The page shows both as before and after. Empty text removes the quote"
             }
           }
         }
@@ -180,7 +188,7 @@
     },
     "actions": {
       "decide": {
-        "description": "The user's decision on one note. accept: make the change the note asks for. skip: leave it. discuss: talk about it first",
+        "description": "The user's decision on one note. accept: make the change; a rewrite replaces its quote as it is, unless the user's note changes it. skip: leave it. discuss: talk about it first",
         "schema": {
           "type": "object",
           "required": [

@@ -1,0 +1,6 @@
+{
+  "name": "claude-code-hub-second-opinion",
+  "description": "The skill of the Second Opinion add-on",
+  "owner": { "name": "NikiforovAll" },
+  "plugins": [{ "name": "second-opinion", "source": "./plugins/second-opinion", "description": "A second reader for your plans, specs and code. You decide on each note" }]
+}
