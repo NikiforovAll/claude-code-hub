@@ -1,7 +1,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { withMarks } = require('./calls.js');
+const { withMarks, unsettledIn } = require('./calls.js');
 
 const port = Number(process.env.PORT) || 4172;
 const board = process.env.CCK_URL?.replace(/\/+$/, '');
@@ -12,6 +12,8 @@ const FILES = {
   '/calls.js': ['calls.js', 'text/javascript'],
 };
 const MAX_BODY = 64 * 1024;
+// The board keeps a record under 900 KB.
+const MAX_RECORD = 1024 * 1024;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // The preview frames inherit this policy, and frame-src stops a link in one from loading another page.
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; font-src data:; frame-src 'none'; base-uri 'none'; form-action 'none'";
@@ -55,12 +57,12 @@ const inTurn = (work) => {
   return run;
 };
 
-async function bodyOf(req) {
+async function bodyOf(req, max = MAX_BODY) {
   if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw fail(415, 'type');
   let text = '';
   for await (const chunk of req.setEncoding('utf8')) {
     text += chunk;
-    if (text.length > MAX_BODY) throw fail(413, 'large');
+    if (text.length > max) throw fail(413, 'large');
   }
   try {
     return JSON.parse(text) ?? {};
@@ -90,6 +92,12 @@ http
         const body = await bodyOf(req);
         await inTurn(() => mark(body));
         return send(200, 'application/json', '{}');
+      }
+      // The board asks after each write of a record.
+      if (pathname === '/unsettled') {
+        if (req.method !== 'POST') throw fail(405, 'method');
+        const { record } = await bodyOf(req, MAX_RECORD);
+        return send(200, 'application/json', JSON.stringify({ count: unsettledIn(record) }));
       }
       if (req.method !== 'GET') throw fail(405, 'method');
       const [file, type] = (Object.hasOwn(FILES, pathname) && FILES[pathname]) || [];

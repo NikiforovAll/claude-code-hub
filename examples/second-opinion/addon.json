@@ -40,6 +40,7 @@
   "agent": "Shows plans, specs, other documents and code with a reviewer's notes beside the words to decide on. Send data {title, root}, one note per point with file, line, the exact words in quote, your view in author and agree, a rewrite where new wording fixes it, and questions. Use plain words. A note on the whole file has no line or quote. The answers arrive as a prompt that names a file: make the accepted changes, leave the skipped, discuss the rest, act on comments. Then send the same data plus all solved {<id>: what you did}. Ask again with a new id and the next round. New review: reset true.",
   "contract": {
     "version": 1,
+    "unsettled": "/unsettled",
     "data": {
       "type": "object",
       "required": [

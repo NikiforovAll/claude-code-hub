@@ -8,6 +8,8 @@ const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
 const FILES = { '/': ['index.html', 'text/html'], '/cck-addon.js': ['cck-addon.js', 'text/javascript'] };
 const MAX_BYTES = 3 * 1024 * 1024;
 const SNIFF_BYTES = 8192;
+// The board keeps a record under 900 KB.
+const MAX_RECORD = 1024 * 1024;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const fail = (status, code) => Object.assign(new Error(code), { status, code });
@@ -30,6 +32,24 @@ async function noteOf(session, request) {
     if (Object.hasOwn(record.requests, request)) return { root: record.data?.root, file: record.requests[request].data?.file };
   }
   throw fail(404, 'request');
+}
+
+// Keep it the same as `INPUTS` and `canDecide` in index.html.
+const unsettledIn = ({ data, requests }) =>
+  Object.entries(requests).filter(([id, r]) => ['note', 'question'].includes(r.input) && r.state === 'open' && !(Object.hasOwn(data?.solved ?? {}, id) && data.solved[id])).length;
+
+async function bodyOf(req) {
+  if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw fail(415, 'type');
+  let text = '';
+  for await (const chunk of req.setEncoding('utf8')) {
+    text += chunk;
+    if (text.length > MAX_RECORD) throw fail(413, 'large');
+  }
+  try {
+    return JSON.parse(text) ?? {};
+  } catch {
+    throw fail(400, 'json');
+  }
 }
 
 async function read({ root, file }) {
@@ -63,8 +83,14 @@ http
         .end(body);
     try {
       if (!allowedHosts.has(req.headers.host)) throw fail(403, 'host');
-      if (req.method !== 'GET') throw fail(405, 'method');
       const url = new URL(req.url, 'http://localhost');
+      // The board asks after each write of a record.
+      if (url.pathname === '/unsettled') {
+        if (req.method !== 'POST') throw fail(405, 'method');
+        const { record } = await bodyOf(req);
+        return send(200, 'application/json', JSON.stringify({ count: unsettledIn(record) }));
+      }
+      if (req.method !== 'GET') throw fail(405, 'method');
       if (url.pathname === '/file') {
         if ((req.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin') throw fail(403, 'site');
         const q = url.searchParams;

@@ -40,6 +40,7 @@
   "agent": "Shows the choices you made that the user did not ask for. Send each as a `call` as you make it, and go on working. Add previews only when the user can see the difference. The user's answers arrive as one prompt: make all the changes, then send one file with a `made` for each. For `keep`, go on with what waited for it. When later work changes a settled call, send `changed` with the reason. Never send data: the page keeps there what the user saw and kept (`addon read`). At a commit, a seen call with no answer counts as kept. A new one stays open: name it in your reply.",
   "contract": {
     "version": 1,
+    "unsettled": "/unsettled",
     "data": {
       "type": "object",
       "description": "The page writes this, never the agent. By call id: seen, kept or cleared (settled and taken off the page), and `on`, the last request of that call the user saw. No mark, or an older `on`, means new",

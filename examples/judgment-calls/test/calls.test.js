@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { callsOf, withMarks } = require('../calls.js');
+const { callsOf, withMarks, unsettledIn } = require('../calls.js');
 
 const call = (title = 'When does it save?') => ({ input: 'call', state: 'open', data: { title, why: 'w', options: [{ name: 'A', cost: 'a' }, { name: 'B', cost: 'b' }] } });
 const made = (data) => ({ input: 'made', state: 'open', data: { call: 'c1', ...data } });
@@ -72,4 +72,21 @@ test('withMarks keeps the other marks and drops one on an older request', () => 
   const r = record({ c1: call(), x1: changed(), c2: call() }, { marks: { c2: { state: 'kept', on: 'c2' } } });
   assert.deepStrictEqual(withMarks(r, { c1: { state: 'kept', on: 'c1' } }), { c2: { state: 'kept', on: 'c2' } });
   assert.deepStrictEqual(withMarks(r, { c1: { state: 'seen', on: 'x1', extra: 1 } }).c1, { state: 'seen', on: 'x1' });
+});
+
+test('a call is unsettled until the user settles it or sends something on its latest request', () => {
+  const count = (requests, more) => unsettledIn(record(requests, more));
+  const marks = (state, on = 'c1') => ({ marks: { c1: { state, on } } });
+  const keep = { action: 'keep', data: { calls: [{ call: 'c1', on: 'c1' }] } };
+  const discuss = { action: 'discuss', data: { call: 'c1', on: 'c1', text: 'Why?' } };
+  assert.strictEqual(count({}), 0);
+  assert.strictEqual(count({ c1: call(), c2: call() }), 2);
+  assert.strictEqual(count({ c1: call() }, marks('seen')), 1);
+  assert.strictEqual(count({ c1: call() }, marks('kept')), 0);
+  assert.strictEqual(count({ c1: call() }, marks('cleared')), 0);
+  assert.strictEqual(count({ c1: { ...call(), state: 'withdrawn' } }), 0);
+  for (const item of [change('B'), keep, discuss]) assert.strictEqual(count({ c1: call() }, { ...marks('seen'), items: [item] }), 0);
+  assert.strictEqual(count({ c1: call(), m1: made({ option: 'B' }) }, { items: [change('B')] }), 0);
+  assert.strictEqual(count({ c1: call(), x1: changed() }, { ...marks('kept'), items: [keep] }), 1);
+  assert.strictEqual(count({ c1: call(), x1: changed() }, { ...marks('seen', 'x1'), items: [change('B', 'x1')] }), 0);
 });

@@ -58,7 +58,11 @@
     return { ...record.data?.marks, ...Object.fromEntries(fresh.map(([id, { state, on }]) => [id, { state, on }])) };
   }
 
-  const api = { callsOf, withMarks };
+  // A call that waits for the user: not settled, and nothing sent on its latest request.
+  const isUnsettled = (c) => c.state !== 'settled' && c.sentChange === null && !c.sentKept && !c.sentQuestions.length;
+  const unsettledIn = (record) => callsOf(record).filter(isUnsettled).length;
+
+  const api = { callsOf, withMarks, unsettledIn };
   if (typeof module === 'object') module.exports = api;
   else root.Calls = api;
 })(globalThis);

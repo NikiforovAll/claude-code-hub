@@ -78,3 +78,14 @@ test('the page has the policy that closes the network, and only listed files are
   const status = await new Promise((done) => http.get({ port, host: '127.0.0.1', headers: { Host: 'evil.example' } }, (res) => done(res.resume().statusCode)));
   assert.strictEqual(status, 403);
 });
+
+test('the board gets the number of unsettled calls of a record', async (t) => {
+  const { base, posts, record } = await setup(t);
+  const ask = async (body, headers = { 'Content-Type': 'application/json' }) => fetch(`${base}/unsettled`, { method: 'POST', headers, body });
+  const big = { ...record, data: { marks: { c1: { state: 'kept', on: 'c1' } } }, more: 'x'.repeat(800 * 1024) };
+  assert.deepStrictEqual(await (await ask(JSON.stringify({ sessionId: SESSION, record: big }))).json(), { count: 1 });
+  assert.strictEqual((await ask('{')).status, 400);
+  assert.strictEqual((await ask('{}', { 'Content-Type': 'text/plain' })).status, 415);
+  assert.strictEqual((await fetch(`${base}/unsettled`)).status, 405);
+  assert.deepStrictEqual(posts, []);
+});
