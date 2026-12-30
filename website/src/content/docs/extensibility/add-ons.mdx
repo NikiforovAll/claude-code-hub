@@ -265,7 +265,7 @@ If the add-on has a required setting, give its value with `--set <key>=<value>`,
 
 A page that only shows things needs nothing more. When Claude must send something to the page, or you must answer in it, give the add-on a **contract**. The contract is a part of `addon.json` that lists what Claude can send and what you can send back.
 
-Kanban checks each message against the contract, keeps the data of each session apart, and delivers your answers. Your server needs no route for it.
+Kanban checks each message against the contract, keeps the data of each session apart, and delivers your answers. Your server needs no route for it, unless you want to [show how many items wait](#show-how-many-items-wait).
 
 This contract is for a page that shows findings and asks for a decision on each one:
 
@@ -296,6 +296,7 @@ This contract is for a page that shows findings and asks for a decision on each 
 | `data` | What the page shows all the time, as a JSON Schema. Claude replaces it as a whole. Leave it out when there is none |
 | `inputs` | The kinds of request that Claude can send. Each request stays open until you answer it. `actions` lists the answers it takes |
 | `actions` | What the page can send. An action that an input lists answers a request. Any other action, such as `close`, stands alone. With no `schema`, it carries no data |
+| `unsettled` | Optional. A path on your server that answers how many items wait for you |
 
 ### What happens in a session
 
@@ -325,6 +326,22 @@ sendButton.onclick = async () => {
 - `delivered` is `false` when no session got the answers yet. Kanban has saved them, and `deliver` sends them again. It is `'terminal'` when Kanban pasted the prompt into the terminal, so tell the user to press <kbd>Enter</kbd> there.
 - Call `push` from a click or a key press in the page. Kanban refuses it at other times.
 - A page on the rail can stay on screen when you go to another session. The next state then has another `sessionId`, so keep what the user typed by session.
+
+### Show how many items wait
+
+Kanban can show how many items in the add-on wait for you: after the name on its tab, such as **Judgment Calls (2)**, or as a short line below its icon on the rail, with the number in the tooltip. This works for an add-on with a `run` command. Add a path of your server to the contract:
+
+```json
+"contract": { "version": 1, "unsettled": "/unsettled" }
+```
+
+After each change of the record, Kanban sends a `POST` with `{ sessionId, record }` to that path. Answer with the number only:
+
+```json
+{ "count": 2 }
+```
+
+Count from that record, with the same rule as your page, so that both show the same number. With `0`, Kanban shows nothing. When your server does not answer, the last number stays.
 
 ### Limits
 

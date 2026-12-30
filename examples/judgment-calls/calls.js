@@ -62,7 +62,7 @@
   const isUnsettled = (c) => c.state !== 'settled' && c.sentChange === null && !c.sentKept && !c.sentQuestions.length;
   const unsettledIn = (record) => callsOf(record).filter(isUnsettled).length;
 
-  const api = { callsOf, withMarks, unsettledIn };
+  const api = { callsOf, withMarks, isUnsettled, unsettledIn };
   if (typeof module === 'object') module.exports = api;
   else root.Calls = api;
 })(globalThis);

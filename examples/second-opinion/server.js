@@ -14,29 +14,49 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const fail = (status, code) => Object.assign(new Error(code), { status, code });
 
-async function ask(route) {
-  const res = await fetch(board + route, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+async function ask(route, body) {
+  const res = await fetch(board + route, {
+    signal: AbortSignal.timeout(5000),
+    ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  }).catch(() => null);
   if (!res?.ok) throw fail(502, 'board');
   return res.json();
 }
 
-// The root and the file come from the board's record, never from the caller: a caller can only name a note.
-async function noteOf(session, request) {
+async function* recordsOf(session) {
   if (!board) throw fail(502, 'board');
-  if (!UUID.test(session)) throw fail(400, 'session');
+  if (!UUID.test(session ?? '')) throw fail(400, 'session');
   const lists = await ask(`/api/addons?session=${session}`);
   // Entries that start this server the same way share it, so CCK_ADDON_ID can name another session's entry.
-  const mine = [...lists.session, ...lists.global].filter((a) => a.relay && URL.parse(a.url)?.port === String(port));
+  const mine = [...lists.session, ...(lists.project ?? []), ...lists.global].filter((a) => a.relay && URL.parse(a.url)?.port === String(port));
   for (const { id } of mine) {
-    const { record } = await ask(`/api/addons/${encodeURIComponent(id)}/relay/${session}`);
+    const route = `/api/addons/${encodeURIComponent(id)}/relay/${session}`;
+    yield { route, record: (await ask(route)).record };
+  }
+}
+
+// The root and the file come from the board's record, never from the caller: a caller can only name a note.
+async function noteOf(session, request) {
+  for await (const { record } of recordsOf(session)) {
     if (Object.hasOwn(record.requests, request)) return { root: record.data?.root, file: record.requests[request].data?.file };
   }
   throw fail(404, 'request');
 }
 
-// Keep it the same as `INPUTS` and `canDecide` in index.html.
+// The page cannot write the record, and the board must know what does not wait for the user any more.
+async function drop({ session, addedAt, ids }) {
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) throw fail(400, 'ids');
+  for await (const { route, record } of recordsOf(session)) {
+    if (record.addedAt === addedAt) return ask(route, { data: { ...record.data, dropped: ids } });
+  }
+  throw fail(404, 'record');
+}
+
+// Keep it the same as `INPUTS`, `canDecide` and `dropped` in index.html.
 const unsettledIn = ({ data, requests }) =>
-  Object.entries(requests).filter(([id, r]) => ['note', 'question'].includes(r.input) && r.state === 'open' && !(Object.hasOwn(data?.solved ?? {}, id) && data.solved[id])).length;
+  Object.entries(requests).filter(
+    ([id, r]) => ['note', 'question'].includes(r.input) && r.state === 'open' && !(Object.hasOwn(data?.solved ?? {}, id) && data.solved[id]) && !data?.dropped?.includes(id),
+  ).length;
 
 async function bodyOf(req) {
   if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw fail(415, 'type');
@@ -89,6 +109,12 @@ http
         if (req.method !== 'POST') throw fail(405, 'method');
         const { record } = await bodyOf(req);
         return send(200, 'application/json', JSON.stringify({ count: unsettledIn(record) }));
+      }
+      if (url.pathname === '/dropped') {
+        if (req.method !== 'POST') throw fail(405, 'method');
+        if ((req.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin') throw fail(403, 'site');
+        await drop(await bodyOf(req));
+        return send(200, 'application/json', '{}');
       }
       if (req.method !== 'GET') throw fail(405, 'method');
       if (url.pathname === '/file') {

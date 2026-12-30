@@ -244,16 +244,27 @@ for (const key of Object.keys(localStorage)) {
 }
 
 // The page cannot empty the record: only the session can, with `reset`. So a dropped review is hidden here and can come back.
+// Its ids are also in the record, for the number that the board shows. New data from the agent can lack them: they are sent
+// again then. An empty list there means that the user took the review back.
 const dropKey = () => `review-dropped:${recordKey()}`;
 let dropped = null;
 function loadDropped() {
-  dropped = parse(dropKey());
-  if (dropped && replaced(dropped)) { localStorage.removeItem(dropKey()); dropped = null; }
+  const ids = state.record.data?.dropped;
+  let saved = parse(dropKey());
+  if (saved && (replaced(saved) || ids?.length === 0)) { localStorage.removeItem(dropKey()); saved = null; }
+  dropped = ids?.length ? { title: state.record.data.title, ids } : saved && { title: saved.title, ids: [...Object.keys(saved.seen), ...saved.comments] };
+  if (dropped && !ids) sendDropped(dropped.ids);
+}
+// Without an answer, the drop stays in this browser.
+function sendDropped(ids) {
+  const body = JSON.stringify({ session: state.sessionId, addedAt: state.record.addedAt, ids });
+  fetch('/dropped', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => {});
 }
 function dropReview() {
   leave();
   const comments = [...sentComments(), ...drafts.comments].map((c) => c.id);
   localStorage.setItem(dropKey(), JSON.stringify({ at: Date.now(), title: state.record.data?.title, seen: seenNow(), comments }));
+  if (state.record.data) delete state.record.data.dropped;
   open(state);
 }
 const COMMAND = '/second-opinion';
@@ -1039,7 +1050,7 @@ function collect() {
   entries = Object.entries(requests).filter(([, r]) => INPUTS.includes(r.input)).map(([id, r]) => ({ round: 1, ...r.data, id, input: r.input, state: r.state, answer: r.response?.data, solved: solved(id) }));
   const mine = (c, at) => ({ ...c, input: 'comment', state: at, solved: solved(c.id) });
   entries.push(...sentComments().map((c) => mine(c, 'sent')), ...drafts.comments.map((c) => mine(c, 'draft')));
-  if (dropped) entries = entries.filter((f) => (isMine(f) ? !dropped.comments.includes(f.id) : !Object.hasOwn(dropped.seen, f.id)));
+  if (dropped) entries = entries.filter((f) => !dropped.ids.includes(f.id));
 }
 function draw() {
   $('title').textContent = state.record.data?.title || 'Review';
@@ -1117,7 +1128,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b?.dataset.copy) return void copyText(b);
   if (b?.dataset.scene) { scene = +b.dataset.scene; return void drawScene(); }
-  if (b?.id === 'undrop') { localStorage.removeItem(dropKey()); return open(state); }
+  if (b?.id === 'undrop') { localStorage.removeItem(dropKey()); if (state.record.data) state.record.data.dropped = []; sendDropped([]); return open(state); }
   if (!cur) return;
   if (!$('list').hidden && !e.target.closest('#list, .go')) listOpen(false);
   const link = e.target.closest('.md a');

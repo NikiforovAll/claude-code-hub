@@ -326,7 +326,9 @@ function draw() {
   for (const id of ['list', 'call']) $(id).hidden = !c;
   $('foot').hidden = !(calls.some((x) => isOpen(x) || hasDraft(x) || isKeptUnsent(x)) || unsent() || sending || result);
   $('empty').hidden = !!c;
-  $('count').textContent = !calls.length ? '' : open ? `${calls.filter(isUnseen).length} new, ${open} open` : 'All settled';
+  // The board shows the same number on the tab.
+  const waiting = calls.filter(Calls.isUnsettled);
+  $('count').textContent = !calls.length ? '' : waiting.length ? `${waiting.filter(isUnseen).length} new, ${waiting.length} open` : open ? 'All answered' : 'All settled';
   if (!c) {
     put('stage', '');
     put('list', '');

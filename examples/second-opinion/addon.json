@@ -64,6 +64,14 @@
             "type": "string",
             "maxLength": 1000
           }
+        },
+        "dropped": {
+          "type": "array",
+          "description": "The page writes this: the ids of the review that the user took off the page. Repeat it when it is there",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
         }
       }
     },

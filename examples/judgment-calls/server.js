@@ -38,7 +38,7 @@ async function mark({ session, addedAt, marks }) {
   if (!ids.length || ids.some((id) => !['seen', 'kept', 'cleared'].includes(marks[id]?.state))) throw fail(400, 'marks');
   const lists = await ask(`/api/addons?session=${session}`);
   // Entries that start this server the same way share it, so CCK_ADDON_ID can name another session's entry.
-  const mine = [...lists.session, ...lists.global].filter((a) => a.relay && new URL(a.url).port === String(port));
+  const mine = [...lists.session, ...(lists.project ?? []), ...lists.global].filter((a) => a.relay && new URL(a.url).port === String(port));
   for (const { id } of mine) {
     const route = `/api/addons/${encodeURIComponent(id)}/relay/${session}`;
     const { record } = await ask(route);
