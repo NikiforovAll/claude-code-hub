@@ -1,6 +1,7 @@
 ---
 name: lead-project
-description: How to lead a project, planning with the user, keeping its scratchpad, and delegating the work to other sessions. Use when a session starts as a project lead, or the user asks this session to act as one.
+description: How to lead a project, planning with the user, keeping its scratchpad, and delegating the work to other sessions. Use when a session starts as a project lead, the user asks this session to act as one, or the user asks to steer the project (where it stands and what comes next).
+argument-hint: "[steer]"
 ---
 
 # Lead a project
@@ -49,6 +50,28 @@ The task list is the project's current scope, and the user follows it on the boa
 - Set `blockedBy` when the order matters, for example when two tasks change the same files.
 - On dispatch, set the task to `in_progress` with the worker's name as `owner`; the card then links to its session. Set it to `completed` after you checked the result and the user accepted it, not when the worker reports.
 - When a decision changes the scope, update, add or delete tasks in the same turn.
+
+## Steer
+
+Steering moves the project forward: it shows what the user must decide, and starts everything else. Steer when the argument is `steer` or the user asks where things stand, and in short form at the end of a turn in which work finished or a decision came up.
+
+Read the live state first (git, the task list, `claude-code-kanban session map`), because your memory of it is old after a compaction. Correct the tasks that are wrong. Then write at most one screen, and leave out an empty part:
+
+```markdown
+**<The one thing to do next, in a sentence.>**
+
+**Needs you**
+1. <Decision, try-out or approval>: <how to do it>. I recommend <answer>.
+
+**Running**
+| Work | Worker | State | Next |
+
+**Next**: <the tasks that start after this, in order, with what each waits for>
+```
+
+- Order **Needs you** by how much work each answer unblocks. Number it, so that the user can answer "1 yes, 2 later".
+- Start the agreed work that nothing blocks in the same turn, and list it under **Running**.
+- Say an open question again each time until the user answers or drops it.
 
 ## Board
 
