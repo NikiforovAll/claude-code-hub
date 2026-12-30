@@ -1,6 +1,8 @@
 # Obsidian syntax in Hubsidian
 
-This table lists the syntax in [Obsidian's help](https://obsidian.md/help), under "Editing and formatting" and "Linking notes and files", and says what Hubsidian does with it. "Test" is the name of the test in `test/`. "Browser" means that it was checked in Chrome and has no test in this folder.
+This is the full list, for a reader who knows Obsidian. The [guide](https://nikiforovall.blog/claude-code-hub/extensibility/examples/hubsidian/) explains the features with examples.
+
+The tables list the syntax in [Obsidian's help](https://obsidian.md/help) for editing and formatting, links, properties, tags, search and Bases, and say what Hubsidian does with it. "Test" is the name of the test in `test/`. "Browser" means that it was checked in Chrome and has no test in this folder.
 
 ## Text
 
@@ -25,8 +27,8 @@ This table lists the syntax in [Obsidian's help](https://obsidian.md/help), unde
 | Mermaid diagrams | Yes | Browser |
 | Mermaid nodes of the class `internal-link` | Yes, they open the note | Browser |
 | Math `$…$` and `$$…$$` | Yes. A formula with an error, or longer than 5,000 characters, shows as its source in red. | math keeps its text; drawing: Browser |
-| HTML | Yes, sanitized. No script, form or frame. | Browser |
-| `query` search block | **No**: shown as code | None |
+| HTML | Yes, sanitized. No script, form or frame. In `style`, only `color`, `background-color`, `text-align`, `font-weight`, `font-style`, `text-decoration`, `width` and `max-width` work. | Browser |
+| `query` search block | Yes, with the operators of the search box, up to 50 notes, one line for each. A page runs at most 20 of them. A block that uses more, such as `OR` or `line:`, says so. | a query block knows… ; drawing: Browser |
 
 ## Callouts
 
@@ -52,6 +54,7 @@ This table lists the syntax in [Obsidian's help](https://obsidian.md/help), unde
 | Web links | Yes, in a new tab | links |
 | `obsidian://` links | Yes, Obsidian opens them | links |
 | Links to other apps, such as `zotero://` | **No**: marked, with the reason in a tooltip | links |
+| Links to and from the note, and lines that name it without a link | Yes, below the note. A name of one letter does not count. | mentions are…; the list: Browser |
 | `[[## text]]`, `[[^^ text]]` | Not applicable: search in the editor | None |
 
 ## Embeds
@@ -68,8 +71,8 @@ This table lists the syntax in [Obsidian's help](https://obsidian.md/help), unde
 | Video: mkv, mov, mp4, ogv, webm | Yes, if the browser can play it | a sound, a video and a PDF… |
 | PDF, with `#page=3` and `#height=400` | Yes | embeds and images |
 | Web pages in `<iframe>`, YouTube, posts | **No**: shown as a link. Nothing from another site runs in the page. | embeds and images |
-| Canvas | **No**: a link, and "Open in Obsidian" | None |
-| Bases (`.base`) | **No** | None |
+| Canvas | **No**: a link, and "Open in Obsidian" | Browser |
+| Bases: `![[File.base]]`, `![[File.base#View]]` | Yes, as a table. See “Bases”. | Browser |
 
 ## Properties
 
@@ -86,10 +89,42 @@ This table lists the syntax in [Obsidian's help](https://obsidian.md/help), unde
 | Broken YAML | The note shows, with a message | bad properties give… |
 | Link from a date to the daily note | **No** | None |
 
+## Bases
+
+A base is a `.base` file, or a `base` code block in a note. A part that Hubsidian does not know gives a message in place of a wrong table.
+
+| Syntax | Works | Test |
+|---|---|---|
+| Table view, several views, `order`, `displayName`, `limit` | Yes | columns have the names… |
+| `filters` with `and`, `or`, `not`, for the base and for a view | Yes | filters join with and, or… |
+| `sort`, also by several properties | Yes. A click on a column name sorts too, and changes nothing in the file. | sorts by the type… |
+| `+ - * / %`, comparisons, `!`, `&&`, `\|\|`, dates and durations | Yes | the operators and functions… |
+| `file.` properties, `note.` properties, `this` | Yes | `this` is the note… |
+| `if`, `now`, `today`, `date`, `duration`, `number`, `list`, `min`, `max`, `link`, `file` | Yes | the operators and functions… |
+| `hasTag`, `hasLink`, `hasProperty`, `inFolder`, `linksTo`, `asFile`, `asLink` | Yes | the operators and functions… |
+| `contains`, `containsAll`, `containsAny`, `isEmpty`, `isTruthy`, `isType`, `startsWith`, `endsWith`, `lower`, `title`, `trim`, `toString`, `join`, `keys`, `abs`, `ceil`, `floor`, `round`, `toFixed`, `date()`, `time()` | Yes | the operators and functions… |
+| Other functions, such as `filter`, `map`, `matches`, `format`, `replace` | **No**: a message | what is not supported… |
+| `formulas` | **No**: a message, and the other columns show | what is not supported… |
+| `groupBy` | **No**: a message, and the table is sorted by that property | what is not supported… |
+| `summaries` | **No**: a message | what is not supported… |
+| Cards, list, map and other views | **No**: a message | what is not supported… |
+
+A table shows 200 files, and “Show more” gives up to 5,000. A page shows at most 10 tables. A `base` block that is too long, about 10,000 characters, or fewer when they are not Latin letters, gives a message: save it as a `.base` file.
+
 ## Tags
 
 | Syntax | Works | Test |
 |---|---|---|
 | `#tag`, `#nested/tag`, emoji, `_`, `-` | Yes | every type of property… |
 | Upper and lower case are the same tag | Yes | every type of property… |
+| All tags with their number of notes, nested | Yes, under "Tags" above the list | tags are nested… |
 | `#123` is not a tag | Yes | properties keep their types… |
+
+## Search box
+
+| Syntax | Works | Test |
+|---|---|---|
+| Words: a note must have all of them | Yes | search needs every word… |
+| `"exact phrase"`, `-word`, `tag:`, `path:`, `[property:value]`, also with `-` before them | Yes | search operators |
+| The first letters of words, `dn` for "Daily notes", in names and aliases | Yes | a loose match starts words… |
+| `OR`, `( )`, `/regex/`, `file:`, `content:`, `line:`, `block:`, `section:`, `task:`, `[property]` | **No**: searched as text | search operators |

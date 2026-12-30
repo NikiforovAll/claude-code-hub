@@ -1,10 +1,11 @@
 // An index of a vault, in memory. It knows no file system: files.mjs reads the files.
-import { createResolver, dirName, findTarget, indexOf, isNote } from './links.mjs';
+import { baseName, createResolver, dirName, findTarget, indexOf, isBase, isNote } from './links.mjs';
 
-const { compare: byName } = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+export const { compare: byName } = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 export function createIndex() {
   const notes = new Map();
+  const stats = new Map();
   let files = new Set();
   let resolve = createResolver([]);
   let version = 0;
@@ -49,12 +50,16 @@ export function createIndex() {
     return incoming;
   }
 
+  // The notes, and the bases as rows next to them, for the list and the search.
+  const baseRow = (path) => ({ path, name: baseName(path), description: '', group: '', aliases: [], tags: [], props: {}, bodyLine: 1, text: '' });
+  const listed = () => [...notes.values(), ...[...files].filter(isBase).map(baseRow)];
+
   const indexPath = () => indexOf(find);
 
   const groupOf = (note) => note.group || dirName(note.path);
 
   // The index first, then what it links in its order, then the rest by name. A group is where its first note is.
-  function ordered() {
+  function ordered(list = notes.values()) {
     const index = indexPath();
     const rank = new Map(index ? [[index, -1]] : []);
     outgoing(index).forEach(({ to }, i) => {
@@ -63,7 +68,7 @@ export function createIndex() {
     const rankOf = (note) => rank.get(note.path) ?? Number.POSITIVE_INFINITY;
     const order = (a, b) => (a === b ? 0 : a - b);
     const groups = new Map();
-    for (const note of notes.values()) {
+    for (const note of list) {
       const name = groupOf(note);
       if (!groups.has(name)) groups.set(name, { name, rank: Number.POSITIVE_INFINITY, notes: [] });
       const group = groups.get(name);
@@ -97,6 +102,9 @@ export function createIndex() {
 
   return {
     notes,
+    // {size, ctime, mtime} of files that are not notes, for those that a base asked for.
+    stats,
+    resolve: find,
     get files() {
       return files;
     },
@@ -111,15 +119,18 @@ export function createIndex() {
         stale = true;
       }
       if (note && isNote(path)) notes.set(path, note);
+      stats.delete(path);
       incoming = null;
     },
     remove(path) {
       if (files.delete(path)) stale = true;
       notes.delete(path);
+      stats.delete(path);
       incoming = null;
     },
     outgoing,
     backlinks: (path) => allIncoming().get(path) ?? [],
+    listed,
     indexPath,
     ordered,
     check,

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMarkdown, hasCode, partOf } from '../app/markdown.mjs';
+import { OWN, createMarkdown, hasCode, partOf } from '../app/markdown.mjs';
 import { createResolver } from '../plugin/plugins/hubsidian/lib/links.mjs';
 import { parseNote } from '../plugin/plugins/hubsidian/lib/note.mjs';
 import { plainLine } from '../plugin/plugins/hubsidian/lib/text.mjs';
 
 const md = createMarkdown();
-const html = (text) => md.render(text, { from: 'a.md', bodyLine: 1, resolve: createResolver(['a.md', 'x/B c.md', 'p.png', 'd.pdf', 's.mp3']), fileUrl: (p) => `/i/${p}` });
+const html = (text) => md.render(text, { from: 'a.md', bodyLine: 1, resolve: createResolver(['a.md', 'x/B c.md', 'p.png', 'd.pdf', 's.mp3']), fileUrl: (p) => `/i/${p}` }).replaceAll(OWN, 'data-');
 const has = (text, ...parts) => {
   const out = html(text);
   for (const part of parts) assert.ok(out.includes(part), `${part}\nis not in\n${out}`);

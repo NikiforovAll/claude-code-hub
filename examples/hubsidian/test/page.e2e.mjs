@@ -1,0 +1,487 @@
+// Needs Chrome, so it runs by hand: node --test examples/hubsidian/test/page.e2e.mjs
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright-core';
+
+const base = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'hubsidian-'));
+const free = () => new Promise((resolve) => {
+  const probe = http.createServer().listen(0, '127.0.0.1', () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
+const cover = 'position:absolute;inset:0;z-index:9';
+const NOTE = `Plain words here
+
+<label for="send" style="${cover}">Read more</label>
+<label style="${cover}">Wrap <button>b</button><input></label>
+<button commandfor="unknown" command="show-popover" popovertarget="unknown">c</button><a href="#" accesskey="s" tabindex="5">k</a>
+
+<p id="hidden">seen <span style="position:absolute;left:-9999px">OFF</span><span style="display:inline-block;width:0;height:0;overflow:hidden">ZERO</span><span style="clip-path:inset(100%)">CLIP</span><span style="font-size:0">SMALL</span><canvas>CANVAS</canvas><datalist>LIST</datalist> end</p>
+
+<div class="row"><span>cut</span></div>
+
+<p id="look" style="color:red;background:yellow;text-align:center;font-weight:700;font-style:italic;text-decoration:underline;width:200px;max-width:90%;margin:-50px;transform:scale(0)">styled</p>
+
+| a | b |
+|:-:|--:|
+| 1 | 2 |
+`;
+const SESSION = '11111111-2222-4333-8444-555555555555';
+let server;
+let browser;
+let page;
+let frame;
+let board;
+let data = null;
+let boardFails = false;
+const writes = [];
+before(async () => {
+  fs.mkdirSync(path.join(base, '.obsidian'));
+  fs.writeFileSync(path.join(base, 'index.md'), NOTE);
+  fs.writeFileSync(path.join(base, 'many.md'), '[[index]]\n'.repeat(250));
+  fs.writeFileSync(path.join(base, 'other.md'), 'Other words here\n\n![[index]]\n');
+  const port = await free();
+  const boardPort = await free();
+  server = spawn(process.execPath, ['server.mjs'], { cwd: path.dirname(import.meta.dirname), env: { ...process.env, PORT: port, CCK_URL: `http://127.0.0.1:${boardPort}` }, stdio: 'inherit' });
+  const vault = JSON.stringify(base);
+  board = http.createServer(async (req, res) => {
+    if (req.url.startsWith('/api/addons?')) return res.end(JSON.stringify({ session: [{ id: 'a1', url: `http://localhost:${port}/`, relay: true }], global: [] }));
+    if (req.url.startsWith('/api/addons/')) {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      if (body && boardFails) return res.writeHead(500).end('{}');
+      if (body) {
+        data = JSON.parse(body).data;
+        writes.push(data.drafts);
+      }
+      return res.end(JSON.stringify({ record: { rev: 1, addedAt: 1, requests: {}, pushes: [], data } }));
+    }
+    res.setHeader('content-type', 'text/html').end(`<iframe style="width:1300px;height:850px" src="http://localhost:${port}/?vault=${encodeURIComponent(base)}"></iframe><script>
+    window.pushes = [];
+    let rev = 1;
+    window.show = (record) => frames[0].postMessage({ type: 'cck-addon:state', relay: true, sessionId: '${SESSION}', record: { addedAt: 1, rev: ++rev, pushes: [], requests: {}, ...record } }, '*');
+    addEventListener('message', ({ data, source }) => {
+      const send = (type, more) => source.postMessage({ type: 'cck-addon:' + type, ...more }, '*');
+      if (data?.type === 'cck-addon:connect') {
+        send('settings', { values: { vault: ${vault} }, layers: { vault: { session: ${vault} } } });
+        send('state', { relay: true, sessionId: '${SESSION}', record: { addedAt: 1, rev: 1, pushes: [], requests: {} } });
+      }
+      if (data?.type === 'cck-addon:push') {
+        pushes.push(data);
+        window.beforeResult?.(data);
+        send('pushResult', { n: data.n, ok: true, delivered: 'session' });
+      }
+    });
+  </script>`);
+  });
+  await new Promise((r) => board.listen(boardPort, '127.0.0.1', r));
+  for (let i = 0; i < 100 && !(await fetch(`http://localhost:${port}/`).catch(() => null)); i++) await new Promise((r) => setTimeout(r, 50));
+  browser = await chromium.launch({ channel: 'chrome' });
+  page = await browser.newPage({ viewport: { width: 1320, height: 900 } });
+  page.setDefaultTimeout(5000);
+  await page.goto(`http://localhost:${board.address().port}/`);
+  frame = page.frames()[1];
+  await frame.waitForSelector('#user-content-look', { state: 'attached' });
+});
+after(async () => {
+  await browser?.close();
+  board?.close();
+  const gone = new Promise((r) => server.once('exit', r));
+  server.kill();
+  await gone;
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('nothing in a note can press a control of the page', async () => {
+  const left = await frame.$$eval('#note :is(label, button, input, form, [for], [form], [popovertarget], [commandfor], [command], [accesskey], [popover]), #note a[tabindex]', (all) => all.map((el) => el.outerHTML));
+  assert.deepEqual(left, []);
+});
+
+test('a note keeps only safe styles, and all its text can be seen', async () => {
+  const names = await frame.$eval('#user-content-look', (el) => [...new Set([...el.style].map((name) => name.replace(/^text-decoration-.*/, 'text-decoration')))].sort());
+  assert.deepEqual(names, ['background-color', 'color', 'font-style', 'font-weight', 'max-width', 'text-align', 'text-decoration', 'width']);
+  assert.equal(await frame.$eval('#user-content-look', (el) => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 0)');
+  assert.deepEqual(await frame.$$eval('#note td', (all) => all.map((el) => getComputedStyle(el).textAlign)), ['center', 'right']);
+  assert.equal(await frame.$('#note .row'), null);
+  const unseen = await frame.$$eval('#user-content-hidden *', (all) => all.filter((el) => {
+    const { width, height, left } = el.getBoundingClientRect();
+    return !width || !height || left < 0;
+  }).map((el) => el.outerHTML));
+  assert.deepEqual(unseen, []);
+});
+
+test('the page tells how many links it does not show', async () => {
+  await frame.waitForFunction(() => document.querySelector('#incoming p').textContent);
+  assert.deepEqual(await frame.$eval('#incoming', (el) => [el.querySelector('b').textContent, el.querySelector('p').textContent, el.querySelectorAll('li').length]), ['251', 'The first 200 of 251', 200]);
+});
+
+test('Send with nothing to send does nothing, and works after it', async () => {
+  await frame.evaluate(() => {
+    const send = document.querySelector('#send');
+    send.disabled = false;
+    send.click();
+  });
+  await frame.evaluate(() => getSelection().selectAllChildren([...document.querySelectorAll('#note p')].find((p) => p.textContent.includes('Plain'))));
+  await frame.click('#add');
+  await frame.fill('#comments textarea', 'a comment');
+  assert.equal(await page.evaluate(() => pushes.length), 0);
+  await frame.click('#send');
+  await page.waitForFunction(() => pushes.length === 1);
+});
+
+test('Ctrl+Enter sends from anywhere on the page, once', async () => {
+  const sent = await page.evaluate(() => pushes.length);
+  await frame.click('#comments [data-key=note]');
+  await frame.fill('#comments textarea', 'from the keyboard');
+  await frame.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Control+Enter');
+  await page.waitForFunction((n) => pushes.length === n + 1, sent);
+  await page.keyboard.press('Control+Enter');
+  await frame.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => pushes.length), sent + 1);
+});
+
+test('each card says its true state, and that its words are gone', async () => {
+  const comment = (id, quote) => ({ action: 'comment', data: { id, note: 'index.md', heading: '', quote, line: 1, comment: id } });
+  await page.evaluate((record) => show(record), {
+    pushes: [{ id: 'p1', at: 1, delivered: true, items: [comment('taken', 'Plain words'), comment('lost', 'not in the note')] }, { id: 'p2', at: 2, delivered: false, items: [comment('held', 'styled')] }],
+  });
+  await frame.waitForSelector('[data-card=held]');
+  await frame.waitForSelector('[data-card=lost] .gone:not([hidden])');
+  const cards = await frame.$$eval('#comments .card', (all) => all.map((el) => [el.dataset.card, el.querySelector('.state').textContent, !el.querySelector('.gone').hidden]));
+  assert.deepEqual(cards.sort(), [['held', 'Waiting', false], ['lost', 'Sent', true], ['taken', 'Sent', false]]);
+});
+
+test('an answer is sent when the board shows it before the result of the push', async () => {
+  const errors = [];
+  const note = (e) => errors.push(e.message);
+  page.on('pageerror', note);
+  const pushes = [{ id: 'p1', at: 1, delivered: true, items: [{ action: 'comment', data: { id: 'early', note: 'index.md', heading: '', quote: '', line: 0, comment: 'x' } }] }];
+  const open = { input: 'result', state: 'open', data: { comment: 'early', state: 'reply', text: 'why?' } };
+  await page.evaluate(([pushes, r1]) => show({ pushes, requests: { r1 } }), [pushes, open]);
+  await frame.click('[data-card=early] [data-key=answer]');
+  await frame.fill('[data-card=early] textarea', 'because');
+  await page.evaluate(([pushes, r1]) => {
+    window.beforeResult = ({ items }) => show({ pushes, requests: { r1: { ...r1, state: 'answered', response: items[1] } } });
+  }, [pushes, open]);
+  await page.keyboard.press('Control+Enter');
+  await frame.waitForFunction(() => document.querySelector('#foot').textContent.includes('Sent'));
+  await page.evaluate(() => delete window.beforeResult);
+  page.off('pageerror', note);
+  assert.deepEqual(errors, []);
+  assert.equal(await frame.$('[data-card=early] textarea'), null);
+});
+
+test('Ctrl+Enter in a comment sends only that one, and a second press sends nothing', async () => {
+  await page.evaluate(() => show({ pushes: [] }));
+  for (const text of ['first', 'second', 'third']) {
+    await frame.click('#comments [data-key=note]');
+    await frame.fill('#comments .card[aria-current=true] textarea', text);
+  }
+  assert.equal(await frame.$eval('#send', (el) => el.firstChild.textContent), 'Send all 3');
+  const hints = () => frame.$$eval('kbd', (all) => all.filter((el) => el.offsetWidth).map((el) => el.parentElement.id || el.closest('.card').querySelector('textarea').value));
+  assert.deepEqual(await hints(), ['third']);
+  const texts = () => page.evaluate(() => pushes.at(-1).items.slice(1).map((i) => i.data.comment));
+  const sent = await page.evaluate(() => pushes.length);
+  await page.keyboard.press('Control+Enter');
+  await frame.waitForFunction(() => document.querySelectorAll('#comments textarea').length === 2);
+  assert.deepEqual(await texts(), ['third']);
+  await page.keyboard.press('Control+Enter');
+  await page.evaluate(() => show({ pushes: [{ id: 'one', at: 1, delivered: true, items: pushes.at(-1).items }] }));
+  await frame.waitForFunction(() => document.activeElement.matches('.about'));
+  await page.keyboard.press('Control+Enter');
+  await frame.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => pushes.length), sent + 1);
+
+  await frame.click('.card:has(textarea) [data-key=send]');
+  await frame.waitForFunction(() => document.querySelectorAll('#comments textarea').length === 1);
+  assert.equal((await texts()).length, 1);
+
+  await frame.fill('#comments textarea', ' ');
+  assert.equal(await frame.$eval('.card:has(textarea) [data-key=send]', (el) => el.disabled), true);
+  await page.keyboard.press('Control+Enter');
+  await frame.fill('#comments textarea', 'last');
+  await frame.focus('#comments textarea');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await hints(), ['send']);
+  await page.keyboard.press('Control+Enter');
+  await frame.waitForFunction(() => !document.querySelector('#comments textarea'));
+  assert.deepEqual(await texts(), ['last']);
+  assert.equal(await page.evaluate(() => pushes.length), sent + 3);
+});
+
+test('Remove works at the first click while a comment has the focus', async () => {
+  await frame.click('#comments [data-key=note]');
+  await frame.fill('#comments textarea', 'not needed');
+  await frame.click('#comments [data-key=remove]');
+  assert.equal(await frame.$eval('#comments', (el) => el.querySelectorAll('textarea').length), 0);
+});
+
+const sent = (id, note, quote = '') => ({ action: 'comment', data: { id, note, heading: '', quote, line: 1, comment: id } });
+const reply = (comment) => ({ input: 'result', state: 'open', data: { comment, state: 'reply', text: 'why?' } });
+const push = (id, delivered, ...items) => ({ id, at: 1, delivered, items });
+const showRecord = async (record) => {
+  data = null;
+  await page.evaluate((r) => show(r), record);
+};
+const cards = () => frame.$$eval('#comments .card', (all) => all.map((el) => `${el.dataset.card} ${el.querySelector('.state').textContent}`));
+const other = () => frame.$$eval('.others li button', (all) => all.map((el) => [...el.children].map((c) => c.textContent).join(': ')));
+const focused = () => frame.evaluate(() => document.activeElement.closest('[data-card]')?.dataset.card ?? document.activeElement.dataset.key ?? null);
+const openNote = async (name) => {
+  await frame.click(`#list a:has-text("${name}")`);
+  await frame.waitForFunction((n) => document.querySelector('#note').dataset.note === `${n}.md`, name);
+};
+
+test('Resolve takes a comment off the page, goes on to the next one, and can be undone', async () => {
+  const pushes = [push('p1', true, sent('a', 'index.md', 'Plain words'), sent('b', 'index.md', 'styled'), sent('c', 'index.md'))];
+  const requests = { r1: reply('b') };
+  await showRecord({ pushes, requests });
+  await frame.waitForSelector('[data-card=c]');
+  await frame.click('[data-card=b] [data-key=answer]');
+  await frame.fill('[data-card=b] textarea', 'my answer');
+  const before = await page.evaluate(() => pushes.length);
+  const marks = () => frame.evaluate(() => CSS.highlights.get('comment').size);
+  assert.equal(await marks(), 2);
+  await frame.focus('[data-card=b] [data-key=resolve]');
+  await page.keyboard.press('Enter');
+  await frame.waitForFunction(() => !document.querySelector('[data-card=b]'));
+  assert.deepEqual([await cards(), await marks(), await focused(), await frame.$eval('#count', (el) => el.textContent), await frame.$eval('#state', (el) => el.textContent), await frame.$eval('#send', (el) => el.hidden)], [['a Sent', 'c Sent'], 1, 'c', '2', '2 sent', true]);
+  assert.deepEqual(data, { resolved: ['b'], deleted: [], drafts: ['b'] });
+
+  await page.evaluate((r) => show(r), { pushes, requests: { r1: { ...reply('b'), state: 'open' }, r2: reply('b') }, data });
+  await frame.waitForTimeout(100);
+  assert.deepEqual(await cards(), ['a Sent', 'c Sent']);
+
+  for (const id of ['c', 'a']) {
+    await frame.focus(`[data-card=${id}] [data-key=resolve]`);
+    await page.keyboard.press('Enter');
+    await frame.waitForFunction((i) => !document.querySelector(`[data-card=${i}]`), id);
+  }
+  assert.equal(await focused(), 'resolved');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await cards(), ['a Resolved', 'b Resolved', 'c Resolved']);
+  await frame.focus('[data-card=c] [data-key=reopen]');
+  await page.keyboard.press('Enter');
+  await frame.waitForSelector('[data-card=c].sent');
+  assert.deepEqual([await focused(), data.resolved], ['c', ['b', 'a']]);
+  await frame.click('[data-key=resolved]');
+  assert.equal(await page.evaluate(() => pushes.length), before);
+});
+
+test('a Resolve that the board does not save says so and changes nothing', async () => {
+  boardFails = true;
+  await frame.click('[data-card=c] [data-key=resolve]');
+  await frame.waitForFunction(() => document.querySelector('#state').textContent.startsWith('Not resolved'));
+  boardFails = false;
+  assert.deepEqual(await cards(), ['c Sent']);
+  await frame.click('[data-card=c] [data-key=resolve]');
+  await frame.waitForFunction(() => !document.querySelector('[data-card=c]'));
+  assert.equal(await frame.$eval('#foot', (el) => el.hidden), true);
+});
+
+test('Try again leaves out a push whose comments are all resolved, and names what else goes out', async () => {
+  const state = () => frame.$eval('#state', (el) => el.textContent);
+  await showRecord({ pushes: [push('p1', false, sent('a', 'index.md'), sent('b', 'index.md'), sent('x', 'many.md'))] });
+  await frame.waitForSelector('[data-card=b]');
+  assert.equal(await state(), 'Saved, but no session took it yet. Try again also sends 1 comment on other notes');
+  await frame.click('[data-card=b] [data-key=resolve]');
+  await frame.waitForFunction(() => !document.querySelector('[data-card=b]'));
+  assert.equal(await state(), 'Saved, but no session took it yet. Try again also sends 1 comment on other notes and 1 resolved comment');
+  await showRecord({ pushes: [push('p1', false, sent('a', 'index.md'))] });
+  await frame.waitForSelector('[data-card=a]');
+  await frame.click('[data-card=a] [data-key=resolve]');
+  await frame.waitForFunction(() => document.querySelector('#send').hidden);
+  await showRecord({ pushes: [push('p1', false, { action: 'vault', data: { path: 'C:/other vault' } }, sent('v', 'index.md'))] });
+  await frame.waitForFunction(() => !document.querySelector('#send').hidden);
+  await page.evaluate((pushes) => show({ pushes, data: { resolved: ['v'], deleted: [] } }), [push('p1', false, { action: 'vault', data: { path: 'C:/other vault' } }, sent('v', 'index.md'))]);
+  await frame.waitForFunction(() => document.querySelector('#send').hidden);
+});
+
+test('Delete forever asks for a second click on the same button', async () => {
+  const pushes = [push('p1', true, ...['a', 'b', 'c', 'd'].map((id) => sent(id, 'index.md')))];
+  const done = (id) => ({ ...reply(id), data: { ...reply(id).data, state: 'done' } });
+  await showRecord({ pushes, requests: { r1: done('c'), r2: done('d') }, data: { resolved: ['a', 'b'], deleted: [] } });
+  data = { resolved: ['a', 'b'], deleted: [] };
+  await frame.waitForSelector('[data-key=resolved]');
+  const folds = () => frame.$$eval('.fold-row', (all) => all.map((el) => el.textContent));
+  assert.deepEqual(await folds(), ['Done 2Resolve all done', 'Resolved 2']);
+  await frame.click('[data-key=resolved]');
+  const text = (key) => frame.$eval(key, (el) => el.textContent);
+  const one = '[data-card=a] [data-key=delete]';
+  await frame.click(one);
+  assert.equal(await text(one), 'Click again to delete');
+  await frame.click('#comments h2');
+  assert.equal(await text(one), 'Delete forever');
+  await frame.dblclick(one);
+  await page.evaluate((r) => show(r), { pushes, requests: { r1: done('c'), r2: done('d') }, data });
+  assert.equal(await text(one), 'Click again to delete');
+  await frame.click('[data-card=b] [data-key=delete]');
+  assert.deepEqual([await text(one), await text('[data-card=b] [data-key=delete]')], ['Delete forever', 'Click again to delete']);
+  await frame.focus(one);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  assert.equal(await text(one), 'Delete forever');
+  assert.deepEqual(data, { resolved: ['a', 'b'], deleted: [] });
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await frame.waitForFunction(() => !document.querySelector('[data-card=a]'));
+  assert.deepEqual([data, await focused()], [{ resolved: ['b'], deleted: ['a'], drafts: [] }, 'b']);
+
+  await frame.click('[data-key=resolve-done]');
+  await frame.waitForFunction(() => document.querySelectorAll('.fold-row').length === 1);
+  assert.deepEqual([await cards(), data.resolved], [['b Resolved', 'c Resolved', 'd Resolved'], ['b', 'c', 'd']]);
+  await frame.click('[data-key=delete-all]');
+  assert.equal(await text('[data-key=delete-all]'), 'Click again to delete 3');
+  await frame.waitForTimeout(600);
+  await frame.click('[data-key=delete-all]');
+  await frame.waitForFunction(() => !document.querySelector('.fold-row'));
+  assert.deepEqual([await cards(), data], [[], { resolved: [], deleted: ['a', 'b', 'c', 'd'], drafts: [] }]);
+});
+
+test('the list is about the open note, and the others are one click away', async () => {
+  await showRecord({ pushes: [push('p1', true, sent('mine', 'index.md', 'Plain words'), sent('whole', 'index.md'), sent('theirs', 'other.md', 'Other words'), sent('gone', 'old.md', 'x'), sent('quiet', 'many.md'))], requests: { r1: reply('theirs') } });
+  await frame.waitForSelector('[data-card=mine]');
+  assert.deepEqual([await cards(), await other(), await frame.$eval('#count', (el) => el.textContent)], [['mine Sent', 'whole Sent'], ['other: 1 to answer', 'old: 1 sent'], '2']);
+  await frame.click('#comments [data-key=note]');
+  await frame.fill('#comments textarea', 'draft on index');
+
+  await frame.click('.others button:has-text("other")');
+  await frame.waitForSelector('[data-card=theirs]');
+  assert.deepEqual([await cards(), await other(), await focused()], [['mine Sent', 'theirs Replied'], ['index: 1 not sent', 'old: 1 sent'], 'theirs']);
+  assert.equal(await frame.$eval('#send', (el) => el.hidden), true);
+
+  await frame.click('.others button:has-text("old")');
+  await frame.waitForSelector('[data-card=gone]');
+  assert.equal(await frame.$eval('[data-card=gone] .gone', (el) => el.textContent), 'This note is not in the vault any more.');
+  await frame.click('[data-card=gone] [data-key=resolve]');
+  await frame.waitForFunction(() => !document.querySelector('[data-card=gone]'));
+  assert.deepEqual(await other(), ['index: 1 not sent']);
+
+  await openNote('index');
+  assert.equal(await frame.$eval('#comments textarea', (el) => el.value), 'draft on index');
+  await frame.click('#comments [data-key=remove]');
+});
+
+test('Send all sends only what the list shows', async () => {
+  await showRecord({});
+  await frame.click('#comments [data-key=note]');
+  await frame.fill('#comments textarea', 'for index');
+  await openNote('many');
+  await frame.click('#comments [data-key=note]');
+  await frame.fill('#comments textarea', 'for many');
+  await frame.click('#send');
+  await frame.waitForFunction(() => !document.querySelector('#comments textarea'));
+  assert.deepEqual(await page.evaluate(() => pushes.at(-1).items.slice(1).map((i) => i.data.comment)), ['for many']);
+  assert.deepEqual(await other(), ['index: 1 not sent']);
+  await openNote('index');
+  await frame.click('#comments [data-key=remove]');
+});
+
+test('the board gets the ids of the unsent comments once, not at each key', async () => {
+  await showRecord({ pushes: [push('p1', true, sent('a', 'index.md'))], requests: { r1: reply('a') } });
+  await frame.waitForSelector('[data-card=a].reply');
+  await frame.waitForTimeout(200);
+  data = null;
+  writes.length = 0;
+  const wrote = async (n) => {
+    for (let i = 0; writes.length < n && i < 40; i++) await frame.waitForTimeout(50);
+    await frame.waitForTimeout(150);
+    assert.equal(writes.length, n);
+    return writes.at(-1);
+  };
+  const shown = () => page.evaluate((r) => show(r), { pushes: [push('p1', true, sent('a', 'index.md'))], requests: { r1: reply('a') }, data });
+  await frame.click('#comments [data-key=note]');
+  await wrote(0);
+  await page.keyboard.type('three words here');
+  const id = await frame.$eval('.card.draft', (el) => el.dataset.card);
+  assert.deepEqual(await wrote(1), [id]);
+  await frame.$eval('.card.draft textarea', (el) => (el.same = true));
+  await shown();
+  await page.keyboard.type(' more');
+  assert.deepEqual(await frame.$eval('.card.draft textarea', (el) => [el.same, el.value]), [true, 'three words here more']);
+  await wrote(1);
+  await frame.click('[data-card=a] [data-key=answer]');
+  await page.keyboard.type('yes');
+  assert.deepEqual(await wrote(2), [id, 'a']);
+  await shown();
+  await frame.fill('[data-card=a] textarea', '');
+  assert.deepEqual(await wrote(3), [id]);
+  await shown();
+  data = null;
+  await shown();
+  assert.deepEqual(await wrote(4), [id], 'the agent started the record again');
+  await shown();
+  await frame.click('.card.draft [data-key=remove]');
+  assert.deepEqual(await wrote(5), []);
+  await frame.click('[data-card=a] [data-key=remove-answer]');
+  await wrote(5);
+});
+
+test('a board that does not save the ids is not asked at each key', async () => {
+  await showRecord({});
+  await frame.waitForTimeout(200);
+  let asks = 0;
+  const count = (r) => r.url().endsWith('/api/drafts') && asks++;
+  page.on('request', count);
+  boardFails = true;
+  await frame.click('#comments [data-key=note]');
+  await page.keyboard.type('some words', { delay: 30 });
+  await frame.waitForTimeout(200);
+  assert.equal(asks, 1);
+  boardFails = false;
+  page.off('request', count);
+  await frame.click('.card.draft [data-key=remove]');
+});
+
+test('the page corrects the ids when it opens, also those of another vault', async () => {
+  await frame.waitForTimeout(200);
+  writes.length = 0;
+  const other = `hubsidian:${SESSION}:1:c:\\other vault`;
+  const draft = { at: Date.now(), vault: 'C:\\Other vault', drafts: { far: { note: 'x.md', heading: '', quote: '', line: 0, text: 'words' }, empty: { note: 'x.md', heading: '', quote: '', line: 0, text: ' ' } } };
+  await frame.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [other, draft]);
+  const open = async (record) => {
+    await page.evaluate((r) => show(r), record);
+    await frame.waitForTimeout(300);
+  };
+  await page.evaluate(() => frames[0].postMessage({ type: 'cck-addon:state', relay: true, sessionId: '99999999-2222-4333-8444-555555555555', record: { addedAt: 1, rev: 1, pushes: [], requests: {} } }, '*'));
+  await open({ data: { resolved: [], deleted: [], drafts: ['lost'] } });
+  assert.deepEqual(writes, [['far']]);
+  assert.match(await frame.$eval('#comments', (el) => el.textContent), /1 comment in Other vault/);
+  await frame.evaluate((key) => localStorage.removeItem(key), other);
+  if (!(await frame.isVisible('#comments'))) await frame.click('#toggle');
+});
+
+test('a change of the note leaves the text that the user types alone', async () => {
+  await frame.click('#comments [data-key=note]');
+  await frame.fill('#comments textarea', 'half a sen');
+  await frame.$eval('#comments textarea', (el) => (el.same = true));
+  fs.appendFileSync(path.join(base, 'index.md'), '\nA new line of the agent\n');
+  await frame.waitForFunction(() => document.querySelector('#note').textContent.includes('A new line of the agent'));
+  assert.equal(await frame.$eval('#comments textarea', (el) => el.same), true);
+  await frame.click('#comments [data-key=remove]');
+});
+
+test('many other notes are folded', async () => {
+  const notes = ['n1.md', 'n2.md', 'n3.md', 'n4.md'];
+  await showRecord({ pushes: [push('p1', true, ...notes.map((n, i) => sent(`m${i}`, n)))] });
+  await frame.click('[data-key=others]');
+  assert.deepEqual(await other(), ['n1: 1 sent', 'n2: 1 sent', 'n3: 1 sent', 'n4: 1 sent']);
+});
+
+test('a long heading in the outline does not make the panel wider than the comments', async () => {
+  fs.writeFileSync(path.join(base, 'long.md'), '## Schedules (/loop, cron tools), tested 2026-12-29 on Claude Code 2.1.358 and later\n\ntext\n');
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await frame.waitForSelector('#list a:has-text("long")');
+  await openNote('long');
+  if (!(await frame.isVisible('#outline'))) await frame.click('#headings');
+  if (!(await frame.isVisible('#comments'))) await frame.click('#toggle');
+  const width = (id) => frame.$eval(id, (el) => el.getBoundingClientRect().width);
+  assert.ok((await width('#right')) > 0);
+  assert.deepEqual([await width('#outline'), await width('#comments')], [await width('#right'), await width('#right')]);
+});

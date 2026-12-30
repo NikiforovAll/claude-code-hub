@@ -11,8 +11,8 @@ The commands are in `scripts/hubsidian.mjs` of this plugin (`../../scripts/hubsi
 
 1. Use the vault the user or the project already has. If there is none: `node <script> new <folder>`. Put it where the project keeps its notes, or ask.
 2. Show it in the session, with the full path of the vault. `claude-code-kanban addon list` tells whether the add-on is there:
-   - It is: `claude-code-kanban addon set <id> root=<vault>`.
-   - It is not: `claude-code-hub ext install hubsidian --scope session --param root=<vault>`.
+   - It is: `claude-code-kanban addon set <id> vault=<vault>`. It is for this session; add `--project` only when the user asks for it. When the command says that the user set the vault, keep theirs: write there, or ask the user to open yours.
+   - It is not: `claude-code-hub ext install hubsidian --scope session --set vault=<vault>`.
 
 ## Write
 
@@ -38,7 +38,7 @@ When you finish, run `node <script> check <folder>`. Fix every broken link. Note
 
 ## Comments
 
-The user's comments arrive as one prompt. Each has an `id`, the `note`, the `heading` above, the `quote` as the page shows it, and the `line` where that block starts. An empty quote is about the whole note.
+The user's comments arrive as one prompt. It starts with the full path of the `vault` that they are about, which can be one that the user picked. Each comment has an `id`, the `note`, the `heading` above, the `quote` as the page shows it, and the `line` where that block starts. An empty quote is about the whole note.
 
 For each comment, change the note or decide on an answer, then send one `result` request with a new request id. One file can hold them all:
 
@@ -50,7 +50,11 @@ claude-code-kanban addon send hubsidian - <<'EOF'
 EOF
 ```
 
-- `done`: you made the change. Say what changed when the text does not make it clear.
-- `reply`: you have a question, or you did not make the change and say why.
+- `done`: you need nothing from the user. You made the change, you answered a question, or you left the note as it is and say why. An answer that only informs is `done`.
+- `reply`: you need an answer before you can go on. Ask one clear question.
+
+The tab shows the user how many comments need them, and each `reply` counts until they answer or resolve it. So do not use `reply` to inform.
 
 An `answer` is the user's word on your result. Act on it and send a new result for the same comment, under a new request id (`-2`). Do not write comments or your replies into the notes.
+
+The user can resolve or delete a comment, also one that you have not answered. You get no message about it. Its id is then in `resolved` or `deleted`, in the data of `claude-code-kanban addon read hubsidian`. Do nothing for it, and send no result and no data. The ids in `drafts` are comments that the user still writes: wait until they arrive.

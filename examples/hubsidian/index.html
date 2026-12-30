@@ -8,11 +8,14 @@
 <link rel="stylesheet" href="app/style.css">
 <script src="cck-addon.js" defer></script>
 <script src="app/host.js" defer></script>
-<script src="app/main.mjs" type="module"></script>
+<script src="app/app.mjs" type="module"></script>
 </head>
 <body class="no-list no-outline">
 <aside id="side" aria-label="Notes">
-  <input id="search" type="search" placeholder="Search" aria-label="Search the names and the text of the notes" spellcheck="false" autocomplete="off">
+  <details id="vault"><summary></summary><p class="muted path"></p><button class="btn" data-unset>Choose another vault</button><p role="status"></p></details>
+  <input id="search" type="search" placeholder="Search" aria-label="Search the names and the text of the notes" aria-describedby="hint" spellcheck="false" autocomplete="off">
+  <p id="hint" class="muted" hidden>Also <code>"exact phrase"</code> <code>-word</code> <code>tag:</code> <code>path:</code> <code>[property:value]</code></p>
+  <div id="view" role="group" aria-label="List" hidden><button class="tool" data-view="notes" aria-pressed="true">Notes</button><button class="tool" data-view="tags" aria-pressed="false">Tags</button></div>
   <div id="filter" hidden></div>
   <nav id="list" aria-label="Notes"></nav>
   <p id="found" class="muted" role="status"></p>
@@ -25,18 +28,29 @@
   <button id="headings" class="tool" aria-label="Outline" aria-controls="outline" aria-keyshortcuts="e" title="Show or hide the outline of the note (e)" hidden><svg viewBox="0 0 24 24"><path d="M4 6h16M8 12h12M8 18h12"/></svg><span>Outline</span></button>
   <button id="source" class="tool" aria-label="Source" aria-pressed="false" aria-keyshortcuts="s" title="Show the Markdown of the note (s)" hidden><svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg><span>Source</span></button>
   <button id="toggle" class="tool" aria-expanded="false" aria-controls="comments" title="Show or hide the comments" hidden><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg><span>Comments</span> <b id="count"></b></button>
-  <a id="obsidian" class="tool" aria-label="Open in Obsidian" title="Open in Obsidian" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M10 5H5v14h14v-5"/></svg><span>Open in Obsidian</span></a>
+  <button id="obsidian" class="tool" aria-label="Open in Obsidian" title="Open in Obsidian" hidden><svg viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M10 5H5v14h14v-5"/></svg><span>Open in Obsidian</span></button>
 </header>
 <main id="main" tabindex="-1">
+  <section id="start" hidden></section>
   <div id="message" hidden></div>
   <article id="note" hidden></article>
-  <section id="backlinks" aria-labelledby="backlinks-title" hidden></section>
+  <section id="backlinks" aria-label="Links of this note" hidden>
+    <details id="incoming" open><summary><h2>Linked from</h2> <b></b></summary><ul></ul><p class="muted"></p></details>
+    <details id="outgoing"><summary><h2>Links to</h2> <b></b></summary><ul></ul><p class="muted"></p></details>
+    <details id="mentions"><summary><h2>Mentioned without a link</h2></summary><ul></ul><p class="muted" role="status"></p></details>
+  </section>
 </main>
 <div id="right">
   <nav id="outline" aria-label="Outline"><h2>Outline</h2><ul></ul><p class="muted">No headings</p></nav>
   <aside id="comments" aria-label="Comments" hidden></aside>
 </div>
 <button id="add" class="btn" hidden>Comment</button>
-<footer id="foot" hidden><button class="btn send" id="send"></button><span id="state" class="muted" role="status"></span></footer>
+<div id="unknown" popover role="dialog" aria-labelledby="unknown-name" aria-describedby="unknown-text">
+  <h2 id="unknown-name">Obsidian does not know this vault yet</h2>
+  <p id="unknown-text">In Obsidian, choose “Open folder as vault” and pick this folder. You do this once.</p>
+  <code></code>
+  <div><button class="btn" data-act="copy">Copy path</button><button class="btn" data-act="vaults">Open Obsidian</button><span class="muted" role="status"></span></div>
+</div>
+<footer id="foot" hidden><span id="state" class="muted" role="status"></span><button class="btn send" id="send"></button></footer>
 </body>
 </html>

@@ -5,6 +5,7 @@ export const baseName = (path) => path.slice(path.lastIndexOf('/') + 1);
 export const dirName = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 export const extName = (path) => /\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? '';
 export const isNote = (path) => extName(path) === 'md';
+export const isBase = (path) => extName(path) === 'base';
 const FILE_TYPES = new Map(Object.entries({
   avif: 'image/avif', bmp: 'image/bmp', gif: 'image/gif', jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', webp: 'image/webp',
   flac: 'audio/flac', m4a: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', '3gp': 'audio/3gpp',

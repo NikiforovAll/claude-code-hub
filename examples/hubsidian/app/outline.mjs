@@ -1,4 +1,4 @@
-import { esc } from './markdown.mjs';
+import { esc } from '../plugin/plugins/hubsidian/lib/text.mjs';
 import { setUpRows } from './panel.mjs';
 
 // The headings of the note. `elementsOf()` gives the elements of the note by line, and `go(line)` shows a line.

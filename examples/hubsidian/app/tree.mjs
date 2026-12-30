@@ -1,6 +1,30 @@
 import { baseName, dirName } from '../plugin/plugins/hubsidian/lib/links.mjs';
+import { byName } from '../plugin/plugins/hubsidian/lib/vault.mjs';
 
 const MAX_DEPTH = 20;
+
+// The tags of the notes as [{name, path, count, inner}], nested at `/`. A note counts once for a tag and for each tag around it.
+export function tagsOf(notes) {
+  const top = new Map();
+  for (const { tags } of notes) {
+    const counted = new Set();
+    for (const tag of tags) {
+      let level = top;
+      let outer = '';
+      for (const name of tag.split('/').filter(Boolean).slice(0, MAX_DEPTH)) {
+        const key = name.toLowerCase();
+        if (!level.has(key)) level.set(key, { name, path: outer + name, count: 0, inner: new Map() });
+        const node = level.get(key);
+        if (!counted.has(node)) node.count++;
+        counted.add(node);
+        level = node.inner;
+        outer = `${node.path}/`;
+      }
+    }
+  }
+  const sorted = (level) => [...level.values()].sort((a, b) => byName(a.name, b.name)).map((node) => ({ ...node, inner: sorted(node.inner) }));
+  return sorted(top);
+}
 
 // Turns the groups of the vault, [{name, notes}] in their order, into nested ones. Only a folder is nested: a group
 // that a property names, such as `CI/CD`, is one group. Gives the outer node, the nodes by path, and for each note

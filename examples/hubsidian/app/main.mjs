@@ -1,14 +1,19 @@
-import { baseName, createResolver, dirName, findTarget, indexOf, isNote, noteName } from '../plugin/plugins/hubsidian/lib/links.mjs';
-import { escapeRegExp, plainLine, plural } from '../plugin/plugins/hubsidian/lib/text.mjs';
-import { events, fileChanged, get, obsidianUrl, root } from './api.mjs';
+import { baseName, createResolver, dirName, findTarget, indexOf, isBase, isNote, noteName } from '../plugin/plugins/hubsidian/lib/links.mjs';
+import { isInTag, lettersOf, looseMatch, marksOf, marksOfNames, parseQuery } from '../plugin/plugins/hubsidian/lib/query.mjs';
+import { esc, plural } from '../plugin/plugins/hubsidian/lib/text.mjs';
+import { events, fileChanged, get, project, root, showList } from './api.mjs';
+import { fillBases, keepBases, pickInBase } from './bases.mjs';
+import { setVault, sharedVault } from './board.mjs';
 import { setUpComments } from './comments.mjs';
-import { esc } from './markdown.mjs';
+import './obsidian.mjs';
 import { setUpOutline } from './outline.mjs';
-import { buildFile, buildNote, buildSource, drawDiagrams, playersIn, startPlayers } from './page.mjs';
+import { buildFile, buildNote, buildSource, drawDiagrams, fillQueries, playersIn, startPlayers } from './page.mjs';
 import { setUpPanel, setUpRows } from './panel.mjs';
-import { memoryOf, read, write } from './storage.mjs';
+import { countText, hitsHtml, mark, rowHtml, snippet } from './rows.mjs';
+import { memoryOf, read, rememberOpened, write } from './storage.mjs';
 import { createTrail } from './trail.mjs';
-import { treeOf } from './tree.mjs';
+import { tagsOf, treeOf } from './tree.mjs';
+import { vaultId, vaultName } from './vault-path.mjs';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main');
@@ -17,12 +22,15 @@ const page = $('note');
 const reader = document.querySelector('body > input[readonly]');
 main.prepend(reader);
 const toNote = () => reader.focus({ preventScroll: true });
-const TAB = `hubsidian-tab:${root}`;
+$('vault').querySelector('summary').textContent = vaultName(root);
+$('vault').querySelector('.path').textContent = root;
+const TAB = `hubsidian-tab:${vaultId(root)}`;
 const MAX_PLACES = 200;
 const MAX_FOLDED = 200;
+const MAX_RECENT = 10;
 
 const MESSAGES = {
-  root: 'The address has no <code>root</code>. It must be the full path of the vault.',
+  root: 'The vault must be a full path.',
   network: 'Hubsidian does not open a vault on a network share.',
   folder: 'The folder of the vault is not there.',
   vault: 'This folder is not a vault. A vault has an <code>.obsidian</code> folder. The command <code>hubsidian.mjs new</code> makes one.',
@@ -34,6 +42,9 @@ let resolve = () => null;
 let files = new Set();
 let listJson = '';
 let tree = treeOf([]);
+let rowsByPath = new Map();
+let tags = [];
+let inTags = false;
 let insideOf = () => '';
 let open = null;
 let note = null;
@@ -43,11 +54,14 @@ let inSource = false;
 let tag = '';
 let query = '';
 let found = null;
+// True while the focus is in the search field, or in the list below it since then.
+let inSearch = false;
 const headings = new Map();
 
 const memory = memoryOf(root);
 const kept = memory.read();
 const folded = new Set(kept.folded);
+let recent = kept.recent ?? [];
 const tab = read('sessionStorage', TAB) ?? {};
 let source = tab.source === true;
 const trail = createTrail(tab.trail);
@@ -62,52 +76,75 @@ function showMessage(html) {
   outline.draw([]);
 }
 const say = (text) => showMessage(`<p>${esc(text)}</p>`);
-const fail = ({ code }) => showMessage(`<p>${MESSAGES[code] ?? 'The vault cannot be read.'}</p><p class="muted">${esc(root)}</p><button class="btn" id="retry">Try again</button>`);
+const fail = ({ code }) => showMessage(`<p>${MESSAGES[code] ?? 'The vault cannot be read.'}</p><p class="muted">${esc(root)}</p><button class="btn" id="retry">Try again</button> <button class="btn" data-unset>Choose another vault</button><p role="status"></p>`);
 
-const hasTag = (row) => !tag || row.tags.some((t) => `${t.toLowerCase()}/`.startsWith(`${tag.toLowerCase()}/`));
+const hasTag = (row) => !tag || isInTag(row.tags, tag);
 
-const mark = (text, words) => (words ? text.split(words).map((part, i) => (i % 2 ? `<b>${esc(part)}</b>` : esc(part))).join('') : esc(text));
-
-// The row shows about 30 characters, so the text starts a little before the first match.
-function snippet(line, words) {
-  const text = plainLine(line);
-  const first = words ? text.search(words) : -1;
-  const from = first > 18 ? text.indexOf(' ', first - 14) + 1 : 0;
-  const start = from > 0 && from <= first ? from : first > 18 ? first : 0;
-  return (start ? '…' : '') + mark(text.slice(start), words);
+function markLoose(name, letters) {
+  const at = new Set(looseMatch(name, letters));
+  return [...name].map((c, i) => (at.has(i) ? `<b>${esc(c)}</b>` : esc(c))).join('');
 }
 
+const tagRows = (nodes) => `<ul>${nodes.map(({ name, path, count, inner }) => `<li><a href="#" class="row" data-tag="${esc(path)}" aria-label="${esc(path)}, ${plural(count, 'note')}" tabindex="-1"><span>${esc(name)}</span><small>${count}</small></a>${inner.length ? tagRows(inner) : ''}</li>`).join('')}</ul>`;
+
+// The notes to show in place of the full list while the user is about to search.
+const visited = () => (inSearch && !parseQuery(query).length && !tag ? recent.filter((path) => path !== open && rowsByPath.has(path)) : []);
+// What the list shows: 'recent', 'tags' or 'notes'.
+function viewOf() {
+  if (visited().length) return 'recent';
+  return inTags && !query && !tag && !inSearch ? 'tags' : 'notes';
+}
+const drawHint = () => ($('hint').hidden = !inSearch || parseQuery(query).length > 0);
+
 function drawList() {
-  const terms = query.normalize('NFC').split(/\s+/).filter(Boolean);
-  const words = terms.length ? new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'iu') : null;
+  const terms = parseQuery(query);
+  const words = marksOf(terms);
+  const letters = lettersOf(terms);
   const hits = found && new Map(found.results.map((r) => [r.path, r]));
-  const filtered = !!hits || !!tag;
+  const view = viewOf();
+  const filtered = !!hits || !!tag || view === 'recent';
   let count = 0;
-  const rowHtml = (n) => {
-    const line = hits?.get(n.path);
-    return `<li><a href="#" class="row" data-path="${esc(n.path)}"${line?.line ? ` data-line="${line.line}"` : ''}${n.description ? ` title="${esc(n.description)}"` : ''} tabindex="-1"><span>${mark(n.name, words)}</span>${n.error ? '<small>cannot be read</small>' : line?.text ? `<small>${snippet(line.text, words)}</small>` : ''}</a></li>`;
+  const noteRow = (n, { folder = false } = {}) => {
+    const hit = hits?.get(n.path);
+    const name = hit?.loose ? markLoose(n.name, letters) : mark(n.name, words);
+    const context = hit?.text ? (hit.loose ? markLoose(hit.text, letters) : snippet(hit.text, words)) : folder ? esc(dirName(n.path)) : '';
+    return rowHtml({ path: n.path, line: hit?.line, title: n.description, skip: true }, name, n.error ? 'cannot be read' : context);
+  };
+  const rowsHtml = (notes, options) => {
+    count += notes.length;
+    return notes.length ? `<ul>${notes.map((n) => noteRow(n, options)).join('')}</ul>` : '';
+  };
+  const sectionHtml = (level, title, inside) => `<section><div role="heading" aria-level="${level}">${title}</div>${inside}</section>`;
+  // A list in its own order, not in folders.
+  const listHtml = (title, paths) => {
+    const inside = rowsHtml(paths.map((path) => rowsByPath.get(path)).filter((n) => n && hasTag(n)), { folder: true });
+    return inside && sectionHtml(1, `<span class="folder">${title}</span>`, inside);
   };
   insideOf = ({ notes, groups }) => {
-    const shown = notes.filter((n) => hasTag(n) && (!hits || hits.has(n.path)));
-    count += shown.length;
-    return (shown.length ? `<ul>${shown.map(rowHtml).join('')}</ul>` : '') + groups.map(groupHtml).join('');
+    const shown = notes.filter((n) => hasTag(n) && (!hits || hits.get(n.path)?.byName === false));
+    return rowsHtml(shown) + groups.map(groupHtml).join('');
   };
   const groupHtml = (group) => {
     const open = filtered || !folded.has(group.path);
     const inside = open ? insideOf(group) : '';
     if (open && !inside) return '';
     const title = filtered ? `<span class="folder">${esc(group.name)}</span>` : `<button class="folder" data-group="${esc(group.path)}" aria-expanded="${open}" tabindex="-1">${esc(group.name)}</button>`;
-    return `<section><div role="heading" aria-level="${group.depth + 1}">${title}</div><div class="inside">${inside}</div></section>`;
+    return sectionHtml(group.depth + 1, title, `<div class="inside">${inside}</div>`);
   };
   const nav = $('list');
   const at = rows.hasFocus() ? rows.at()?.dataset : null;
   const top = nav.scrollTop;
   nav.classList.toggle('flat', filtered);
-  nav.innerHTML = insideOf(tree.top);
+  if (view === 'tags') nav.innerHTML = tagRows(tags);
+  else if (view === 'recent') nav.innerHTML = listHtml('Recent', visited());
+  else nav.innerHTML = listHtml('By name', hits ? found.results.filter((r) => r.byName).map((r) => r.path) : []) + insideOf(tree.top);
   nav.scrollTop = top;
+  drawHint();
+  $('view').hidden = !tags.length;
+  for (const button of $('view').children) button.setAttribute('aria-pressed', (button.dataset.view === 'tags') === (view === 'tags'));
   $('filter').hidden = !tag;
   $('filter').innerHTML = tag ? `<button class="tag" title="Show all tags">#${esc(tag)} ×</button>` : '';
-  $('found').textContent = !query && !tag ? '' : found?.total > found?.results.length ? `The first ${count} of ${found.total} notes` : count ? plural(count, 'note') : 'No note matches';
+  $('found').textContent = !found && !tag ? '' : countText(count, found?.total > found?.results.length ? found.total : count);
   markRow();
   const same = at && (at.path ? rowOf(at.path) : folderOf(at.group));
   if (same) rows.setStop(same);
@@ -140,9 +177,11 @@ function markRow({ scroll = true } = {}) {
 }
 
 let searching = 0;
-async function runSearch() {
+let searched = Promise.resolve();
+const runSearch = () => (searched = searchNow());
+async function searchNow() {
   const turn = ++searching;
-  const next = query ? await get('search', { q: query }).catch(() => null) : null;
+  const next = parseQuery(query).length ? await get('search', { q: query }).catch(() => null) : null;
   if (turn !== searching) return;
   found = next;
   drawList();
@@ -154,14 +193,41 @@ function* ownLines() {
 }
 const elementsOf = () => new Map(ownLines());
 
-async function drawBacklinks() {
+const outgoingHtml = ({ path, name }) => {
+  if (path) return rowHtml({ path }, esc(name), esc(dirName(path)));
+  return `<li><div class="row missing"><span>${esc(name)}</span><small>not in the vault</small></div></li>`;
+};
+const moreText = (shown, total) => (total > shown ? `The first ${shown} of ${total}` : '');
+// The links from and to the open note, below it.
+async function drawLinks() {
   const path = open;
-  const links = await get('backlinks', { path }).catch(() => []);
+  const [incoming, outgoing] = await Promise.all(['backlinks', 'outgoing'].map((route) => get(route, { path }).catch(() => ({ total: 0, results: [] }))));
   if (path !== open) return;
-  const el = $('backlinks');
-  el.hidden = page.hidden || !links.length;
-  el.innerHTML = `<h2 id="backlinks-title">Linked from</h2><ul>${links.map((l) => `<li><a href="#" class="row" data-path="${esc(l.path)}" data-line="${l.line}"><span>${esc(l.name)}</span><small>${esc(plainLine(l.text))}</small></a></li>`).join('')}</ul>`;
+  for (const [id, { total, results }, html] of [['incoming', incoming, hitsHtml(incoming.results)], ['outgoing', outgoing, outgoing.results.map(outgoingHtml).join('')]]) {
+    $(id).hidden = !total;
+    $(id).querySelector('b').textContent = total;
+    $(id).querySelector('ul').innerHTML = html;
+    $(id).querySelector('p').textContent = moreText(results.length, total);
+  }
+  $('mentions').hidden = !note || !!note.error;
+  $('backlinks').hidden = page.hidden || [...$('backlinks').children].every((el) => el.hidden);
+  if ($('mentions').open) await drawMentions();
 }
+// Reads the text of the whole vault, so it runs only while the section is open.
+async function drawMentions() {
+  const path = open;
+  const found = await get('mentions', { path }).catch(() => null);
+  if (path !== open || !$('mentions').open) return;
+  const { total = 0, results = [] } = found ?? {};
+  $('mentions').querySelector('ul').innerHTML = hitsHtml(results, note && marksOfNames(note));
+  $('mentions').querySelector('p').textContent = !found ? 'The search did not work.' : moreText(results.length, total) || (total ? '' : 'None');
+}
+function closeMentions() {
+  $('mentions').open = false;
+  $('mentions').querySelector('ul').replaceChildren();
+  $('mentions').querySelector('p').textContent = '';
+}
+$('mentions').addEventListener('toggle', () => $('mentions').open && drawMentions());
 
 function lineEl(line) {
   let best = null;
@@ -290,6 +356,9 @@ function restore(was) {
   else main.scrollTop += blocks[best].getBoundingClientRect().top - main.getBoundingClientRect().top - was.offset;
 }
 
+// The searches and the tables of the note.
+const fillBoxes = () => Promise.all([fillQueries(page), fillBases(page, resolve)]);
+
 let opening = 0;
 let shown = Promise.resolve();
 const openNote = (path, options) => (shown = show(path, options));
@@ -328,6 +397,7 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
       const old = loaded.get(img.getAttribute('src'));
       if (old && old.width === img.width) img.replaceWith(old);
     }
+    keepBases(built.dom, page);
     const folds = [...page.querySelectorAll('details')];
     built.dom.querySelectorAll('details').forEach((el, i) => {
       if (folds[i]?.firstElementChild?.textContent === el.firstElementChild?.textContent) el.open = folds[i].open;
@@ -336,7 +406,8 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
     leave();
     if (entry) trail.go(entry);
     else if (trail.current?.path !== path || (open && target)) trail.push(path);
-    memory.change({ note: path });
+    recent = [path, ...(memory.read().recent ?? recent).filter((p) => p !== path)].slice(0, MAX_RECENT);
+    memory.change({ note: path, recent });
   }
   open = path;
   note = next;
@@ -347,6 +418,7 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
   $('message').hidden = true;
   page.hidden = false;
   page.dataset.note = path;
+  document.body.classList.toggle('wide', isBase(path));
   $('source').hidden = !note || !!note.error;
   $('source').setAttribute('aria-pressed', source);
   $('headings').hidden = !note;
@@ -361,9 +433,11 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
   $('where').innerHTML = `${dir ? `<span>${esc(dir)}</span><i>/</i>` : ''}<b>${esc(noteName(path))}</b>`;
   titleSeen.disconnect();
   titleSeen.observe(page.querySelector('.name') ?? page);
-  $('obsidian').href = obsidianUrl(path);
+  $('obsidian').dataset.obsidian = path;
+  $('obsidian').hidden = false;
   if (!keep) {
     $('backlinks').hidden = true;
+    closeMentions();
     markRow();
     listPanel.leave();
     if (target) goTo({ sub, line });
@@ -375,7 +449,7 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
   outline.draw(note?.headings.filter((h) => h.line !== built.titleLine) ?? []);
   comments.mark();
   const at = main.scrollTop;
-  drawBacklinks().then(() => {
+  Promise.all([drawLinks(), fillBoxes()]).then(() => {
     if (back && turn === opening && main.scrollTop === at && main.scrollHeight === back.height) main.scrollTop = back.top;
   });
 }
@@ -406,7 +480,11 @@ async function updateList(rows) {
   const json = JSON.stringify(next);
   const same = json === listJson;
   listJson = json;
-  if (!same) tree = treeOf(next);
+  if (!same) {
+    tree = treeOf(next);
+    rowsByPath = new Map(next.flatMap(({ notes }) => notes.map((n) => [n.path, n])));
+    tags = tagsOf(rowsByPath.values());
+  }
   if (query) await runSearch();
   else if (!same) drawList();
 }
@@ -417,9 +495,10 @@ async function updateNote({ changed, moved }, rows) {
     const first = [trail.current?.path, kept.note].find((path) => files.has(path)) || indexOf(resolve) || (await rows)?.[0]?.notes[0]?.path;
     return first ? openNote(first) : say('The vault has no notes yet.');
   }
+  if (moved) comments.mark();
   if (!files.has(open)) return say(`“${baseName(open)}” is no longer in the vault. It was removed or renamed.`);
   if (moved || page.hidden || changed.some((path) => parts.has(path) || !isNote(path))) return redraw();
-  return drawBacklinks();
+  return Promise.all([drawLinks(), fillBoxes()]);
 }
 
 async function update({ changed, moved }) {
@@ -459,13 +538,14 @@ const seen = () => waiting && refresh({ moved: false });
 document.addEventListener('visibilitychange', seen);
 new IntersectionObserver(seen).observe(main);
 
-const comments = setUpComments({ openNote: (path, line) => navigate(path, { line }), headingAt, toNote });
+const comments = setUpComments({ openNote: (path, line) => navigate(path, { line }), headingAt, toNote, hasNote: (path) => !files.size || files.has(path) });
 
 function listen() {
   const source = events();
   let first = true;
   source.onopen = () => {
-    if (!first) refresh();
+    if (first) rememberOpened(project, root);
+    else refresh();
     first = false;
   };
   source.onmessage = (e) => {
@@ -478,14 +558,25 @@ function listen() {
 }
 let stream = listen();
 
+// The list has the vault of the project, so it opens over the one in use. Without one, the session goes back to no vault.
+async function chooseVault(button) {
+  // Again, because another session of the project can have opened its vault since.
+  if (stream.readyState === EventSource.OPEN) rememberOpened(project, root);
+  const { error, same } = sharedVault() ? { same: true } : await setVault('');
+  if (same) showList(true);
+  else button.nextElementSibling.textContent = error ?? '';
+}
+
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a, button, .internal-link[data-path]');
   if (!a) return;
+  if (pickInBase(a, resolve)) return;
   if (a.id === 'retry') {
     stream.close();
     stream = listen();
     refresh();
-  } else if (a.dataset.noteRef || a.dataset.noteUse) {
+  } else if (a.dataset.unset !== undefined) chooseVault(a);
+  else if (a.dataset.noteRef || a.dataset.noteUse) {
     e.preventDefault();
     const { noteRef, noteUse } = a.dataset;
     reveal(inOwnNote(a.closest('[data-note]'), noteRef ? `[data-note-text="${noteRef}"]` : `[data-note-ref="${noteUse}"]`)[0]);
@@ -493,10 +584,12 @@ document.addEventListener('click', (e) => {
   else if (a.dataset.tag !== undefined || a.closest('#filter')) {
     e.preventDefault();
     tag = a.dataset.tag ?? '';
+    inTags = false;
     drawList();
-    if (tag) listPanel.set(true);
-    else $('search').focus();
-  } else if (a.dataset.group !== undefined) {
+    if (!tag || a.matches('.row')) rows.focusStop();
+    else listPanel.set(true);
+  } else if (a.dataset.view) showView(a.dataset.view);
+  else if (a.dataset.group !== undefined) {
     fold(a);
     rows.focus(a);
   }
@@ -511,10 +604,10 @@ document.addEventListener('click', (e) => {
 $('source').addEventListener('click', toggleSource);
 $('back').addEventListener('click', () => travel(-1));
 $('forward').addEventListener('click', () => travel(1));
+const focusSearch = () => $('search').focus();
 function toggleList() {
   listPanel.set(!listPanel.isOpen());
-  if (listPanel.isOver()) $('search').focus();
-  else if (listPanel.isOpen()) rows.focusStop();
+  if (listPanel.isOpen()) (rows.at() ? rows.focusStop : focusSearch)();
   else toNote();
 }
 function toggleOutline() {
@@ -531,7 +624,36 @@ function clearSearch() {
   $('search').value = '';
   $('search').dispatchEvent(new Event('input'));
 }
+// A click on Notes or Tags also ends a search and a filter.
+function showView(view) {
+  inTags = view === 'tags';
+  inSearch = false;
+  tag = '';
+  if (query) clearSearch();
+  found = null;
+  drawList();
+}
+function setInSearch(yes) {
+  if (yes === inSearch) return;
+  const before = viewOf();
+  inSearch = yes;
+  if (before !== viewOf()) drawList();
+  else drawHint();
+}
+document.addEventListener('focusin', ({ target }) => setInSearch(target.id === 'search' || (inSearch && $('side').contains(target))));
+// Escape goes from the empty field to the open note in the full list.
+function leaveSearch() {
+  if (!query) setInSearch(false);
+  rows.focusStop();
+}
 let typing = 0;
+// Enter can come before the search for the last letter ran.
+async function openFirst() {
+  clearTimeout(typing);
+  runSearch();
+  for (let last = null; last !== searched; ) await (last = searched);
+  $('list').querySelector('.row')?.click();
+}
 $('search').addEventListener('input', (e) => {
   query = e.target.value.trim();
   clearTimeout(typing);
@@ -543,12 +665,12 @@ $('side').addEventListener('keydown', (e) => {
   const row = rows.hasFocus() ? rows.at() : null;
   if (e.target.id === 'search') {
     if (e.key === 'ArrowDown') rows.focusFirst();
-    else if (e.key === 'Enter') $('list').querySelector('.row')?.click();
+    else if (e.key === 'Enter') openFirst();
     else if (e.key === 'Escape' && e.target.value) {
       clearSearch();
       e.stopPropagation();
     } else if (e.key === 'Escape' && !listPanel.isOver()) {
-      rows.focusStop();
+      leaveSearch();
       e.stopPropagation();
     } else return;
   } else if (!row) return;
@@ -570,10 +692,10 @@ for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => 
 for (const [panel, next] of [[$('side'), () => (query ? clearSearch() : escape())], [$('outline'), escape]]) {
   panel.addEventListener('focusout', (e) => {
     if (e.relatedTarget || pressed || e.target.localName !== 'input') return;
-    const inSearch = e.target.id === 'search';
+    const wasSearch = e.target.id === 'search';
     setTimeout(() => {
       if (!document.hasFocus() || document.activeElement !== document.body) return;
-      if (inSearch) return rows.focusStop();
+      if (wasSearch) return leaveSearch();
       next();
       if (document.activeElement === document.body) rows.focusStop();
     });
@@ -584,7 +706,7 @@ for (const [panel, next] of [[$('side'), () => (query ? clearSearch() : escape()
 const KEYS = {
   '/': () => {
     listPanel.set(true);
-    $('search').focus();
+    focusSearch();
   },
   s: toggleSource,
   q: toggleList,

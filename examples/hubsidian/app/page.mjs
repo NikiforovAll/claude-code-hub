@@ -1,18 +1,22 @@
 // Builds the safe DOM of a note: Markdown, sanitized, with its embeds, code and diagrams.
-import { baseName, findTarget, isExternal, isImage, isNote, splitHref, typeOf } from '../plugin/plugins/hubsidian/lib/links.mjs';
-import { bodyOf } from '../plugin/plugins/hubsidian/lib/text.mjs';
+import { baseName, findTarget, isBase, isExternal, isImage, isNote, splitHref, typeOf } from '../plugin/plugins/hubsidian/lib/links.mjs';
+import { MAX_QUERY, marksOf, parseQuery, unknownIn } from '../plugin/plugins/hubsidian/lib/query.mjs';
+import { bodyOf, esc } from '../plugin/plugins/hubsidian/lib/text.mjs';
 import DOMPurify from '../vendor/purify.es.mjs';
 import { fileUrl, get } from './api.mjs';
-import { SCHEMES, checkBox, createMarkdown, esc, hasCode, isWebEmbed, linkAttrs, partOf, tagLink } from './markdown.mjs';
+import { OWN, SCHEMES, checkBox, createMarkdown, hasCode, isWebEmbed, linkAttrs, partOf, tagLink } from './markdown.mjs';
+import { countText, hitsHtml } from './rows.mjs';
 
 const MAX_SHOWN = 400_000;
 const MAX_EMBED_DEPTH = 4;
 const MAX_EMBEDS = 50;
+const MAX_QUERIES = 20;
+const MAX_HITS = 50;
 
 const SANITIZE = {
   SANITIZE_NAMED_PROPS: true,
-  FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'dialog', 'audio', 'video', 'source', 'picture', 'svg', 'math'],
-  FORBID_ATTR: ['srcset', 'autofocus', 'tabindex', 'contenteditable', 'popover', 'popovertarget'],
+  FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'dialog', 'audio', 'video', 'source', 'picture', 'svg', 'math', 'map', 'area', 'label', 'datalist', 'canvas', 'meter', 'progress', 'marquee', 'template'],
+  FORBID_ATTR: ['srcset', 'autofocus', 'tabindex', 'contenteditable', 'popover', 'popovertarget', 'for'],
   ALLOWED_URI_REGEXP: new RegExp(String.raw`^(?:(?:${SCHEMES}):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))`, 'i'),
   RETURN_DOM_FRAGMENT: true,
 };
@@ -42,12 +46,42 @@ const markdown = createMarkdown({
   highlightCode: (code, language) => (globalThis.hljs?.getLanguage(language) ? globalThis.hljs.highlight(code, { language, ignoreIllegals: true }).value : null),
 });
 
-function toDom(html, env) {
+// The attributes that Hubsidian made get their short name. The page acts on them, so those that a note wrote go away.
+function takeOwn(dom) {
+  for (const el of dom.querySelectorAll('*')) {
+    for (const name of el.getAttributeNames()) {
+      if (!name.startsWith('data-')) continue;
+      if (name.startsWith(OWN)) el.setAttribute(`data-${name.slice(OWN.length)}`, el.getAttribute(name));
+      el.removeAttribute(name);
+    }
+  }
+}
+
+// With other properties, or a class of the page that cuts text off, a note could hide text from the reader or cover it.
+const STYLES = ['color', 'background-color', 'text-align', 'font-weight', 'font-style', 'text-decoration', 'width', 'max-width'];
+const PAGE_CLASSES = ['keys', 'row', 'tool', 'quote'];
+function takeSafeLook(dom) {
+  for (const el of dom.querySelectorAll('[style]')) {
+    const kept = STYLES.map((name) => [name, el.style.getPropertyValue(name)]).filter(([, v]) => v);
+    el.removeAttribute('style');
+    for (const [name, v] of kept) el.style.setProperty(name, v);
+  }
+  for (const el of dom.querySelectorAll('[class]')) el.classList.remove(...PAGE_CLASSES);
+}
+
+const openApart = (a) => {
+  a.setAttribute('target', '_blank');
+  a.setAttribute('rel', 'noopener noreferrer');
+};
+
+export function toDom(html, env) {
   const dom = DOMPurify.sanitize(html, SANITIZE);
-  for (const a of dom.querySelectorAll('a[href]:not(.internal, .tag)')) {
+  takeOwn(dom);
+  takeSafeLook(dom);
+  for (const a of dom.querySelectorAll('a[href]')) {
     const href = a.getAttribute('href');
-    if (/^obsidian:/i.test(href)) continue;
-    if (isExternal(href)) Object.assign(a, { target: '_blank', rel: 'noopener noreferrer' });
+    if (href === '#' || /^obsidian:/i.test(href)) continue;
+    if (isExternal(href)) openApart(a);
     else {
       a.removeAttribute('href');
       for (const [k, v] of Object.entries(linkAttrs(splitHref(href), env))) if (v) a.setAttribute(k, v);
@@ -66,6 +100,13 @@ function toDom(html, env) {
 const render = (text, env) => toDom(markdown.render(text, env), env);
 
 const messageEl = (text) => Object.assign(document.createElement('span'), { className: 'notice', textContent: text });
+function notHereEl(text, path) {
+  const el = messageEl(text);
+  const button = Object.assign(document.createElement('button'), { className: 'btn', textContent: 'Open in Obsidian' });
+  button.dataset.obsidian = path;
+  el.append(button);
+  return el;
+}
 
 // The part of a note that an embed shows, as {html, text} or {error}: all of it, one block, or a heading up to the next one of its level.
 // The whole note is read, because its links and footnotes can be defined below that part. Only a long note is cut first.
@@ -111,7 +152,7 @@ function playerEl(path, { sub = '', width, height } = {}) {
   if (isPdf) return Object.assign(el, { loading: 'lazy', src });
   // `startPlayers` starts the load, because moving the element to the document of the page would stop it.
   el.dataset.src = src;
-  el.addEventListener('error', () => el.replaceWith(messageEl(`This browser cannot play ${baseName(path)}. Use “Open in Obsidian”.`)));
+  el.addEventListener('error', () => el.replaceWith(notHereEl(`This browser cannot play ${baseName(path)}.`, path)));
   return Object.assign(el, { controls: true, preload: 'metadata' });
 }
 
@@ -136,7 +177,8 @@ async function fillEmbeds(dom, context, chain) {
     }
     context.parts.add(path);
     if (!isNote(path)) {
-      if (typeOf(path)) el.append(playerEl(path, { sub, width, height }));
+      if (isBase(path)) el.append(baseEl({ base: path, view: sub, from: chain.at(-1) }));
+      else if (typeOf(path)) el.append(playerEl(path, { sub, width, height }));
       continue;
     }
     const note = await notes.get(path);
@@ -150,6 +192,54 @@ async function fillEmbeds(dom, context, chain) {
     const inside = toDom(html(), own);
     await fillEmbeds(inside, context, [...chain, path]);
     el.append(inside);
+  }
+}
+
+// The place of a table, which bases.mjs fills. `from` is the file that shows it.
+function baseEl(data) {
+  const el = Object.assign(document.createElement('div'), { className: 'base' });
+  Object.assign(el.dataset, data);
+  return el;
+}
+
+function boxBases(dom, from) {
+  for (const el of dom.querySelectorAll('pre.base')) el.replaceWith(baseEl({ ...el.dataset, text: el.textContent, from: el.closest('.embed')?.dataset.note ?? from }));
+}
+
+// Each `query` block becomes a box, which `fillQueries` fills when the note is on the page.
+function boxQueries(dom) {
+  for (const el of dom.querySelectorAll('pre.query')) {
+    const query = el.textContent.trim();
+    const box = Object.assign(document.createElement('div'), { className: 'query', innerHTML: `${query && `<p class="muted">Search: <code>${esc(query)}</code></p>`}<div></div>` });
+    Object.assign(box.dataset, el.dataset, { query });
+    el.replaceWith(box);
+  }
+}
+
+function whyNot(query, i) {
+  if (i >= MAX_QUERIES) return `A page shows at most ${MAX_QUERIES} searches.`;
+  if (query.length > MAX_QUERY) return `This search is longer than ${MAX_QUERY} characters.`;
+  const unknown = unknownIn(query);
+  if (unknown) return `Hubsidian cannot run this search: it does not know “${unknown}”.`;
+  return parseQuery(query).length ? '' : 'This search is empty.';
+}
+
+// Runs the searches of the page one by one, also again after a change, and stops when the reader goes to another note.
+const results = new WeakMap();
+export async function fillQueries(page) {
+  let isSlow = false;
+  for (const [i, box] of [...page.querySelectorAll('.query[data-query]')].entries()) {
+    const { query } = box.dataset;
+    const error = isSlow ? 'Not run, because a search above took too long.' : whyNot(query, i);
+    const found = error ? null : await get('search', { q: query, block: 1 }).catch((e) => {
+      isSlow = e.code === 'slow';
+      return null;
+    });
+    if (!box.isConnected) return;
+    const hits = found?.results.slice(0, MAX_HITS);
+    const html = hits ? `<ul>${hitsHtml(hits, marksOf(parseQuery(query)))}</ul><p class="muted">${countText(hits.length, found.total)}</p>` : `<p class="notice">${esc(error || 'The search did not work.')}</p>`;
+    if (results.get(box) !== html) box.lastElementChild.innerHTML = html;
+    results.set(box, html);
   }
 }
 
@@ -211,6 +301,7 @@ export async function drawDiagrams(dom, links) {
     try {
       if (!drawn.has(key)) drawn.set(key, (await globalThis.mermaid.render(`diagram-${++diagrams}`, source)).svg);
       box.innerHTML = drawn.get(key);
+      box.querySelectorAll('a').forEach(openApart);
     } catch (e) {
       const pre = Object.assign(document.createElement('pre'), { textContent: source });
       box.append(messageEl(`The diagram has an error: ${String(e.message ?? e).split('\n')[0]}`), pre);
@@ -221,13 +312,15 @@ export async function drawDiagrams(dom, links) {
   if (drawn.size > 100) drawn.clear();
 }
 
+const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d)?)?$/.test(v) && !Number.isNaN(Date.parse(v));
-function value(v, env) {
+export function value(v, env) {
   if (v === null || v === '' || v?.length === 0) return '<span class="muted">empty</span>';
   if (typeof v === 'boolean') return checkBox(v, String(v));
   if (Array.isArray(v)) return v.map((x) => value(x, env)).join(', ');
   if (v && typeof v === 'object') return esc(JSON.stringify(v));
-  if (isDate(v)) return esc(new Date(v.length > 10 ? v : `${v}T00:00`).toLocaleString(undefined, { dateStyle: 'medium', ...(v.length > 10 && { timeStyle: 'short' }) }));
+  if (isDate(v)) return esc(v.length > 10 ? TIME.format(new Date(v)) : DAY.format(new Date(`${v}T00:00`)));
   if (typeof v !== 'string') return esc(v);
   return v.split(/(\[\[[^[\]]{1,1000}\]\])/).map((part, i) => {
     if (i % 2) return markdown.renderInline(part, env);
@@ -269,6 +362,8 @@ export async function buildNote(note, resolve, { all = false } = {}) {
   const isName = title?.tagName === 'H1' && title.textContent.trim().toLowerCase() === note.name.toLowerCase();
   if (isName) title.remove();
   await fillEmbeds(inside, context, [note.path]);
+  boxQueries(inside);
+  boxBases(inside, note.path);
   await Promise.all([drawDiagrams(inside, env), drawMath(inside)].map((drawn) => drawn.catch(() => {})));
   dom.append(inside);
   if (text.length < body.length) dom.append(showAllEl(text.length, body.length));
@@ -319,6 +414,10 @@ export function buildFile(path, sub) {
   dom.append(titleEl(path));
   if (isImage(path)) dom.append(Object.assign(new Image(), { src: fileUrl(path), alt: '' }));
   else if (typeOf(path)) dom.append(Object.assign(playerEl(path, { sub }), { className: 'player whole' }));
-  else dom.append(messageEl('Hubsidian does not show this type of file. Use “Open in Obsidian”.'));
+  else if (isBase(path)) {
+    const box = baseEl({ base: path, view: sub, from: path });
+    box.classList.add('whole');
+    dom.append(box);
+  } else dom.append(notHereEl('Hubsidian does not show this type of file.', path));
   return dom;
 }

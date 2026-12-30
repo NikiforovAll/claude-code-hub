@@ -1,10 +1,11 @@
 // The vaults that a page has open. A vault is read once, then follows its files, and is dropped after its last page closes.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileIn, forEach, isHidden, readInto, readNote, walk } from './plugin/plugins/hubsidian/lib/files.mjs';
+import { fileIn, follow, forEach, isHidden, isNetwork, readInto, readNote, walk } from './plugin/plugins/hubsidian/lib/files.mjs';
 import { isNote } from './plugin/plugins/hubsidian/lib/links.mjs';
-import { createIndex } from './plugin/plugins/hubsidian/lib/vault.mjs';
+import { byName, createIndex } from './plugin/plugins/hubsidian/lib/vault.mjs';
 
+const SEARCH_DEPTH = 2;
 const SETTLE_MS = 50;
 const IDLE_MS = 30_000;
 const RETRY_MS = [100, 300, 1000, 3000];
@@ -12,20 +13,63 @@ const LOCKED = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOENT']);
 
 export const fail = (status, code) => Object.assign(new Error(code), { status, code });
 
-// The folder of a vault, from what the page asks for. `.obsidian` tells a vault from any other folder of the user.
-async function rootOf(asked) {
+const isFolder = async (path) => (await fs.promises.stat(path).catch(() => null))?.isDirectory();
+
+async function folderOf(asked) {
   if (!asked || !path.isAbsolute(asked) || asked.includes('\0')) throw fail(400, 'root');
   const root = path.resolve(asked);
-  if (/^\\\\(?!wsl(\$|\.localhost)\\)/i.test(root)) throw fail(400, 'network');
-  const stat = await fs.promises.stat(root).catch(() => null);
-  if (!stat?.isDirectory()) throw fail(404, 'folder');
-  if (!(await fs.promises.stat(path.join(root, '.obsidian')).catch(() => null))?.isDirectory()) throw fail(403, 'vault');
+  if (isNetwork(root)) throw fail(400, 'network');
+  if (!(await isFolder(root))) throw fail(404, 'folder');
   return root;
+}
+
+// `.obsidian` tells a vault from any other folder of the user.
+async function isVault(folder) {
+  const config = await follow(folder, '.obsidian');
+  return config !== null && isFolder(config);
+}
+
+// The folder of a vault, from what the page asks for.
+async function rootOf(asked) {
+  const root = await folderOf(asked);
+  if (!(await isVault(root))) throw fail(403, 'vault');
+  return root;
+}
+
+// Those of the folders that are a vault now, in the same order. One by one, so a drive that does not answer holds only one thread.
+export async function vaultsAmong(folders) {
+  const roots = [];
+  for (const folder of folders) {
+    const root = await rootOf(folder).catch(() => null);
+    if (root) roots.push(root);
+  }
+  return roots;
+}
+
+// The vaults in a folder and up to two levels below it, as {path, inside}. A linked folder can be one, but is not searched.
+export async function findVaults(asked) {
+  const top = await folderOf(asked);
+  const found = [];
+  let level = [{ inside: '', real: true }];
+  for (let depth = 0; level.length; depth++) {
+    const below = [];
+    await forEach(level, async ({ inside, real }) => {
+      const folder = path.join(top, inside);
+      if (await isVault(folder)) found.push({ path: folder, inside });
+      if (depth === SEARCH_DEPTH || !real) return;
+      for (const entry of await fs.promises.readdir(folder, { withFileTypes: true }).catch(() => [])) {
+        if (isHidden(entry.name) || entry.name === 'node_modules' || !(entry.isDirectory() || (entry.isSymbolicLink() && (await follow(folder, entry.name))))) continue;
+        below.push({ inside: inside ? `${inside}/${entry.name}` : entry.name, real: entry.isDirectory() });
+      }
+    });
+    level = below;
+  }
+  return found.sort((a, b) => byName(a.inside, b.inside));
 }
 
 const vaults = new Map();
 
-function openVault(root) {
+function openVault(root, key) {
   const index = createIndex();
   const pages = new Set();
   const dirty = new Set();
@@ -105,6 +149,7 @@ function openVault(root) {
         for (const file of [...index.files]) if (file.startsWith(`${name}/`) && !inside.has(file)) drop(file);
         await forEach([...inside].filter((file) => !index.files.has(file)), read);
       } else if (await fileIn(root, name)) await read(name);
+      else drop(name);
     });
     if (!fs.existsSync(root)) return close({ gone: true });
     if (changed.size) tell({ changed: [...changed], moved });
@@ -120,7 +165,7 @@ function openVault(root) {
     clearTimeout(idle);
     for (const wait of waits) clearTimeout(wait);
     watcher?.close();
-    if (vaults.get(root) === vault) vaults.delete(root);
+    if (vaults.get(key) === vault) vaults.delete(key);
     if (event) tell(event);
   }
 
@@ -158,6 +203,8 @@ function openVault(root) {
 
 export async function vaultOf(asked) {
   const root = await rootOf(asked);
-  if (!vaults.has(root)) vaults.set(root, openVault(root));
-  return vaults.get(root);
+  // One folder can have many spellings: upper and lower case, a link, a short name.
+  const key = await fs.promises.realpath(root);
+  if (!vaults.has(key)) vaults.set(key, openVault(root, key));
+  return vaults.get(key);
 }

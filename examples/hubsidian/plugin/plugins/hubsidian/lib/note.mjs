@@ -1,10 +1,12 @@
 // Reads one note: its properties, headings, blocks, links and tags. It does not render: it only skips what is code,
 // a comment or math, so that a link in one of those does not count.
-import { load } from './js-yaml.esm.min.mjs';
+import { loadAll } from './js-yaml.esm.min.mjs';
 import { isExternal, noteName, splitHref, splitWikilink } from './links.mjs';
 import { BLOCK_ID, TAG, isTag, plainText } from './text.mjs';
 
 const MAX_YAML_NODES = 5000;
+// How much text the aliases of YAML can add to what is written.
+const MAX_YAML_MORE = 1_000_000;
 const MAX_LINK = 1000;
 
 // Text for a file's bytes. PowerShell writes UTF-16, so a byte order mark picks the encoding.
@@ -15,14 +17,17 @@ export function decode(bytes) {
 }
 
 function toPlain(value, budget) {
-  if (--budget.left < 0) throw new Error('The properties are too large');
+  if (typeof value === 'string') budget.text -= value.length;
+  if (--budget.left < 0 || budget.text < 0) throw new Error('There are too many values');
   if (Array.isArray(value)) return value.map((v) => toPlain(v, budget));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, toPlain(v, budget)]));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [toPlain(k, budget), toPlain(v, budget)]));
   return typeof value === 'bigint' ? String(value) : value;
 }
 
-function parseYaml(text) {
-  return toPlain(load(text) ?? null, { left: MAX_YAML_NODES });
+export function parseYaml(text) {
+  const [value = null, ...more] = loadAll(text);
+  if (more.length) throw new Error('A line of `---` is not expected here');
+  return toPlain(value, { left: 2 * MAX_YAML_NODES, text: text.length + MAX_YAML_MORE });
 }
 
 // `bodyLine` is the number of the first line after the properties, from 1.
@@ -47,6 +52,8 @@ export function splitProperties(text) {
 
 const isScalar = (v) => v !== null && v !== undefined && typeof v !== 'object';
 const wordsOf = (value, between) => (Array.isArray(value) ? value.flat(3) : typeof value === 'string' ? value.split(between) : [value]).filter(isScalar).map((v) => String(v).trim()).filter(Boolean);
+
+export const tagsIn = (value) => wordsOf(value, /[,\s]+/).map((t) => t.replace(/^#/, '')).filter(Boolean);
 
 const blank = (text) => ' '.repeat(text.length);
 
@@ -159,32 +166,43 @@ function labelStart(line, end) {
 function linksOf(line, at) {
   const links = [];
   if (line.includes('[[')) {
-    for (const [, bang, inner] of line.matchAll(WIKILINK)) links.push({ ...splitWikilink(inner), raw: `${bang}[[${inner}]]`, line: at });
+    for (const { 0: raw, 2: inner, index } of line.matchAll(WIKILINK)) links.push({ ...splitWikilink(inner), raw, line: at, start: index });
   }
-  const add = (href, text, raw) => {
-    if (!isExternal(href)) links.push({ ...splitHref(href), text, raw, line: at });
+  const add = (href, text, raw, start) => {
+    if (!isExternal(href)) links.push({ ...splitHref(href), text, raw, line: at, start });
   };
   for (let i = line.indexOf(']('); i >= 0; i = line.indexOf('](', i + 2)) {
     DESTINATION.lastIndex = i;
     const found = DESTINATION.exec(line);
     const start = found ? labelStart(line, i) : -1;
     if (start < 0) continue;
-    add(found[1] ?? found[2], line.slice(start + 1, i), line.slice(start, i + found[0].length));
+    add(found[1] ?? found[2], line.slice(start + 1, i), line.slice(start, i + found[0].length), start);
   }
   const definition = line.includes(']:') && DEFINITION.exec(line);
-  if (definition) add(definition[1] ?? definition[2], '', definition[0].trim());
+  if (definition) add(definition[1] ?? definition[2], '', definition[0].trim(), definition[0].search(/\S/));
   return links;
 }
 
+// The body with spaces in place of code, comments, math and links into the vault, so each place in it stays the same.
+export const withoutLinks = (body) =>
+  mask(body.split('\n')).map((line) => {
+    if (!line.includes('[')) return line;
+    let out = '';
+    for (const { start, raw } of linksOf(line, 0).sort((a, b) => a.start - b.start)) {
+      if (start >= out.length) out += line.slice(out.length, start) + blank(raw);
+    }
+    return out + line.slice(out.length);
+  }).join('\n');
+
 function propertyLinks(props, yaml) {
-  const lines = yaml.split('\n');
+  const lineOf = new Map();
+  yaml.split('\n').forEach((line, i) => {
+    if (line.includes('[')) for (const { raw } of linksOf(line, 0)) if (!lineOf.has(raw)) lineOf.set(raw, i);
+  });
   const links = [];
   const visit = (value) => {
     if (typeof value === 'string' && value.includes('[[')) {
-      for (const link of linksOf(value, 0)) {
-        const line = lines.findIndex((l) => l.includes(link.raw));
-        links.push({ ...link, line: Math.max(line, 0) + 2 });
-      }
+      for (const link of linksOf(value, 0)) links.push({ ...link, line: (lineOf.get(link.raw) ?? 0) + 2 });
     } else if (value && typeof value === 'object') for (const v of Object.values(value)) visit(v);
   };
   visit(props);
@@ -211,10 +229,10 @@ export function parseNote(path, text) {
   const headings = [];
   const blocks = {};
   const links = yaml.includes('[[') ? propertyLinks(props, yaml) : [];
-  const tags = new Map(wordsOf(props.tags, /[,\s]+/).map((t) => t.replace(/^#/, '')).filter(Boolean).map((t) => [t.toLowerCase(), t]));
+  const tags = new Map(tagsIn(props.tags).map((t) => [t.toLowerCase(), t]));
   masked.forEach((line, i) => {
     const at = bodyLine + i;
-    if (line.includes('[')) links.push(...linksOf(line, at));
+    if (line.includes('[')) for (const link of linksOf(line, at)) links.push(link);
     if (line.includes('#')) {
       const atx = /^ {0,3}(#{1,6})(?=[ \t]|$)/.exec(line);
       if (atx) headings.push({ level: atx[1].length, text: plainText(lines[i].slice(atx[0].length).trim().replace(/(?:^|[ \t])#+$/, '')), line: at });

@@ -1,6 +1,6 @@
 // Turns the text of a note into HTML that is not safe yet: page.mjs sanitizes it. It needs no browser.
-import { baseName, isExternal, isImage, isNote, splitHref, splitWikilink, typeOf } from '../plugin/plugins/hubsidian/lib/links.mjs';
-import { BLOCK_ID, TAG, isTag } from '../plugin/plugins/hubsidian/lib/text.mjs';
+import { baseName, isBase, isExternal, isImage, isNote, splitHref, splitWikilink, typeOf } from '../plugin/plugins/hubsidian/lib/links.mjs';
+import { BLOCK_ID, TAG, esc, isTag } from '../plugin/plugins/hubsidian/lib/text.mjs';
 import markdownIt from '../vendor/markdown-it.esm.min.mjs';
 
 const CALLOUTS = {
@@ -17,8 +17,10 @@ const OPENS = new RegExp(`^(?:(?:${SCHEMES}):|//)`, 'i');
 const WEB_EMBED = /^http:|^(?:https:)?\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be|twitter\.com|x\.com)\//i;
 export const isWebEmbed = (src) => WEB_EMBED.test(src);
 
-export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const attrs = (all) => Object.entries(all).filter(([, v]) => v != null && v !== '' && v !== false).map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
+// The start of the names of our own `data-` attributes in the HTML. A note cannot know it, so page.mjs drops those that a note wrote.
+export const OWN = `data-${crypto.randomUUID().slice(0, 8)}-`;
+const attr = ([name, v]) => ` ${name.replace(/^data-/, OWN)}="${esc(v)}"`;
+export const attrs = (all) => Object.entries(all).filter(([, v]) => v != null && v !== '' && v !== false).map(attr).join('');
 
 export const checkBox = (checked, label) => `<span${attrs({ class: 'box', role: 'checkbox', 'aria-disabled': 'true', 'aria-checked': String(checked), 'aria-label': label })}></span>`;
 export const tagLink = (name) => `<a${attrs({ class: 'tag', href: '#', 'data-tag': name })}>#${esc(name)}</a>`;
@@ -48,7 +50,7 @@ function embed({ path, sub, text }, env) {
   const to = env.resolve(path, env.from);
   if (to && isImage(to)) return image(env.fileUrl(to), baseName(to), text, { class: sub.split('#').includes('invert') && 'invert' });
   const label = `${path}${sub ? `#${sub}` : ''}`;
-  if (to && isNote(to)) return `<span${attrs({ class: 'embed', 'data-embed': to, 'data-sub': sub })}>${esc(label)}</span>`;
+  if (to && (isNote(to) || isBase(to))) return `<span${attrs({ class: 'embed', 'data-embed': to, 'data-sub': sub })}>${esc(label)}</span>`;
   if (to && typeOf(to)) {
     const { text: name, width, height } = sized(text);
     return `<span${attrs({ class: 'embed', 'data-embed': to, 'data-sub': sub, 'data-width': width, 'data-height': height })}>${esc(name || path)}</span>`;
@@ -352,7 +354,7 @@ function withFootnotes(md, tokens, env) {
   if (!numbers.size) return html;
   // A footnote can use another one: the loop reaches those that it adds.
   for (const text of numbers.keys()) visit(text);
-  const items = [...numbers].map(([text, n]) => `<li data-note-text="${n}">${md.renderer.render(text, md.options, env)} <a href="#" data-note-use="${n}" aria-label="Back to the text">↩</a></li>`);
+  const items = [...numbers].map(([text, n]) => `<li${attrs({ 'data-note-text': n })}>${md.renderer.render(text, md.options, env)} <a${attrs({ href: '#', 'data-note-use': n, 'aria-label': 'Back to the text' })}>↩</a></li>`);
   return `${html}<section class="footnotes" role="group" aria-label="Footnotes"><ol>${items.join('')}</ol></section>`;
 }
 
@@ -378,10 +380,14 @@ export function createMarkdown({ highlightCode = () => null } = {}) {
   md.core.ruler.push('footnotes', takeFootnotes);
 
   const { rules } = md.renderer;
+  md.renderer.renderAttrs = ({ attrs: all }) => (all ?? []).map(attr).join('');
   rules.comment = rules.block_id = () => '';
   rules.math = (tokens, i) => `<code class="math"${attrs({ 'data-display': tokens[i].meta.display && 'true' })}>${esc(tokens[i].content)}</code>`;
   rules.math_block = (tokens, i) => `<pre class="math"${attrs(placeOf(tokens[i]))}>${esc(tokens[i].content)}</pre>\n`;
-  rules.footnote_ref = (tokens, i) => `<sup><a href="#" data-note-ref="${tokens[i].meta.n}" aria-label="Footnote ${tokens[i].meta.n}">${tokens[i].meta.n}</a></sup>`;
+  rules.footnote_ref = (tokens, i) => {
+    const { n } = tokens[i].meta;
+    return `<sup><a${attrs({ href: '#', 'data-note-ref': n, 'aria-label': `Footnote ${n}` })}>${n}</a></sup>`;
+  };
   rules.tag = (tokens, i) => tagLink(tokens[i].content);
   rules.task_box = (tokens, i) => checkBox(tokens[i].content !== ' ');
   rules.wiki_link = (tokens, i, _, env) => `<a${attrs(linkAttrs(tokens[i].meta, env))}>${esc((tokens[i].meta.text || tokens[i].meta.inner).replaceAll('`', ''))}</a>`;
@@ -404,8 +410,8 @@ export function createMarkdown({ highlightCode = () => null } = {}) {
   rules.code_block = (tokens, i) => code(tokens[i], '');
   rules.fence = (tokens, i) => {
     const language = tokens[i].info.trim().split(/[\s{]/)[0].toLowerCase();
-    if (language !== 'mermaid') return code(tokens[i], language);
-    return `<pre class="mermaid"${attrs(placeOf(tokens[i]))}>${esc(tokens[i].content)}</pre>\n`;
+    if (!['mermaid', 'query', 'base'].includes(language)) return code(tokens[i], language);
+    return `<pre class="${language}"${attrs(placeOf(tokens[i]))}>${esc(tokens[i].content)}</pre>\n`;
   };
   const html = (tokens, env) => withFootnotes(md, tokens, env);
   return {

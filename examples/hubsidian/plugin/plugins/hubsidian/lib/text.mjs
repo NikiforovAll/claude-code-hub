@@ -9,6 +9,8 @@ export const isTag = (name) => /[^\d]/.test(name);
 export const BLOCK_ID = /(^|\s|\])\^([A-Za-z0-9-]{1,200})[ \t]*$/;
 
 export const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// A text as an expression, with any white space between its words.
+export const wordsPattern = (text) => text.split(/\s+/).map(escapeRegExp).join('\\s+');
 export const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 const MARKERS = /^\s*(?:>\s*|#{1,6}\s+|[-*+]\s+(?:\[.\]\s+)?|\d+[.)]\s+)+/;
@@ -32,3 +34,5 @@ export function bodyOf({ text, bodyLine }) {
   }
   return text.slice(at);
 }
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

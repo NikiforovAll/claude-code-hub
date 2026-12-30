@@ -1,0 +1,427 @@
+---
+title: Hubsidian
+description: A Kanban add-on that shows a folder of Obsidian notes beside a Claude Code session, so you can read what the agent writes and comment on it.
+---
+
+import Shot from '../../../../kit/Shot.astro';
+import Lightbox from '../../../../kit/Lightbox.astro';
+
+[Hubsidian](/claude-code-hub/extensions/hubsidian/) is an [add-on](/claude-code-hub/extensibility/add-ons/) that shows a folder of notes beside a Claude Code session. The agent writes the notes. You read them, follow the links, and comment on the text. The agent gets your comments and changes the notes.
+
+The notes are plain Markdown files, in the format of [Obsidian](https://obsidian.md), a popular app for notes. You do not need Obsidian. If you have it, the same folder opens there too. Hubsidian is a separate project: the makers of Obsidian did not make it and do not support it.
+
+Hubsidian is a viewer. It has no editor, and it never changes a file. To change a note, ask the agent, or use Obsidian or a text editor. The page shows the new text at once.
+
+Its source is in [`examples/hubsidian`](https://github.com/NikiforovAll/claude-code-hub/tree/main/examples/hubsidian) in the hub repository.
+
+<Shot src="shots/extensibility/hubsidian.webp" alt="Hubsidian with a note open: the list of notes on the left, and the note with its tags and properties, a diagram, a warning box, a task list and a table, with the outline on the right" width={2950} height={1752} />
+
+## Start
+
+### Install
+
+Run this in the session that needs the notes:
+
+```bash
+claude-code-hub ext install hubsidian --scope session
+```
+
+The first install asks for your consent, and a command that Claude runs has no terminal to ask on. Check the source, then add `--yes`. Or run it in your own terminal with `--session <id>`.
+
+For all sessions of one project, use `--scope project`. For every session, leave out `--scope`.
+
+Hubsidian is then a tab of the session. It also brings a skill that tells the agent how to write the notes. A session that was open before the install does not have the skill yet: run `/reload-plugins` in it.
+
+### Choose a vault
+
+A **vault** is a folder of notes. It has a folder with the name `.obsidian` in it, and this is how Hubsidian knows it from other folders.
+
+When no vault is set, the Hubsidian tab shows a list:
+
+- The vaults in the project folder, and up to two levels below it.
+- **Opened before**: vaults from other places that you had open in this project.
+
+If the whole project has a vault, it is at the top, under **The project’s vault**.
+
+<Shot src="shots/extensibility/hubsidian-vaults.webp" alt="The list of vaults in Hubsidian: the project’s vault at the top, two more vaults in the project folder, and the buttons Look again and Back to Release notes" width={1520} height={976} />
+
+Click one to open it. Your choice is for this session only. Other sessions keep their own vault.
+
+If there is no vault yet, ask the agent: “Make a vault for the notes of this project and show it in Hubsidian.”
+
+### Change or clear the vault
+
+Click the name of the vault, above the search box, and then **Choose another vault**. The list comes back. The notes stay where they are.
+
+- If only this session has a vault, **Choose another vault** also clears it. The list then shows each time, until you choose a vault.
+- If the whole project has a vault, the click changes nothing. Click another vault to use it in this session only. Click **The project’s vault** to follow the project again. **Back to** closes the list.
+
+### Set a vault for the whole project
+
+A vault can be set for one session or for the whole project. Hubsidian uses the first one it finds:
+
+1. The vault of the session.
+2. The vault of the project. Every session of the project without its own vault shows this one.
+3. No vault: the page shows the list.
+
+A click in the list never changes the vault of the project. To set or clear that one, right-click the Hubsidian tab and choose **Settings…**. The window shows both values and marks the one in use. You can also type or pick a folder there that is not in the list.
+
+### Keep the terminal in view
+
+Show the **Hubsidian** and **Terminal** tabs side by side in a [split](https://nikiforovall.blog/claude-code-kanban/guides/panes/#split-view).
+
+<Shot src="shots/extensibility/hubsidian-dock.webp" alt="Kanban with a Claude Code session in the embedded terminal on the left and Hubsidian on the right, with a note and its comments" width={3840} height={2060} />
+
+### Open a note in Obsidian
+
+Click **Open in Obsidian** at the top right. Obsidian opens only the vaults it knows. For a new one, Hubsidian tells you what to do: in Obsidian, choose “Open folder as vault” and pick the folder. You do this once.
+
+## Find your way
+
+### The list of notes
+
+The list on the left has two views:
+
+- **Notes** shows the notes under headers. The header is the folder of the note, or its `group` property.
+- **Tags** shows every tag, with the number of notes that have it. Click a tag to see those notes.
+
+A note with the name `index.md` comes first. The notes it links to come next, in the same order, so the index is also the table of contents.
+
+**Outline** lists the headings of the open note. **Source** shows its Markdown text.
+
+### Search
+
+The search box looks in the names, the tags and the text of all notes. A note must have all the words. You can also type the first letters of the words in a name: `rc` finds “Release checklist”.
+
+| Type | To find notes |
+|---|---|
+| `card payment` | with both words |
+| `"card payment"` | with these words together |
+| `payment -refund` | with “payment” and without “refund” |
+| `tag:page` | with the tag `page`, or a tag inside it, such as `page/shop` |
+| `path:archive` | with “archive” in the folder or the file name |
+| `[status:open]` | with “open” in the property `status` |
+
+You can join them: `tag:page -[status:done] card`.
+
+### Keys
+
+| Key | What it does |
+|---|---|
+| `/` | Go to the search box |
+| `q` | Show or hide the list |
+| `e` | Show or hide the outline |
+| `s` | Show the Markdown source, or the note again |
+| `,` and `.` | Go back and forward |
+| Up and Down | Scroll the note, or move in the list |
+| `Esc` | Close what is open, or go back to the note |
+
+Click in the note first, so that the keys go to Hubsidian.
+
+## What a note can have
+
+You can paste each example into a note. The examples are about a made-up web shop.
+
+HTML works too, but in `style` only the color, background color, text alignment, bold, italic, underline, width and maximum width have an effect.
+
+### Links
+
+A link in `[[ ]]` goes to another note by its name. You do not write the folder or `.md`. After `#` comes a heading, and after `|` the text to show.
+
+```md
+Read the [[Release checklist]] first.
+The steps are in [[Release checklist#Before the release]].
+We sell [[Cart page|from the cart]].
+```
+
+A link to a note that does not exist looks different, so you see what is still missing.
+
+Below each note you find **Linked from**: the notes that link to this one. Use it to see where a decision is used. **Links to** has the links of the note itself, and **Mentioned without a link** has the notes that only write its name.
+
+### Embeds
+
+An embed shows another file inside the note. Write `!` before the link. The text stays in one place, and each note that embeds it is up to date.
+
+```md
+![[Release checklist#Before the release]]
+```
+
+This also works for pictures, sound, video and PDF files. A number sets the width of a picture: `![[cart.png|300]]`.
+
+### Properties
+
+Properties are facts about the note, such as its status or a date. They are lines of `name: value` at the top of the file, between two lines of `---`. You choose the names. Hubsidian shows them above the text, the search finds them, and [Bases](#bases) make tables of them.
+
+`Cart page.md`:
+
+```md
+---
+description: What the customer sees before the payment
+status: open
+priority: 1
+due: 2026-03-10
+tags: [page/shop]
+---
+
+The cart shows each product with its price.
+```
+
+A value can be text, a number, a list, a date, `true` or `false`, or a link such as `"[[Release checklist]]"`. Write quotes around a link.
+
+### Tags
+
+A tag puts a note in a group that does not depend on its folder. Write it in the property `tags`, or with `#` in the text. A `/` makes a tag inside a tag.
+
+```md
+This needs a check by the team. #question #payment/card
+```
+
+Click a tag to see all notes that have it.
+
+### Searches in a note
+
+A `query` block is a saved search. It shows the notes that match now, so a page such as “Open questions” is never out of date.
+
+````md
+```query
+tag:question -[status:done]
+```
+````
+
+It takes everything in the table under [Search](#search), and shows up to 50 notes.
+
+### Callouts
+
+A callout is a colored box for text that the reader must not miss. The word in `[! ]` sets the kind, such as `note`, `tip`, `warning`, `question` or `example`. A `-` after it makes a box that starts closed.
+
+```md
+> [!warning] Do not release on a Friday
+> Nobody is there to help on Saturday.
+
+> [!note]- Why we have this rule
+> In January a release broke the payment page.
+```
+
+### Tasks
+
+A list with `[ ]` and `[x]` shows checkboxes. You cannot tick them in Hubsidian. Ask the agent to do it.
+
+```md
+- [x] Write the text of the page
+- [ ] Test the payment with a real card
+```
+
+### Diagrams
+
+A `mermaid` block draws a diagram from text, so the agent can change it like any other text. The [Mermaid docs](https://mermaid.js.org) list all kinds of diagrams.
+
+````md
+```mermaid
+flowchart LR
+  Cart --> Payment --> Receipt
+```
+````
+
+### Math
+
+Write a formula in LaTeX, the usual language for math. `$` puts it in the line, and `$$` on its own line.
+
+```md
+The discount is $d = 0.1 \cdot p$ for a price $p$.
+
+$$
+total = \sum_{i=1}^{n} p_i \cdot q_i
+$$
+```
+
+## Bases
+
+A **base** is a table of your notes. Each row is a file of the vault, and each column is a property. Use it to see many notes at once: all open tasks, or all decisions by date.
+
+A base is a file with the ending `.base`. It does not hold the data. It holds only the question: which notes, which columns, in which order. The values come from the notes each time. To change a value in the table, change the note. If you delete the `.base` file, you lose no note.
+
+<Shot src="shots/extensibility/hubsidian-base.webp" alt="Hubsidian with the file Decisions.base open: a table of six decisions with the reason, area, status and date of each, sorted by date, and a second view for the open ones" width={2950} height={1752} />
+
+### Your first base
+
+A base needs notes with properties. Take `Cart page.md` from [Properties](#properties), and add two more:
+
+`Payment page.md`:
+
+```md
+---
+description: Card and bank payment
+status: open
+priority: 2
+due: 2026-03-02
+tags: [page/shop]
+---
+```
+
+`Help page.md`:
+
+```md
+---
+description: Questions and answers
+status: done
+priority: 3
+due: 2026-02-20
+tags: [page]
+---
+```
+
+Then make a file next to them. `Pages.base`:
+
+```yaml
+filters:
+  and:
+    - file.hasTag("page")
+views:
+  - type: table
+    name: Open
+    filters: status != "done"
+    order:
+      - file.name
+      - priority
+      - due
+    sort:
+      - property: due
+        direction: ASC
+  - type: table
+    name: All pages
+    order:
+      - file.name
+      - status
+      - description
+```
+
+Open `Pages.base` in the list. The table **Open** has two rows, and `Payment page` is first, because its date is earlier. A button above the table changes to the view **All pages**, which has three rows.
+
+### The parts of a base
+
+**`filters`** picks the files. Without a filter, the table has every file of the vault, also pictures. The filter at the top is for all views. A view can have its own, and a file must then pass both.
+
+One condition is one line. For more than one, make a group:
+
+- `and`: all conditions are true.
+- `or`: at least one is true.
+- `not`: none is true.
+
+A group can hold another group:
+
+```yaml
+filters:
+  and:
+    - file.hasTag("page")
+    - or:
+        - priority == 1
+        - due < "2026-03-01"
+```
+
+These conditions are the ones you need most:
+
+| Condition | The files |
+|---|---|
+| `status == "open"` | where the property is exactly this text |
+| `priority <= 2` | with a number up to 2. Also `<`, `>`, `>=`, `!=` |
+| `due < today()` | with a date before today |
+| `due < today() + "7d"` | with a date earlier than 7 days from now, also in the past |
+| `file.hasTag("page")` | with this tag, or a tag inside it |
+| `file.inFolder("Archive")` | in this folder |
+| `file.hasLink("Release checklist")` | that link to this note |
+| `file.mtime > now() - "2d"` | changed in the last two days |
+| `description.contains("payment")` | with this text in the property |
+| `status.isEmpty()` | without a value |
+
+Put text in quotes, but not numbers. Upper and lower case are different here: `"Open"` does not find `open`. To turn a condition round, write `!` before it and single quotes around the line: `'!file.hasTag("page")'`.
+
+**`order`** lists the columns, from left to right. Write the name of a property, or a fact about the file: `file.name`, `file.folder`, `file.tags`, `file.ctime` (created), `file.mtime` (changed), `file.size`, `file.backlinks`.
+
+**`sort`** sets the order of the rows. `ASC` is from small to large, or from old to new. `DESC` is the other way. With two properties, the second one decides when the first is equal. You can also click the name of a column: once for up, twice for down, and a third time for the order of the file. A click changes only what you see.
+
+**`views`** are tables of the same files. Each one has its own name, filter, columns and order. `limit: 10` in a view shows only the first 10 rows.
+
+To give a column a better name, add this at the top level of the file:
+
+```yaml
+properties:
+  due:
+    displayName: Ready by
+```
+
+### A base in a note
+
+You can put a table in the text of a note, in two ways. Embed the file, with the view after `#`:
+
+```md
+![[Pages.base]]
+
+![[Pages.base#All pages]]
+```
+
+Or write the base in the note, as a `base` block. Use this for a table that only one note needs:
+
+````md
+```base
+filters: file.hasTag("page") && status != "done"
+views:
+  - type: table
+    name: Open
+    order:
+      - file.name
+      - priority
+      - due
+    sort:
+      - property: due
+        direction: ASC
+```
+````
+
+### When something is wrong
+
+If Hubsidian does not know a part of a base, a message says which one. It does not show a wrong table. An empty table means that no file passes the filters. Check the names of the properties first.
+
+## Comment on the notes
+
+Use comments to tell the agent what to change, without a description of where it is.
+
+1. Select text in the note, and click **Comment**.
+2. Write what you want. You can add more comments to the note.
+3. To send this comment only, click its **Send**, or press `Ctrl+Enter` (`⌘+Enter` on macOS) while you write in it. Your other comments stay unsent.
+4. To send all comments on the open note, use the button at the bottom right, such as **Send all 3**. `Ctrl+Enter` does the same when you are not in a comment. Press `Escape` to leave one.
+
+<Shot src="shots/extensibility/hubsidian-comments.webp" alt="Hubsidian with two comments on a note: one is not sent yet, and the agent replied to the other one. The words that they are about are marked in the text" width={2950} height={1752} />
+
+Each send is one prompt for the session. It has every comment in that send, with the note, the heading and the text you selected. If it lands in the terminal without being sent, press `Enter` there.
+
+For a comment on the whole note, open **Comments** and click **Comment on this note**.
+
+The agent answers on each comment. **Done** means that it needs nothing from you: it made the change, or tells you something. **Replied** means that it needs your answer. Click **Answer** to go on. **Waiting** means that no session took the comment yet: click **Try again**. Comments stay on the board, and are never written into the notes.
+
+The list shows the comments on the open note, and on the notes that it embeds. Below it, **On other notes** names each note that has a comment to send or a reply to answer. Click a note to open it at that comment. A note that was renamed or deleted is there too, so you can still read its comments.
+
+The tab in Kanban shows how many comments need you, such as **Hubsidian (2)**. It counts the replies that wait for your answer and the comments that you wrote but did not send, on all notes and in all vaults of the session. An answer that you started counts together with its reply, as one. Unsent text stays in your browser for 30 days after your last change. Only the number goes to Kanban, not the text.
+
+When a sent comment needs nothing more, click **Resolve**. You can do this at any time, also when the agent replied. The comment leaves the list and the number on the tab. The agent gets no message about it, and the note does not change. **Resolve all done** does it for every done comment on the open note. To see these comments again, open **Resolved** below the list. There you can:
+
+- Click **Reopen** to put a comment on the list again. If the agent still waits for your answer to it, it counts on the tab again.
+- Click **Delete forever**, and click it again to confirm. This removes the comment, the agent's results and your answers from Kanban. You cannot undo it. A comment that no session took yet is then never sent.
+- Click **Delete all** to delete every resolved comment on the open note. It also asks for a second click.
+
+A delete does not take back what the session already got, and the prompt in its conversation stays. If the agent sends a result for a deleted comment later, Hubsidian does not show it.
+
+**Try again** sends everything that was in that send, also comments that you resolved and comments on other notes, but not the deleted ones. The text beside the button tells you when there are some. If you resolved all of them, there is nothing to try again.
+
+## What does not work
+
+- You cannot edit, make or rename notes in Hubsidian, or tick tasks.
+- Bases show only as tables. Formulas, groups, summaries and the cards, list and map views give a message.
+- There is no graph of the notes, and no preview when you point at a link.
+- Canvas files, and videos or pages from other sites, show as a link.
+- Plugins, themes and CSS snippets of Obsidian are not loaded. A `dataview` block shows as code.
+- The search does not know `OR`, `( )` or regular expressions.
+- A vault on a network share does not open.
+
+[SYNTAX.md](https://github.com/NikiforovAll/claude-code-hub/blob/main/examples/hubsidian/SYNTAX.md) has the full list of Obsidian's syntax, with what works and what does not.
+
+<Lightbox />

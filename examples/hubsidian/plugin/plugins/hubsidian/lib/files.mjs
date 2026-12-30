@@ -5,26 +5,51 @@ import { isNote } from './links.mjs';
 import { decode, parseNote } from './note.mjs';
 import { createIndex } from './vault.mjs';
 
-const MAX_NOTE = 20 * 1024 * 1024;
+const MB = 1024 * 1024;
+const MAX_NOTE = 20 * MB;
 const READS = 48;
 const WHY = { EACCES: 'no permission', EPERM: 'no permission or in use', EBUSY: 'in use by another program', ENOENT: 'gone', EISDIR: 'a folder' };
-export const isHidden = (name) => name.split('/').some((part) => part.startsWith('.'));
+export const isHidden = (name) => name.split(/[\\/]/).some((part) => part.startsWith('.'));
 
-const isInside = (base, file) => {
-  const relative = path.relative(base, file);
-  return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+export const isInside = (base, file, lib = path) => {
+  const relative = lib.relative(base, file);
+  return relative !== '' && relative !== '..' && !relative.startsWith(`..${lib.sep}`) && !lib.isAbsolute(relative);
 };
+
+// Windows signs in to a server when it follows a link to it, so a vault must not send us there. A WSL folder is on this computer.
+export const isNetwork = (file) => /^\\\\(?!wsl(\$|\.localhost)\\)/i.test(file);
+
+// Follows the links in `name` below `base` one by one. Null for one that leads to the network.
+export async function follow(base, name) {
+  let at = base;
+  const rest = path.normalize(name).split(path.sep).filter(Boolean);
+  for (let links = 0; rest.length; ) {
+    const next = path.join(at, rest.shift());
+    const target = await fs.promises.readlink(next).catch(() => null);
+    if (target === null) {
+      at = next;
+      continue;
+    }
+    const to = path.resolve(at, target);
+    if (++links > 40 || isNetwork(to)) return null;
+    at = path.parse(to).root;
+    rest.unshift(...to.slice(at.length).split(path.sep).filter(Boolean));
+  }
+  return at;
+}
 
 // The real path of a file in the vault, or null when it is hidden, gone or outside.
 export async function fileIn(root, name) {
-  if (!name || name.includes('\0') || isHidden(name.replaceAll('\\', '/'))) return null;
-  const [base, file] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(path.join(root, name)).catch(() => null)]);
-  return file && isInside(base, file) ? file : null;
+  // On Windows a colon in a name opens another stream of the file.
+  if (!name || name.includes('\0') || isHidden(name) || (path.sep === '\\' && name.includes(':'))) return null;
+  const base = await fs.promises.realpath(root);
+  const found = await follow(base, name);
+  const file = found && (await fs.promises.realpath(found).catch(() => null));
+  return file && isInside(base, file) && !isHidden(path.relative(base, file)) ? file : null;
 }
 
 // Every file of the vault as a path with `/`. A link to a file counts when the file is in the vault, a link to a folder never does.
 export async function walk(root, below = '') {
-  const real = await fs.promises.realpath(root);
   const found = [];
   const visit = async (dir) => {
     let entries;
@@ -41,8 +66,8 @@ export async function walk(root, below = '') {
       if (entry.isDirectory()) folders.push(name);
       else if (entry.isFile()) found.push(name);
       else if (entry.isSymbolicLink()) {
-        const target = await fs.promises.realpath(path.join(root, name)).catch(() => null);
-        if (target && isInside(real, target) && (await fs.promises.stat(target)).isFile()) found.push(name);
+        const target = await fileIn(root, name);
+        if (target && (await fs.promises.stat(target)).isFile()) found.push(name);
       }
     }
     await Promise.all(folders.map(visit));
@@ -51,20 +76,29 @@ export async function walk(root, below = '') {
   return found;
 }
 
-const broken = (name, error, stat) => ({ ...parseNote(name, ''), error, text: '', mtime: stat?.mtimeMs ?? 0 });
+const timesOf = (stat) => ({ size: stat?.size ?? 0, ctime: stat?.birthtimeMs || (stat?.ctimeMs ?? 0), mtime: stat?.mtimeMs ?? 0 });
 
-// `name` must come from `walk` or have passed `fileIn`.
-export async function readNote(root, name) {
+// `name` must come from `walk` or have passed `fileIn`. Gives {text, error, code, stat}.
+export async function readText(root, name, max = MAX_NOTE) {
   const file = path.join(root, name);
   let stat;
   try {
     stat = await fs.promises.stat(file);
-    if (stat.size > MAX_NOTE) return broken(name, `The note is larger than ${MAX_NOTE / 1024 / 1024} MB`, stat);
+    if (stat.size > max) return { text: '', error: `The file is larger than ${max / MB} MB`, stat };
     const text = decode(await fs.promises.readFile(file));
-    if (text === null) return broken(name, 'The file is not text', stat);
-    return { ...parseNote(name, text), error: null, text, mtime: stat.mtimeMs };
+    return { text: text ?? '', error: text === null ? 'The file is not text' : null, stat };
   } catch (e) {
-    return { ...broken(name, `The file cannot be read: ${WHY[e.code] ?? e.code ?? e.message}`, stat), code: e.code };
+    return { text: '', error: `The file cannot be read: ${WHY[e.code] ?? e.code ?? e.message}`, stat, code: e.code };
+  }
+}
+
+export async function readNote(root, name) {
+  const { text, error, code, stat } = await readText(root, name);
+  const more = { error, text, ...timesOf(stat), ...(code && { code }) };
+  try {
+    return { ...parseNote(name, text), ...more };
+  } catch {
+    return { ...parseNote(name, ''), ...more, error: 'The note cannot be read' };
   }
 }
 
@@ -79,6 +113,13 @@ export async function forEach(list, run) {
 }
 
 export const readInto = (index, root, names) => forEach(names.filter(isNote), async (name) => index.set(name, await readNote(root, name)));
+
+// The size and the times of the files that are not notes, for those not read yet.
+export const readStats = (index, root) => forEach([...index.files].filter((name) => !isNote(name) && !index.stats.has(name)), async (name) => {
+  const file = await fileIn(root, name);
+  const stat = file && (await fs.promises.stat(file).catch(() => null));
+  index.stats.set(name, stat ? timesOf(stat) : {});
+});
 
 export async function readVault(root) {
   const index = createIndex();

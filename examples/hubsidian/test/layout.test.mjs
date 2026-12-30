@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { memoryOf, read, write } from '../app/storage.mjs';
+import { memoryOf, openedIn, read, rememberOpened, write } from '../app/storage.mjs';
 import { createTrail } from '../app/trail.mjs';
-import { treeOf } from '../app/tree.mjs';
+import { tagsOf, treeOf } from '../app/tree.mjs';
+import { groupVaults } from '../app/vault-path.mjs';
 
 const note = (path) => ({ path, name: path });
 const shape = ({ name, notes, groups }) => [name, notes.map((n) => n.path), groups.map(shape)];
@@ -17,6 +18,11 @@ test('folders are nested in the order of the list, and a group from a property i
   assert.deepEqual(shape(top), ['', ['index.md'], [['Specs', ['Specs/c.md', 'd.md'], [['API', [], [['v2', ['Specs/API/v2/a.md'], []]]]]], ['CI/CD', ['b.md'], []]]]);
   assert.deepEqual(around.get('Specs/API/v2/a.md'), ['Specs', 'Specs/API', 'Specs/API/v2']);
   assert.deepEqual([around.get('index.md'), around.get('b.md'), nodes.get('Specs/API').depth], [[], ['CI/CD'], 2]);
+});
+
+test('tags are nested, and a note counts once for each', () => {
+  const shape = (nodes) => nodes.map(({ path, count, inner }) => [path, count, ...shape(inner)]);
+  assert.deepEqual(shape(tagsOf([{ tags: ['work/api', 'Work/ui', 'work'] }, { tags: ['WORK/API', 'b//c'] }, { tags: [] }])), [['b', 1, ['b/c', 1]], ['work', 2, ['work/api', 2], ['work/ui', 1]]]);
 });
 
 test('odd group names do not break the tree', () => {
@@ -72,6 +78,29 @@ test('the page remembers 50 vaults, and forgets the oldest', (t) => {
   assert.equal(Object.keys(store).length, 50);
   assert.deepEqual(memoryOf('v0').read(), { note: 'a.md', list: false, at: 1041 });
   assert.deepEqual([memoryOf('v1').read(), memoryOf('v2').read(), memoryOf('v3').read().note], [{}, {}, 'a.md']);
+});
+
+test('a project remembers its own vaults, the newest first', () => {
+  const store = fakeStorage();
+  useStorage(() => store);
+  for (const name of ['C:\\a', 'C:\\b', 'c:/A/']) rememberOpened('C:\\p', name);
+  assert.deepEqual(openedIn('c:/P/'), ['c:/A/', 'C:\\b']);
+  assert.deepEqual([openedIn('C:\\q'), openedIn('')], [[], []]);
+  rememberOpened('', 'C:\\a');
+  for (let i = 0; i < 12; i++) rememberOpened('C:\\p', `C:\\v${i}`);
+  assert.deepEqual([openedIn('C:\\p').length, openedIn('C:\\p')[0], Object.keys(store).length], [10, 'C:\\v11', 1]);
+});
+
+test('the list of vaults has each one once, and that of the project in no other group', () => {
+  const found = [{ path: 'C:\\p\\a', inside: 'a' }, { path: 'C:\\p\\b', inside: 'b' }];
+  const opened = ['c:/p/B/', 'C:\\x', 'C:\\y', 'C:\\z'];
+  const groups = (shared) => {
+    const { found: f, opened: o } = groupVaults({ found, opened, shared, max: 2 });
+    return [f.map(({ inside }) => inside), o];
+  };
+  assert.deepEqual(groups(''), [['a', 'b'], ['C:\\x', 'C:\\y']]);
+  assert.deepEqual(groups('c:/P/a/'), [['b'], ['C:\\x', 'C:\\y']]);
+  assert.deepEqual(groups('c:/x'), [['a', 'b'], ['C:\\y', 'C:\\z']]);
 });
 
 test('storage that is full or off does not throw', () => {
