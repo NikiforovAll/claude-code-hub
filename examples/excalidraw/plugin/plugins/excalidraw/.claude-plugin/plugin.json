@@ -1,0 +1,6 @@
+{
+  "name": "excalidraw",
+  "version": "0.1.0",
+  "description": "Draw diagrams that the user corrects on a canvas beside the session",
+  "author": { "name": "NikiforovAll" }
+}

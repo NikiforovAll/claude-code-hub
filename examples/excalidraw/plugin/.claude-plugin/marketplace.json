@@ -1,0 +1,6 @@
+{
+  "name": "claude-code-hub-excalidraw",
+  "description": "The skill and the commands of the Excalidraw add-on",
+  "owner": { "name": "NikiforovAll" },
+  "plugins": [{ "name": "excalidraw", "source": "./plugins/excalidraw", "description": "Draw diagrams that the user corrects on a canvas beside the session" }]
+}

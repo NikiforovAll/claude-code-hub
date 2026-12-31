@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excalidraw</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/excalidraw.css">
+<link rel="stylesheet" href="app/style.css">
+<link rel="modulepreload" href="vendor/entry.js">
+<script src="app/cck-addon.js" defer></script>
+<script src="app/host.js" defer></script>
+<script src="app/main.mjs" type="module"></script>
+</head>
+<body>
+<aside id="side" aria-label="Drawings">
+  <div id="top"><h1>Drawings</h1><button id="open" class="tool" title="Open a drawing of the project, or from a path">Open…</button><button id="new" class="tool" hidden>New</button></div>
+  <form id="name" hidden><input aria-label="Name of the new drawing" spellcheck="false" autocomplete="off" maxlength="500"><p class="muted" role="status"></p></form>
+  <nav id="list" aria-label="Drawings"></nav>
+</aside>
+<header id="bar">
+  <button id="menu" class="tool" aria-label="Drawings" aria-controls="side" title="Show or hide the drawings"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+  <b id="title"></b>
+  <span id="state" class="muted" role="status"></span>
+</header>
+<main id="main">
+  <div id="editor"></div>
+  <div id="agent" aria-hidden="true"><div id="cursor"><svg viewBox="0 0 24 24"><path d="M4 3l6.5 17 2.7-7.3L20.5 10z"/></svg><span>Claude</span></div></div>
+  <div id="message" hidden><p></p><p class="muted"></p><button class="btn" hidden></button></div>
+</main>
+<dialog id="link" aria-labelledby="link-title">
+  <h2 id="link-title">Open this address?</h2>
+  <p><code></code></p>
+  <form method="dialog"><button class="btn" value="">Cancel</button><button class="btn main" value="open">Open</button></form>
+</dialog>
+<dialog id="find" aria-label="Open a drawing">
+  <input role="combobox" aria-label="Find a drawing, or paste a full path" aria-controls="found" aria-expanded="true" aria-autocomplete="list" placeholder="Find a drawing, or paste a full path" spellcheck="false" autocomplete="off">
+  <ul id="found" role="listbox" aria-label="Drawings of the project"></ul>
+  <div><p class="muted" role="status"></p><form method="dialog"><button class="btn">Cancel</button></form></div>
+</dialog>
+<template id="icon-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg></template>
+<template id="icon-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg></template>
+<template id="icon-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></template>
+</body>
+</html>

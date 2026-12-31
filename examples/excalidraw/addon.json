@@ -1,0 +1,46 @@
+{
+  "manifest": 1,
+  "kind": "addon",
+  "id": "excalidraw",
+  "title": "Excalidraw",
+  "icon": "icon.svg",
+  "url": "http://localhost:4174/?session={sessionId}&project={project}&folder={folder}",
+  "settings": [
+    { "key": "folder", "type": "text", "label": "Folder for new drawings", "default": "drawings", "help": "A folder in the project, or a full path. The list in the tab can have drawings from any folder.", "scopes": ["session", "project", "global"] }
+  ],
+  "place": "pane",
+  "run": "node server.mjs",
+  "requires": { "hub": "1.50.0", "node": "22.0.0", "apps": ["kanban"] },
+  "listing": {
+    "tagline": "Draw with the agent beside a session",
+    "description": "A Kanban add-on. The agent draws a diagram and you correct it on an Excalidraw canvas beside the session. Both work on the same .excalidraw file, and a change of one does not lose the change of the other. It works offline.",
+    "tags": ["drawing", "diagram", "excalidraw", "session"],
+    "author": "NikiforovAll",
+    "license": "MIT"
+  },
+  "plugin": { "marketplace": "plugin", "name": "excalidraw" },
+  "agent": "An Excalidraw canvas that you and the user change at the same time. The tab follows the .excalidraw files, and saves the user's changes in them. It has a list of drawings for this session and one of them is open. Commands: `node plugin/plugins/excalidraw/scripts/excalidraw.mjs` in this add-on's folder (`cwd` in `addon list --json`); without arguments it prints the help. It draws, makes an outline or a picture, and puts drawings on the list. Send no data yourself. Read the outline before a change: the user can have changed the drawing.",
+  "contract": {
+    "version": 1,
+    "data": {
+      "type": "object",
+      "description": "The list of drawings. The add-on writes it.",
+      "required": ["drawings"],
+      "additionalProperties": false,
+      "properties": {
+        "drawings": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "additionalProperties": false,
+            "properties": { "path": { "type": "string", "maxLength": 1000 }, "isNew": { "type": "boolean" } }
+          }
+        },
+        "open": { "type": ["string", "null"], "maxLength": 1000 }
+      }
+    },
+    "actions": { "send": { "description": "What the user sends about a drawing" } }
+  }
+}

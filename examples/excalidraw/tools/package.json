@@ -1,0 +1,12 @@
+{
+  "name": "excalidraw-addon-vendor",
+  "private": true,
+  "description": "The packages that build-vendor.mjs bundles into ../vendor",
+  "type": "module",
+  "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
