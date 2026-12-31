@@ -139,6 +139,12 @@ describe('add-on picker', () => {
       assert.equal((await p.list({ dir: DIR, wait: true })).registry, 'ready');
     });
 
+    it('takes the description of an add-on that no extension installed from the board', async () => {
+      rows = [boardRow('a1', 'mine', { here: 'a1', sessions: 1, tagline: 'Read the notes' }), boardRow('a2', 'other', { sessions: 1 })];
+      const { addons } = await picker().list({ dir: DIR, session: S1, wait: true });
+      assert.deepEqual(addons.filter((a) => a.group === 'sessions').map((a) => a.tagline), ['Read the notes', null]);
+    });
+
     it('gives the state for the session and what it can do next', async () => {
       installed('review', { entry: { scope: 'session' } });
       installed('daily');

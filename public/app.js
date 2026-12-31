@@ -2475,9 +2475,15 @@ function projectButton(text, primary, run) {
   return btn;
 }
 
+const REMOVE_FROM = {
+  session: 'Remove from this session',
+  project: 'Remove from this project',
+  global: 'Remove from every session',
+};
+
 function offButton(scope) {
-  const btn = addonButton('Take off', false, 'del');
-  btn.title = `Off ${{ global: 'every session', project: `every session of the project ${palette.addons.project?.path}`, session: 'this session' }[scope]}`;
+  const btn = addonButton(REMOVE_FROM[scope], false, 'del');
+  if (scope === 'project') btn.title = `Every session of the project ${palette.addons.project.path}`;
   return btn;
 }
 
@@ -2716,11 +2722,11 @@ function offShared(row) {
   const from = ofProject ? `the project ${project.name}` : 'every session';
   return confirmedOp({
     row,
-    ok: ofProject ? 'Take off this project' : 'Take off every session',
+    ok: REMOVE_FROM[row.state],
     asking: `Checking ${row.name}…`,
-    doing: `Taking ${row.name} off ${from}…`,
-    failTitle: `Could not take off ${row.name}`,
-    done: () => `${row.name} is off ${from}.`,
+    doing: `Removing ${row.name} from ${from}…`,
+    failTitle: `Could not remove ${row.name}`,
+    done: () => `Removed ${row.name} from ${from}.`,
     request: (confirm) => {
       const q = new URLSearchParams({ ...(ofProject && { session }), ...(confirm && { confirm: '1' }) });
       return sendJson('DELETE', `/api/addons/${encodeURIComponent(row.shared ?? row.open)}?${q}`);
@@ -2729,7 +2735,7 @@ function offShared(row) {
       el(
         'div',
         '',
-        `Take ${row.name} off? It goes from every session${ofProject ? ' of this project' : ''}, not only from this one.`,
+        `Remove ${row.name}? It goes from every session${ofProject ? ' of this project' : ''}, not only from this one.`,
       ),
       ...(ofProject ? [el('div', 'addon-source', `Project: ${project.path}`)] : []),
       el(
@@ -3086,8 +3092,7 @@ const PALETTE_MODES = {
         palette.addons.session && (row.state !== 'none' ? 'Enter open' : row.canSession && 'Enter add to this session'),
         row.canProject && `Shift+Enter project ${palette.addons.project.name}`,
         row.state !== 'global' && 'Ctrl+Enter every session',
-        row.state !== 'none' &&
-          `Delete off ${{ global: 'every session', project: 'this project', session: 'this session' }[row.state]}`,
+        row.state !== 'none' && `Delete ${REMOVE_FROM[row.state].toLowerCase()}`,
         row.installed && `${row.state === 'none' ? '' : 'Shift+'}Delete uninstall`,
         restart,
       ]
