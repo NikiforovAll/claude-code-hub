@@ -6,12 +6,16 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { fontLicense, fromFont, fromPackage, fromRepository } from './licenses.mjs';
 
 const here = import.meta.dirname;
 const vendor = path.join(here, '../vendor');
 const temp = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'excalidraw-vendor-'));
 const FONT_HOST = '`https://esm.sh/${';
 const LOCALE = /^(?!en-)[a-z]{2,3}-[A-Za-z]{2,4}-[A-Z0-9]+(-[A-Z0-9]+)?\.js$|^percentages-/;
+const LICENSES = 'licenses/THIRD-PARTY.txt';
+const BETWEEN = `\n${'-'.repeat(80)}\n\n`;
+const NO_TEXT = 'The package and its repository have no license text.';
 const ENTRY = `
 import React from 'react';
 export { React };
@@ -65,21 +69,44 @@ function useOwnFonts(out) {
   if (found !== 1) throw new Error(`Expected the esm.sh font address once, found it ${found} times`);
 }
 
-function writeLicenses(metafile, out) {
+// The texts in the repo by their first line, so a repository that is gone later takes no text away.
+function savedLicenses() {
+  const file = path.join(vendor, LICENSES);
+  const parts = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(BETWEEN) : [];
+  const entries = parts.map((part) => [part.slice(0, part.indexOf('\n')), part.slice(part.indexOf('\n')).trim()]);
+  return new Map(entries.filter(([, text]) => text !== NO_TEXT));
+}
+
+async function writeLicenses(metafile, out) {
   const packages = new Map();
   for (const input of Object.keys(metafile.inputs)) {
     const [, dir, name] = /^(.*node_modules\/((?:@[^/]+\/)?[^/]+))\//.exec(input) ?? [];
     if (dir) packages.set(dir, name);
   }
-  const parts = [...packages].sort((a, b) => a[1].localeCompare(b[1])).map(([dir, name]) => {
-    const root = path.join(temp, dir);
-    const { version, license } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    const file = fs.readdirSync(root).find((f) => /^licen[cs]e/i.test(f) && fs.statSync(path.join(root, f)).isFile());
-    const text = file ? fs.readFileSync(path.join(root, file), 'utf8').trim() : 'The package has no license file.';
-    return `${name} ${version} (${license ?? 'see the text'})\n\n${text.replaceAll('\r\n', '\n')}\n`;
-  });
+  const texts = savedLicenses();
+  const sorted = [...packages].sort((a, b) => a[1].localeCompare(b[1]));
+  const parts = await Promise.all(
+    sorted.map(async ([dir, name]) => {
+      const root = path.join(temp, dir);
+      const { version, license } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+      const title = `${name} ${version} (${license ?? 'see the text'})`;
+      const own = fromPackage(root);
+      if (!own && !texts.has(title)) texts.set(title, fromRepository(name, version));
+      const text = own ?? (await texts.get(title));
+      if (!text) console.warn(`No license text: ${title}`);
+      return `${title}\n\n${text ?? NO_TEXT}\n`;
+    }),
+  );
+  const fonts = await Promise.all(
+    fs.readdirSync(path.join(out, 'fonts')).map(async (family) => {
+      const license = fontLicense(family);
+      if (!license) return console.warn(`No license text: font ${family}`);
+      const title = `Font ${family} (${license})`;
+      return `${title}\n\n${texts.get(title) ?? (await fromFont(family))}\n`;
+    }),
+  );
   fs.mkdirSync(path.join(out, 'licenses'));
-  fs.writeFileSync(path.join(out, 'licenses/THIRD-PARTY.txt'), parts.join(`\n${'-'.repeat(80)}\n\n`));
+  fs.writeFileSync(path.join(out, LICENSES), [...parts, ...fonts.filter(Boolean)].join(BETWEEN));
   return packages.size;
 }
 
@@ -145,7 +172,7 @@ try {
   const dist = path.join(temp, 'node_modules/@excalidraw/excalidraw/dist/prod');
   fs.copyFileSync(path.join(dist, 'index.css'), path.join(out, 'excalidraw.css'));
   fs.cpSync(path.join(dist, 'fonts'), path.join(out, 'fonts'), { recursive: true, filter: (from) => path.basename(from) !== 'Xiaolai' });
-  writeReadme(metafile, out, writeLicenses(metafile, out));
+  writeReadme(metafile, out, await writeLicenses(metafile, out));
   fs.rmSync(vendor, { recursive: true, force: true });
   fs.cpSync(out, vendor, { recursive: true });
 } finally {
