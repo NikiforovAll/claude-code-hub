@@ -15,6 +15,27 @@
     "tagline": "Draw with the agent beside a session",
     "description": "A Kanban add-on. The agent draws a diagram and you correct it on an Excalidraw canvas beside the session. Both work on the same .excalidraw file, and a change of one does not lose the change of the other. It works offline.",
     "tags": ["drawing", "diagram", "excalidraw", "session"],
+    "screenshots": [
+      {
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/excalidraw.webp",
+        "alt": "The Excalidraw tab with a diagram of how a card gets its data: boxes and arrows, a decision, a sketch of the card and a note, with the list of three drawings on the left",
+        "title": "The drawings of the session",
+        "caption": "The full Excalidraw canvas, with a list of the drawings that belong to this session.",
+        "card": true
+      },
+      {
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/excalidraw-agent.webp",
+        "alt": "The agent adds shapes to the open drawing: the canvas has a soft orange glow at its edge, and a cursor with the name Claude is at the last shape",
+        "title": "Watch the agent draw",
+        "caption": "Shapes appear one after the other at the Claude cursor. You can draw at the same time."
+      },
+      {
+        "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/excalidraw-dock.webp",
+        "alt": "A Kanban session with the terminal on the left and the Excalidraw canvas on the right, where the agent has added a note",
+        "title": "Beside the terminal",
+        "caption": "Talk to the agent on one side and change the drawing on the other."
+      }
+    ],
     "author": "NikiforovAll",
     "license": "MIT"
   },
