@@ -2365,7 +2365,6 @@ function addonNote() {
 
 const addonQuery = () => paletteView().typed.toLowerCase();
 
-const ADDON_GROUPS = ['registry', 'installed', 'sessions'];
 const isHubRow = (row) => row.group === 'hub';
 
 function hubKind(row) {
@@ -2373,14 +2372,21 @@ function hubKind(row) {
   return row.skills && kind !== 'skill' ? `${kind} + skills` : kind;
 }
 
-// In each group, a match in the name or id comes before one in the tagline or kind only.
+// What the session or the hub has now, then what is installed, then what is used elsewhere, then the rest.
+function addonRank(row) {
+  if (isHubRow(row)) return row.installed ? 0 : 1;
+  if (row.state !== 'none') return 0;
+  if (row.installed) return 1;
+  return row.group === 'sessions' ? 2 : 3;
+}
+
+// A match in the name or id comes before one in the tagline or kind only.
 function addonRows(q) {
   const view = palette.addons;
-  const rows = [...(view?.rows ?? []), ...(palette.addonsOnly ? [] : (view?.hub ?? []))];
   const byName = (r) => subseq(r.name.toLowerCase(), q) || r.ref.includes(q);
   const byText = (r) => r.tagline?.toLowerCase().includes(q) || (isHubRow(r) && hubKind(r).includes(q));
-  return [...ADDON_GROUPS, 'hub'].flatMap((group) => {
-    const own = rows.filter((r) => r.group === group);
+  return [view?.rows ?? [], palette.addonsOnly ? [] : (view?.hub ?? [])].flatMap((rows) => {
+    const own = rows.toSorted((a, b) => addonRank(a) - addonRank(b));
     return [...own.filter(byName), ...own.filter((r) => !byName(r) && byText(r))];
   });
 }
