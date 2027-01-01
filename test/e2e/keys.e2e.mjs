@@ -330,6 +330,7 @@ describe('add-on list of the launcher', () => {
   const step = () => page.locator('.addon-step').count();
 
   it('asks before a first install, Escape goes back, and Enter confirms', async () => {
+    await page.keyboard.type('review');
     assert.equal(await page.locator('#palette-for').textContent(), 'for notes');
     await page.keyboard.press('Enter');
     await waitFor(step, 'the confirm step');
@@ -345,6 +346,7 @@ describe('add-on list of the launcher', () => {
   });
 
   it('adds to every session with Ctrl+Enter, in the list and in the confirm step', async () => {
+    await page.keyboard.type('review');
     await page.keyboard.press('Control+Enter');
     await waitFor(step, 'the confirm step');
     await page.keyboard.press('Control+Enter');
@@ -353,6 +355,7 @@ describe('add-on list of the launcher', () => {
   });
 
   it('adds to the project with Shift+Enter, names it, and says why when it cannot', async () => {
+    await page.keyboard.type('review');
     const hint = () => page.locator('#palette-hint').textContent();
     const reload = (project) =>
       page.evaluate(async (p) => {

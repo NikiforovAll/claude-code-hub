@@ -12,6 +12,7 @@ const { writeConfigFile: writeJson } = require('../lib/hub-config');
 const { createHubExtensions } = require('../lib/hub-extensions');
 
 const S1 = '11111111-1111-4111-8111-111111111111';
+const ROOT = path.resolve('/x');
 const slashed = (p) => p.replaceAll('\\', '/');
 
 describe('registered folders', () => {
@@ -71,7 +72,7 @@ describe('registered folders', () => {
       const { addons: session } = await addons.list({ dir: configDir, session: S1, wait });
       return [...session, ...hub.list({ dir: configDir, list: found.list }).hub];
     };
-    const add = (more) => addons.add({ dir: configDir, ref: 'ext:review', scope: 'global', session: S1, set: { root: 'C:/x' }, ...more });
+    const add = (more) => addons.add({ dir: configDir, ref: 'ext:review', scope: 'global', session: S1, set: { root: ROOT }, ...more });
     return { catalog, hub, rows, add };
   }
   const brief = (rows) => rows.map((r) => [r.ref, r.name, r.local === true, r.installed]);
@@ -185,10 +186,10 @@ describe('registered folders', () => {
     addon(at('review'));
     ext('register', mine);
     answer = 'n';
-    assert.equal(ext('install', 'review', '--set', 'root=C:/x'), false);
+    assert.equal(ext('install', 'review', '--set', `root=${ROOT}`), false);
     assert.ok(text().includes(`review from ${at('review')}`));
     answer = 'y';
-    assert.equal(ext('install', 'review', '--set', 'root=C:/x'), true, text());
+    assert.equal(ext('install', 'review', '--set', `root=${ROOT}`), true, text());
     const [entry] = readConfig().addons;
     assert.deepEqual([entry.id, entry.source, entry.path], ['review', 'local', at('review')]);
     assert.equal(ext('install', 'other'), false);
@@ -290,7 +291,7 @@ describe('registered folders', () => {
 
     commands = [];
     await add({ confirm: ['first'], shown: again.shown });
-    assert.ok(commands.includes(`addon add --manifest ${path.join(mine, 'review')} --global --offline --set root=C:/x`), commands.join('\n'));
+    assert.ok(commands.includes(`addon add --manifest ${path.join(mine, 'review')} --global --offline --set root=${ROOT}`), commands.join('\n'));
     assert.ok(commands.includes('claude plugin install talk@m'));
     assert.deepEqual([readConfig().addons[0].source, readConfig().addons[0].path], ['local', at('review')]);
     assert.deepEqual(brief(await rows()), [['ext:review', 'Review', true, true]]);
