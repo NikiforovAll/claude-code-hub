@@ -12,7 +12,7 @@ import { setUpPanel, setUpRows } from './panel.mjs';
 import { countText, hitsHtml, mark, rowHtml, snippet } from './rows.mjs';
 import { memoryOf, read, rememberOpened, write } from './storage.mjs';
 import { createTrail } from './trail.mjs';
-import { tagsOf, treeOf } from './tree.mjs';
+import { notesIn, tagsOf, treeOf } from './tree.mjs';
 import { vaultId, vaultName } from './vault-path.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +28,9 @@ const TAB = `hubsidian-tab:${vaultId(root)}`;
 const MAX_PLACES = 200;
 const MAX_FOLDED = 200;
 const MAX_RECENT = 10;
+// As in the other tabs of the board.
+const LINE = 60;
+const HELD_MS = 150;
 
 const MESSAGES = {
   root: 'The vault must be a full path.',
@@ -47,6 +50,8 @@ let tags = [];
 let inTags = false;
 let insideOf = () => '';
 let open = null;
+// The note that Up and Down go to, until it is open.
+let aim = null;
 let note = null;
 let parts = new Set();
 let showAll = false;
@@ -94,13 +99,24 @@ function viewOf() {
   if (visited().length) return 'recent';
   return inTags && !query && !tag && !inSearch ? 'tags' : 'notes';
 }
+// What the search and the tag leave: the matches by name, which come first, and a test for the notes in the folders.
+function matches() {
+  const hits = found && new Map(found.results.map((r) => [r.path, r]));
+  const byName = (found?.results ?? []).filter((r) => r.byName).map((r) => rowsByPath.get(r.path)).filter((n) => n && hasTag(n));
+  return { hits, byName, inFolder: (n) => hasTag(n) && (!hits || hits.get(n.path)?.byName === false) };
+}
+// From the data, because the rows of a closed folder are not in the page.
+function pathsInOrder() {
+  const { byName, inFolder } = matches();
+  return [...byName, ...notesIn(tree.top).filter(inFolder)].map((n) => n.path);
+}
 const drawHint = () => ($('hint').hidden = !inSearch || parseQuery(query).length > 0);
 
 function drawList() {
   const terms = parseQuery(query);
   const words = marksOf(terms);
   const letters = lettersOf(terms);
-  const hits = found && new Map(found.results.map((r) => [r.path, r]));
+  const { hits, byName, inFolder } = matches();
   const view = viewOf();
   const filtered = !!hits || !!tag || view === 'recent';
   let count = 0;
@@ -116,14 +132,11 @@ function drawList() {
   };
   const sectionHtml = (level, title, inside) => `<section><div role="heading" aria-level="${level}">${title}</div>${inside}</section>`;
   // A list in its own order, not in folders.
-  const listHtml = (title, paths) => {
-    const inside = rowsHtml(paths.map((path) => rowsByPath.get(path)).filter((n) => n && hasTag(n)), { folder: true });
+  const listHtml = (title, notes) => {
+    const inside = rowsHtml(notes, { folder: true });
     return inside && sectionHtml(1, `<span class="folder">${title}</span>`, inside);
   };
-  insideOf = ({ notes, groups }) => {
-    const shown = notes.filter((n) => hasTag(n) && (!hits || hits.get(n.path)?.byName === false));
-    return rowsHtml(shown) + groups.map(groupHtml).join('');
-  };
+  insideOf = ({ notes, groups }) => rowsHtml(notes.filter(inFolder)) + groups.map(groupHtml).join('');
   const groupHtml = (group) => {
     const open = filtered || !folded.has(group.path);
     const inside = open ? insideOf(group) : '';
@@ -136,8 +149,8 @@ function drawList() {
   const top = nav.scrollTop;
   nav.classList.toggle('flat', filtered);
   if (view === 'tags') nav.innerHTML = tagRows(tags);
-  else if (view === 'recent') nav.innerHTML = listHtml('Recent', visited());
-  else nav.innerHTML = listHtml('By name', hits ? found.results.filter((r) => r.byName).map((r) => r.path) : []) + insideOf(tree.top);
+  else if (view === 'recent') nav.innerHTML = listHtml('Recent', visited().map((path) => rowsByPath.get(path)));
+  else nav.innerHTML = listHtml('By name', byName) + insideOf(tree.top);
   nav.scrollTop = top;
   drawHint();
   $('view').hidden = !tags.length;
@@ -151,26 +164,35 @@ function drawList() {
 }
 
 // Draws only what is inside the group, so the rest of the list keeps its place.
-function fold(button) {
+function setFold(button, closed) {
   const path = button.dataset.group;
-  const closed = isOpenGroup(button);
   if (closed) folded.add(path);
   else folded.delete(path);
   memory.change({ folded: [...folded].filter((p) => tree.nodes.has(p)).slice(-MAX_FOLDED) });
   button.setAttribute('aria-expanded', !closed);
   button.closest('section').querySelector('.inside').innerHTML = closed ? '' : insideOf(tree.nodes.get(path));
+}
+function fold(button) {
+  setFold(button, isOpenGroup(button));
   markRow({ scroll: false });
   rows.setStop(button);
+}
+function unfoldTo(path) {
+  for (const group of tree.around.get(path) ?? []) {
+    const button = folded.has(group) && folderOf(group);
+    if (button) setFold(button, false);
+  }
 }
 
 const isOpenGroup = (button) => button.getAttribute('aria-expanded') === 'true';
 const rowOf = (path) => $('list').querySelector(`[data-path="${CSS.escape(path)}"]`);
 const folderOf = (path) => $('list').querySelector(`[data-group="${CSS.escape(path)}"]`);
-// Marks the open note, or the closed group that it is in.
+// Marks the open note, or the one that Up and Down go to, or the closed group that it is in.
 function markRow({ scroll = true } = {}) {
   $('list').querySelector('[aria-current]')?.removeAttribute('aria-current');
-  const closed = tree.around.get(open)?.find((path) => folded.has(path));
-  const row = open && (rowOf(open) ?? (closed && folderOf(closed)));
+  const path = aim ?? open;
+  const closed = tree.around.get(path)?.find((group) => folded.has(group));
+  const row = path && (rowOf(path) ?? (closed && folderOf(closed)));
   row?.setAttribute('aria-current', 'page');
   rows.setStop(row || null);
   if (row && scroll) row.scrollIntoView({ block: 'nearest' });
@@ -313,14 +335,38 @@ function travel(step) {
   if (entry) navigate(entry.path, { entry });
 }
 
-// Goes to a note, or to a place in the open one. `entry` is the step of the trail to go to; without it this is a new step.
-async function navigate(path, { sub = '', line = 0, entry = null } = {}) {
+// Up and Down. A held key only moves the aim, and the note opens where the key stops. Its first press opens a note at once,
+// because nothing tells yet that the key will be held.
+let settling = 0;
+function walk(by, held) {
+  const paths = pathsInOrder();
+  const at = paths.indexOf(aim ?? open);
+  const to = paths[at < 0 ? 0 : at + by];
+  if (!to) return;
+  clearTimeout(settling);
+  aim = to;
+  if (!held) return navigate(to, { walking: true });
+  settling = setTimeout(() => navigate(to, { walking: true }), HELD_MS);
+  markRow();
+  drawWhere();
+}
+function stopWalk() {
+  clearTimeout(settling);
+  aim = null;
+  markRow();
+  if (open) drawWhere();
+}
+
+// Goes to a note, or to a place in the open one. `entry` is the step of the trail to go to; without it this is a new step,
+// and all notes of a walk are one.
+async function navigate(path, { sub = '', line = 0, entry = null, walking = false } = {}) {
   const here = path === open && !page.hidden;
+  if (aim && (here || !walking)) stopWalk();
   const to = here && note ? targetOf({ sub, line })?.line : 0;
   if (!here || (to && $('all') && to > Math.max(...elementsOf().keys()))) {
     const mine = { entry };
     going = mine;
-    await openNote(path, { sub, line, entry });
+    await openNote(path, { sub, line, entry, walking });
     if (going === mine) going = null;
     return;
   }
@@ -368,7 +414,7 @@ async function redraw(options) {
   if (open) return openNote(open, { keep: true, ...options });
 }
 // `keep` is for the same note again: the reader stays at the same place.
-async function show(path, { sub = '', line = 0, entry = null, keep = false, whole = false } = {}) {
+async function show(path, { sub = '', line = 0, entry = null, keep = false, whole = false, walking = false } = {}) {
   const turn = ++opening;
   const target = !!sub || line > 0;
   const back = entry ? entry.place : keep || target ? null : places.get(path);
@@ -384,7 +430,9 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
       built = asSource ? buildSource(next, { all }) : await buildNote(next, resolve, { all });
     } else built = { dom: buildFile(path, sub), parts: new Set([path]) };
   } catch (e) {
-    if (turn === opening) fail(e);
+    if (turn !== opening) return;
+    if (aim === path) stopWalk();
+    fail(e);
     return;
   }
   if (turn !== opening) return;
@@ -405,11 +453,13 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
   } else {
     leave();
     if (entry) trail.go(entry);
+    else if (walking) trail.walk(path);
     else if (trail.current?.path !== path || (open && target)) trail.push(path);
     recent = [path, ...(memory.read().recent ?? recent).filter((p) => p !== path)].slice(0, MAX_RECENT);
     memory.change({ note: path, recent });
   }
   open = path;
+  if (aim === path) aim = null;
   note = next;
   parts = built.parts;
   showAll = all;
@@ -429,15 +479,13 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
   else if (keep) restore(was);
   else main.scrollTop = 0;
   document.title = `${noteName(path)} – Hubsidian`;
-  const dir = dirName(path);
-  $('where').innerHTML = `${dir ? `<span>${esc(dir)}</span><i>/</i>` : ''}<b>${esc(noteName(path))}</b>`;
-  titleSeen.disconnect();
-  titleSeen.observe(page.querySelector('.name') ?? page);
+  drawWhere();
   $('obsidian').dataset.obsidian = path;
   $('obsidian').hidden = false;
   if (!keep) {
     $('backlinks').hidden = true;
     closeMentions();
+    if (walking) unfoldTo(path);
     markRow();
     listPanel.leave();
     if (target) goTo({ sub, line });
@@ -456,6 +504,15 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
 
 // The header names the note while its title is out of view.
 const titleSeen = new IntersectionObserver((entries) => $('where').classList.toggle('scrolled', !entries.at(-1).isIntersecting), { root: main });
+// The name of a note that Up and Down go to shows at once.
+function drawWhere() {
+  const path = aim ?? open;
+  const dir = dirName(path);
+  $('where').innerHTML = `${dir ? `<span>${esc(dir)}</span><i>/</i>` : ''}<b>${esc(noteName(path))}</b>`;
+  titleSeen.disconnect();
+  if (aim) $('where').classList.add('scrolled');
+  else titleSeen.observe(page.querySelector('.name') ?? page);
+}
 
 const headingAt = (path, line) => headings.get(path)?.findLast((h) => h.line <= line)?.text ?? '';
 
@@ -722,11 +779,18 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') escape();
   else if (e.key === 'Enter' && e.target.matches('.internal-link[data-path]')) e.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 });
-reader.addEventListener('keydown', (e) => {
-  const by = { ArrowDown: 40, ArrowUp: -40 }[e.key];
-  if (!by || e.ctrlKey || e.altKey || e.metaKey) return;
+// What scrolls or plays by itself keeps its keys. The Source view is the note itself.
+const OWN_KEYS = 'pre:not(.source), .table, .diagram, .math, audio, video';
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  const by = { j: LINE, k: -LINE }[e.key];
+  const inNote = e.target === document.body || (main.contains(e.target) && !e.target.closest(OWN_KEYS));
+  if (!inNote || !(step || by)) return;
   e.preventDefault();
-  main.scrollBy({ top: by });
+  if (by) return main.scrollBy({ top: by });
+  toNote();
+  walk(step, e.repeat);
 });
 // The back and forward buttons of a mouse.
 addEventListener('mouseup', (e) => {

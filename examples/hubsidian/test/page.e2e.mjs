@@ -530,3 +530,175 @@ test('a narrow page shows the first attributes, and a button shows the rest', as
   await frame.waitForFunction(() => [...document.querySelectorAll('.fact')].every((el) => el.checkVisibility()));
   assert.equal(await frame.isVisible('.more'), false);
 });
+
+// A vault of its own, open in a page of its own: a.md, Shop/b.md, Shop/Deep/c.md, Work/d.md, Work/e.md.
+const LONG = 'A line of text\n\n'.repeat(80);
+async function openWalk(t, { width = 1000 } = {}) {
+  const vault = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'hubsidian-walk-'));
+  for (const dir of ['.obsidian', 'Shop/Deep', 'Work']) fs.mkdirSync(path.join(vault, dir), { recursive: true });
+  const write = (name, text) => fs.writeFileSync(path.join(vault, name), text);
+  write('a.md', `${LONG}[[e]]\n`);
+  write('Shop/b.md', `word #pick\n\n${LONG}`);
+  write('Shop/Deep/c.md', LONG);
+  write('Work/d.md', `word #pick\n\n${LONG}`);
+  write('Work/e.md', `\`\`\`\ncode\n\`\`\`\n\n| x |\n|---|\n| y |\n\n${LONG}`);
+  const context = await browser.newContext({ viewport: { width, height: 800 } });
+  const tab = await context.newPage();
+  tab.setDefaultTimeout(5000);
+  t.after(async () => {
+    await context.close();
+    fs.rmSync(vault, { recursive: true, force: true });
+  });
+  const loads = [];
+  tab.on('request', (r) => r.url().includes('/api/note?') && loads.push(new URL(r.url()).searchParams.get('path')));
+  await tab.goto(`${new URL(frame.url()).origin}/?vault=${encodeURIComponent(vault)}`);
+  const isOpen = (name) => tab.waitForFunction((n) => document.querySelector('#note').dataset.note === n, name);
+  await isOpen('a.md');
+  await tab.waitForSelector('#list [data-group=Work]', { state: 'attached' });
+  return {
+    tab,
+    loads,
+    isOpen,
+    press: (key) => tab.keyboard.press(key),
+    async go(key, name) {
+      await tab.keyboard.press(key);
+      await isOpen(name);
+    },
+    marked: () => tab.$eval('#list [aria-current]', (el) => el.dataset.path ?? el.dataset.group),
+    top: () => tab.$eval('#main', (el) => el.scrollTop),
+    inNote: () => tab.evaluate(() => document.activeElement.matches('#main > input[readonly]')),
+  };
+}
+
+test('Up and Down walk the notes in the order of the list, also into closed folders', async (t) => {
+  const { tab, go, press, loads, marked, top, inNote } = await openWalk(t);
+  for (const name of ['Shop/Deep', 'Shop', 'Work']) await tab.click(`#list [data-group="${name}"]`);
+  await tab.click('#note p');
+  await go('ArrowDown', 'Shop/b.md');
+  assert.deepEqual([await marked(), await inNote()], ['Shop/b.md', true]);
+  assert.equal(await tab.getAttribute('#list [data-group="Shop/Deep"]', 'aria-expanded'), 'false');
+  await go('ArrowDown', 'Shop/Deep/c.md');
+  assert.equal(await marked(), 'Shop/Deep/c.md');
+  await press('PageDown');
+  assert.ok((await top()) > 300);
+  await go('ArrowDown', 'Work/d.md');
+  assert.equal(await top(), 0);
+  await go('ArrowDown', 'Work/e.md');
+  const before = loads.length;
+  await press('ArrowDown');
+  await tab.waitForTimeout(200);
+  assert.equal(loads.length, before);
+  for (const name of ['Work/d.md', 'Shop/Deep/c.md', 'Shop/b.md', 'a.md']) await go('ArrowUp', name);
+  await press('ArrowUp');
+  await tab.waitForTimeout(200);
+  assert.equal(await marked(), 'a.md');
+});
+
+test('j and k scroll by a line, and a code block and a table keep their keys', async (t) => {
+  const { tab, go, press, top, loads, inNote } = await openWalk(t);
+  await press('j');
+  await press('j');
+  await press('k');
+  assert.equal(await top(), 60);
+  await tab.click('#list [data-path="Work/e.md"]');
+  await tab.waitForSelector('#note .table');
+  const before = loads.length;
+  for (const own of ['pre', '.table']) {
+    await tab.focus(`#note ${own}`);
+    await press('ArrowUp');
+    assert.equal(await inNote(), false);
+  }
+  await tab.fill('#search', 'x');
+  await press('ArrowUp');
+  await tab.waitForTimeout(200);
+  assert.equal(loads.length, before);
+  await tab.fill('#search', '');
+  await tab.click('#source');
+  await tab.click('#note .source');
+  await go('ArrowUp', 'Work/d.md');
+});
+
+test('a held key loads only the note where it stops, and shows where it is', async (t) => {
+  const { tab, loads, isOpen, marked, press } = await openWalk(t);
+  await press('q');
+  loads.length = 0;
+  for (let i = 0; i < 4; i++) await tab.keyboard.down('ArrowDown');
+  assert.equal(await marked(), 'Work/e.md');
+  assert.equal(await tab.$eval('#where', (el) => el.innerText.split('/').at(-1).trim()), 'e');
+  await tab.keyboard.up('ArrowDown');
+  await isOpen('Work/e.md');
+  assert.deepEqual(loads, ['Shop/b.md', 'Work/e.md']);
+  await press(',');
+  await isOpen('a.md');
+});
+
+test('a held key that the user leaves for another note does not open its own', async (t) => {
+  const { tab, loads, isOpen, marked } = await openWalk(t);
+  for (let i = 0; i < 3; i++) await tab.keyboard.down('ArrowDown');
+  await tab.$eval('#list [data-path="Work/e.md"]', (el) => el.click());
+  await isOpen('Work/e.md');
+  await tab.waitForTimeout(300);
+  assert.equal(loads.includes('Shop/Deep/c.md') || loads.includes('Work/d.md'), false);
+  assert.equal(await marked(), 'Work/e.md');
+});
+
+test('a late answer for an earlier note does not replace the newer one', async (t) => {
+  const { tab, go, press, isOpen, marked } = await openWalk(t);
+  await tab.route(/api\/note\?.*b\.md/, async (route) => {
+    await new Promise((r) => setTimeout(r, 400));
+    await route.continue();
+  });
+  await press('ArrowDown');
+  await go('ArrowDown', 'Shop/Deep/c.md');
+  await tab.waitForTimeout(600);
+  assert.equal(await marked(), 'Shop/Deep/c.md');
+  await press('ArrowUp');
+  await press('ArrowDown');
+  await tab.waitForTimeout(600);
+  await isOpen('Shop/Deep/c.md');
+  assert.equal(await marked(), 'Shop/Deep/c.md');
+});
+
+test('with a search or a tag, Up and Down go through the matches', async (t) => {
+  const { tab, go, press, isOpen } = await openWalk(t);
+  await press('/');
+  await tab.keyboard.type('word');
+  await tab.waitForFunction(() => document.querySelectorAll('#list .row').length === 2);
+  await press('Enter');
+  await isOpen('Shop/b.md');
+  await go('ArrowDown', 'Work/d.md');
+  await go('ArrowUp', 'Shop/b.md');
+  await press('/');
+  await press('Escape');
+  await press('Escape');
+  await tab.click('#note .tag');
+  await tab.waitForSelector('#filter:not([hidden])');
+  await tab.click('#note p');
+  await go('ArrowDown', 'Work/d.md');
+});
+
+for (const width of [1000, 420]) {
+  test(`Back after a walk with the list hidden goes to its start, at ${width} px`, async (t) => {
+    const { tab, go, press, isOpen, top } = await openWalk(t, { width });
+    if (await tab.isVisible('#side')) await press('q');
+    await press('PageDown');
+    const place = await top();
+    for (const name of ['Shop/b.md', 'Shop/Deep/c.md', 'Work/d.md']) await go('ArrowDown', name);
+    assert.equal(await tab.isVisible('#side'), false);
+    await go(',', 'a.md');
+    assert.ok(Math.abs((await top()) - place) < 2);
+    await go('.', 'Work/d.md');
+    await go('ArrowDown', 'Work/e.md');
+    await go(',', 'Work/d.md');
+    await go(',', 'a.md');
+    await tab.click('#note a[data-path]');
+    await isOpen('Work/e.md');
+    await go('ArrowUp', 'Work/d.md');
+    await go('ArrowUp', 'Shop/Deep/c.md');
+    await go(',', 'Work/e.md');
+  });
+}
+
+test('the search box shows its key and keeps its name', async () => {
+  assert.deepEqual(await frame.$eval('#search', (el) => [el.placeholder, el.ariaLabel, el.getAttribute('aria-keyshortcuts')]), ['Search ( / )', 'Search the names and the text of the notes', '/']);
+});

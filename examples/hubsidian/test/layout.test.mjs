@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { memoryOf, openedIn, read, rememberOpened, write } from '../app/storage.mjs';
 import { createTrail } from '../app/trail.mjs';
-import { tagsOf, treeOf } from '../app/tree.mjs';
+import { notesIn, tagsOf, treeOf } from '../app/tree.mjs';
 import { groupVaults } from '../app/vault-path.mjs';
 
 const note = (path) => ({ path, name: path });
@@ -16,6 +16,7 @@ test('folders are nested in the order of the list, and a group from a property i
     { name: 'Specs', notes: [note('Specs/c.md'), note('d.md')] },
   ]);
   assert.deepEqual(shape(top), ['', ['index.md'], [['Specs', ['Specs/c.md', 'd.md'], [['API', [], [['v2', ['Specs/API/v2/a.md'], []]]]]], ['CI/CD', ['b.md'], []]]]);
+  assert.deepEqual(notesIn(top).map((n) => n.path), ['index.md', 'Specs/c.md', 'd.md', 'Specs/API/v2/a.md', 'b.md']);
   assert.deepEqual(around.get('Specs/API/v2/a.md'), ['Specs', 'Specs/API', 'Specs/API/v2']);
   assert.deepEqual([around.get('index.md'), around.get('b.md'), nodes.get('Specs/API').depth], [[], ['CI/CD'], 2]);
 });
@@ -47,6 +48,26 @@ test('the trail goes back and forward, and drops what was ahead after a new step
   for (let i = 0; i < 150; i++) again.push(`n${i}`);
   assert.equal(again.toJSON().list.length, 100);
   assert.equal(again.current.path, 'n149');
+});
+
+test('a walk is one step of the trail, until the user opens a note in another way', () => {
+  const trail = createTrail();
+  const all = () => true;
+  const paths = () => trail.toJSON().list.map(({ path }) => path);
+  trail.push('start');
+  for (const path of ['a', 'b', 'c']) trail.walk(path);
+  assert.deepEqual([paths(), trail.next(-1, all).path], [['start', 'c'], 'start']);
+  trail.push('link');
+  for (const path of ['d', 'e']) trail.walk(path);
+  assert.deepEqual(paths(), ['start', 'c', 'link', 'e']);
+
+  trail.go(trail.next(-1, all));
+  trail.go(trail.next(1, all));
+  trail.walk('f');
+  assert.deepEqual(paths(), ['start', 'c', 'link', 'e', 'f']);
+
+  trail.walk('e');
+  assert.deepEqual([paths(), trail.current.path, trail.next(1, all)], [['start', 'c', 'link', 'e'], 'e', null]);
 });
 
 function fakeStorage(full = false) {
