@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
+const { source } = require('./helpers/hub-keys');
 const { findConfigDirs, pluginsToInstall, setupStatus } = require('../lib/onboarding');
 
 describe('onboarding', () => {
@@ -52,7 +54,7 @@ describe('onboarding', () => {
     const a = path.join(home, 'a');
     const optional = { ...plugin, optional: true };
     const status = () => {
-      const s = setupStatus({ tray: {}, configDirs: [a], activeConfigDir: a, candidates: [], plugins: [optional] });
+      const s = setupStatus({ autostart: false, configDirs: [a], activeConfigDir: a, candidates: [], plugins: [optional] });
       return [s.pluginsDone, s.dirs[0].pending, s.dirs[0].offered, s.dirs[0].plugins[0].optional];
     };
     assert.deepEqual(status(), [true, false, true, true]);
@@ -65,11 +67,26 @@ describe('onboarding', () => {
     assert.deepEqual(status(), [true, false, false, true]);
   });
 
+  it('is finished with start at log on left off, and shows the choice only where it works', () => {
+    const ctx = { setupModal: { mode: 'setup' }, isInstalledApp: () => true };
+    vm.runInNewContext(`${source('setupSteps')}\n${source('neededSteps')}\nthis.steps = setupSteps; this.needed = neededSteps;`, ctx);
+    const steps = (supported, state) => {
+      ctx.autostart = state;
+      return ctx.steps({ autostart: supported, candidates: [], pluginsDone: true });
+    };
+    assert.equal(ctx.needed(steps(true, null)).every((st) => st.done), true, 'before the state is read');
+    const off = steps(true, { autostart: false });
+    assert.equal(off.find((st) => st.id === 'autostart').done, false);
+    assert.equal(ctx.needed(off).every((st) => st.done), true);
+    assert.equal(steps(true, { autostart: true }).find((st) => st.id === 'autostart').done, true);
+    assert.equal(steps(false, null).some((st) => st.id === 'autostart'), false);
+  });
+
   it('reports plugins done only when every dir is settled', () => {
     const a = path.join(home, 'a');
     const b = path.join(home, 'b');
     install(a, '1.0.0');
-    const base = { tray: { supported: false }, configDirs: [a, b], activeConfigDir: a, candidates: [], plugins: [plugin] };
+    const base = { autostart: false, configDirs: [a, b], activeConfigDir: a, candidates: [], plugins: [plugin] };
     const s = setupStatus(base);
     assert.equal(s.pluginsDone, false);
     assert.deepEqual(

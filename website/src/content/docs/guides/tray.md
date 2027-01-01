@@ -5,7 +5,17 @@ description: On Windows and macOS, run the hub in the background with an icon in
 
 On Windows, the hub can run in the background with no terminal window. An icon in the notification area shows whether the hub runs, and its menu starts, stops and opens the hub. You can also make the hub start when you log on.
 
-The tray is opt-in. Without the flags on this page, the hub runs as before: no icon, no registry entry, no copied files. The flags work on Windows and, as an experiment, on [macOS](#macos). On other systems they print an error and exit.
+The tray is opt-in. Until you turn it on in the hub settings or use the flags on this page, the hub runs as before: no icon, no registry entry, no copied files. It works on Windows and, as an experiment, on [macOS](#macos). On other systems the setting does not show, and the flags print an error and exit.
+
+## Turn it on in the hub
+
+Press <kbd>Ctrl+,</kbd> and set **Start when I log on** to **On**. The [setup checklist](/claude-code-hub/reference/configuration/#hub-settings) has the same choice. The tray icon appears at once and uses the hub that runs, and the hub starts each time you log on. To stop the hub, choose **Quit** in the icon's menu.
+
+**Off** removes the autostart entry. The icon stays until you choose **Quit**.
+
+The setting, the tray menu and the flags change the same entry, so they always agree. The tray starts the hub with its hub folder and port only. It does not use other flags of the hub that runs, such as `--pool-size`.
+
+If you started the hub with `npx`, the setting stays off and tells you to install the hub first, because npm can delete the files that the entry needs.
 
 ## Start the tray
 
@@ -85,7 +95,7 @@ Add `--hub-dir` to check the tray of another hub folder.
 
 ## Turn off autostart
 
-Untick **Start with Windows** in the tray menu, or run:
+Set **Start when I log on** to **Off** in the hub settings, untick **Start with Windows** in the tray menu, or run:
 
 ```bash
 claude-code-hub --no-autostart
@@ -105,7 +115,7 @@ This removes the registry entry only. A tray that runs keeps running until you c
 
 The tools restart with the hub, so they also load their new code.
 
-The tray runs from a copy in the hub folder, and only `--tray` or `--autostart` updates that copy. To use a new version of the tray itself, click **Quit**, then run `--tray` again. If a tray already runs, the new one exits, and the old tray stays until you quit it or log on again.
+The tray runs from a copy in the hub folder, and only `--tray`, `--autostart` or turning on **Start when I log on** updates that copy. To use a new version of the tray itself, click **Quit**, then run `--tray` again. If a tray already runs, the new one exits, and the old tray stays until you quit it or log on again.
 
 If the hub files that the tray points to are gone, for example because npm cleared its cache, the tray starts the same hub version with `npx` and shows a notice.
 

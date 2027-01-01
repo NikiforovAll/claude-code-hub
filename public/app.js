@@ -3238,6 +3238,7 @@ async function openSettings() {
     settingsModal.error = err.message;
   }
   if (settingsModal.open) renderSettings();
+  if (settingsModal.data?.autostart) loadAutostart();
   settingsModal.dirValues = await dirValues;
   if (settingsModal.open) renderSettings();
 }
@@ -3359,6 +3360,74 @@ function animationsRow(s) {
   return settingRow('Animations', seg, why ?? help ?? followsSystem);
 }
 
+// The last /api/settings/autostart answer, null until it is read. `unread` says why there is none, and
+// `saving` is the value on its way.
+let autostart = null;
+
+async function loadAutostart() {
+  let state;
+  try {
+    state = await sendJson('GET', '/api/settings/autostart');
+  } catch (err) {
+    state = { unread: `The hub could not read it: ${err.message}` };
+  }
+  if (autostart?.saving === undefined) setAutostartState(state);
+}
+
+// The start of the tray takes seconds, so this does not wait in `saveInModal`'s queue.
+async function saveAutostart(on) {
+  const before = autostart;
+  const modal = setupModal.open ? setupModal : settingsModal;
+  modal.error = null;
+  setAutostartState({ ...before, saving: on });
+  let state;
+  try {
+    state = await sendJson('POST', '/api/settings/autostart', { on });
+  } catch (err) {
+    modal.error = err.message;
+    state = err.data?.autostart ?? before;
+  }
+  setAutostartState(state);
+}
+
+// A redraw on another settings page could drop the text in a field there.
+function setAutostartState(state) {
+  autostart = state;
+  if (setupModal.open && setupModal.data) renderSetup();
+  if (!settingsModal.open) return;
+  if (settingsModal.section === 'general') renderSettings();
+  else renderSettingsStatus();
+}
+
+// The control and its help, for the settings and the setup checklist. Its buttons stay enabled during a
+// save, so the focus stays on them.
+function autostartChoice() {
+  const state = autostart;
+  const saving = state?.saving;
+  const where = IS_MAC ? 'menu bar' : 'notification area';
+  const unread = state ? state.unread : 'Loading…';
+  const seg = segmented(
+    'Start when I log on',
+    BOOLEAN_CHOICES,
+    saving ?? state?.autostart,
+    (on) => saving === undefined && saveAutostart(on),
+    (on) => unread ?? (on && !state.autostart ? state.blocked : null),
+  );
+  seg.dataset.focus = 'autostart';
+  const on = `The hub starts when you log on, with an icon in the ${where}. To stop the hub, choose Quit in the icon's menu. Off keeps the icon until you quit it.`;
+  const off = `On adds an icon to the ${where} now, and starts the hub when you log on. Quit in the icon's menu stops the hub.`;
+  let help = unread ?? (state.autostart ? on : (state.blocked ?? off));
+  if (saving !== undefined) help = saving ? 'Starting the hub icon…' : 'Turning off…';
+  return { seg, help };
+}
+
+function autostartRow() {
+  const { seg, help } = autostartChoice();
+  const label = el('span', 'set-label', 'Start when I log on');
+  if (IS_MAC) label.append(el('span', 'key-tag', 'experimental'));
+  return settingRow(label, seg, help);
+}
+
 function notificationsRow() {
   const permission = window.Notification?.permission;
   const why = !permission
@@ -3434,7 +3503,9 @@ function renderSettings() {
   dirs.append(settingRow('Config dirs', manage));
 
   const hubSec = el('section', 'set-sec');
-  hubSec.append(el('h4', '', 'Hub'), animationsRow(s), notificationsRow());
+  hubSec.append(el('h4', '', 'Hub'));
+  if (s.autostart) hubSec.append(autostartRow());
+  hubSec.append(animationsRow(s), notificationsRow());
   if (s.voice) hubSec.append(voiceRow(s.voice));
   const setup = el('button', '', 'Open…');
   setup.type = 'button';
@@ -3444,7 +3515,7 @@ function renderSettings() {
     settingRow(
       'Setup checklist',
       setup,
-      'Install the app, start with the system, add config dirs and install plugins.',
+      'Install the app, start when you log on, add config dirs and install plugins.',
     ),
   );
   const updates = el('button', '', 'Check…');
@@ -3874,7 +3945,7 @@ const isInstalledApp = () => matchMedia('(display-mode: standalone)').matches ||
 const IS_SAFARI = /^((?!chrome|android|edg).)*safari/i.test(navigator.userAgent);
 
 // Every step is read from the machine each time, so a step done by hand shows as done. Only
-// finishing or skipping is saved.
+// finishing or skipping is saved. An optional step is a choice: it never counts as open.
 function setupSteps(s) {
   if (setupModal.mode === 'update')
     return [
@@ -3882,9 +3953,13 @@ function setupSteps(s) {
       { id: 'plugins', done: s.pluginsDone },
     ];
   const steps = [{ id: 'app', done: isInstalledApp() }];
-  if (s.tray.supported) steps.push({ id: 'tray', done: s.tray.autostart });
+  if (s.autostart) steps.push({ id: 'autostart', done: !!autostart?.autostart, optional: true });
   steps.push({ id: 'dirs', done: s.candidates.length === 0 }, { id: 'plugins', done: s.pluginsDone });
   return steps;
+}
+
+function neededSteps(steps) {
+  return steps.filter((st) => !st.optional);
 }
 
 async function maybeShowSetup() {
@@ -3894,7 +3969,7 @@ async function maybeShowSetup() {
   } catch {
     return;
   }
-  if (setupSteps(data).every((st) => st.done)) {
+  if (neededSteps(setupSteps(data)).every((st) => st.done)) {
     sendJson('POST', '/api/setup', { onboarding: 'done' }).catch(() => {});
     return;
   }
@@ -3914,6 +3989,7 @@ async function openSetup(data = null, mode = 'setup', update = null) {
   renderSetup();
   document.querySelector('#setup .setup-box').focus();
   const needUpdate = mode === 'update' && !update;
+  if (mode === 'setup') loadAutostart();
   if (data && !needUpdate) return;
   try {
     const [setup, info] = await Promise.all([
@@ -4002,13 +4078,9 @@ function installStep(step) {
   return { title: 'Install as an app', desc, action };
 }
 
-function trayStep(step, s) {
-  const where = IS_MAC ? 'menu bar' : 'notification area';
-  const desc = step.done
-    ? `Starts when you sign in. Tray icon: ${s.tray.running ? 'running' : 'not running'}.`
-    : `Adds an icon to the ${where} and starts the hub when you sign in.`;
-  const action = step.done ? null : setupButton('Turn on', 'tray', () => sendJson('POST', '/api/setup/tray'), true);
-  return { title: 'Autostart', tag: IS_MAC ? 'experimental' : null, desc, action };
+function autostartStep() {
+  const { seg, help } = autostartChoice();
+  return { title: 'Start when I log on', tag: IS_MAC ? 'optional, experimental' : 'optional', desc: help, action: seg };
 }
 
 function dirsStep(step, s) {
@@ -4115,7 +4187,13 @@ function pluginsStep(step, s) {
   };
 }
 
-const SETUP_STEP_VIEWS = { app: installStep, tray: trayStep, dirs: dirsStep, plugins: pluginsStep, hub: hubStep };
+const SETUP_STEP_VIEWS = {
+  app: installStep,
+  autostart: autostartStep,
+  dirs: dirsStep,
+  plugins: pluginsStep,
+  hub: hubStep,
+};
 
 const SETUP_MODES = {
   setup: {
@@ -4146,23 +4224,25 @@ function renderSetup() {
     return;
   }
   const steps = setupSteps(s);
-  const doneCount = steps.filter((st) => st.done).length;
-  const current = steps.find((st) => !st.done);
+  const needed = neededSteps(steps);
+  const doneCount = needed.filter((st) => st.done).length;
+  const current = needed.find((st) => !st.done);
   const meter = el('div', 'setup-meter');
   const lead = el('span', 'setup-lead');
-  lead.append(el('b', '', `${doneCount} of ${steps.length}`), ' done');
+  lead.append(el('b', '', `${doneCount} of ${needed.length}`), ' done');
   const bar = el('div', 'setup-progress');
   const fill = el('i', '');
-  fill.style.width = `${(doneCount / steps.length) * 100}%`;
+  fill.style.width = `${(doneCount / needed.length) * 100}%`;
   bar.append(fill);
   meter.append(lead, bar);
   const list = el('ol', 'setup-steps');
-  steps.forEach((st, i) => {
+  steps.forEach((st) => {
     const view = SETUP_STEP_VIEWS[st.id](st, s);
     const li = el('li', `setup-step${st.done ? ' done' : ''}${st === current ? ' current' : ''}`);
     const title = el('span', 'setup-title', view.title);
     if (view.tag) title.append(el('span', 'setup-tag', view.tag));
-    li.append(el('span', 'setup-mark', st.done ? '✓' : String(i + 1)), title, view.action ?? el('span', ''));
+    const mark = st.optional ? '–' : String(needed.indexOf(st) + 1);
+    li.append(el('span', 'setup-mark', st.done ? '✓' : mark), title, view.action ?? el('span', ''));
     li.append(el('span', 'setup-desc', view.desc));
     if (view.extra) li.append(view.extra);
     if (setupModal.output?.step === st.id) li.append(el('pre', 'setup-out', setupModal.output.text));
@@ -4171,7 +4251,7 @@ function renderSetup() {
   body.replaceChildren(meter, list);
 
   const status = setupModal.error ? el('span', 'set-error', setupModal.error) : el('span', 'set-keys', mode.status);
-  const allDone = doneCount === steps.length;
+  const allDone = doneCount === needed.length;
   const [endText, onEnd] = mode.end(allDone);
   const end = el('button', allDone ? 'primary' : '', endText);
   end.type = 'button';
@@ -4181,7 +4261,8 @@ function renderSetup() {
 
   if (focusKey) {
     const target = document.querySelector(`#setup [data-focus="${CSS.escape(focusKey)}"]:not(:disabled)`);
-    (target ?? document.querySelector('#setup .setup-box')).focus();
+    const focusable = target?.querySelector('[aria-checked="true"]:not(:disabled)') ?? target;
+    (focusable ?? document.querySelector('#setup .setup-box')).focus();
   }
 }
 
@@ -4190,7 +4271,17 @@ function bindSetup() {
   overlay.addEventListener('mousedown', (e) => {
     if (e.target === overlay) closeSetup();
   });
+  overlay.addEventListener('keydown', moveInGroup);
   matchMedia('(display-mode: standalone)').addEventListener('change', () => setupModal.open && renderSetup());
+}
+
+function moveInGroup(e) {
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[e.key];
+  const group = step && e.target.closest('[role="radiogroup"], [role="tablist"]');
+  if (!group || (group.getAttribute('role') === 'tablist') !== (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;
+  e.preventDefault();
+  const items = [...group.querySelectorAll('[role="radio"]:not(:disabled), [role="tab"]')];
+  items[items.indexOf(e.target) + step]?.click();
 }
 
 function bindSettings() {
@@ -4198,14 +4289,7 @@ function bindSettings() {
   overlay.addEventListener('mousedown', (e) => {
     if (e.target === overlay) closeSettings();
   });
-  overlay.addEventListener('keydown', (e) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[e.key];
-    const group = step && e.target.closest('[role="radiogroup"], [role="tablist"]');
-    if (!group || (group.getAttribute('role') === 'tablist') !== (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;
-    e.preventDefault();
-    const items = [...group.querySelectorAll('[role="radio"]:not(:disabled), [role="tab"]')];
-    items[items.indexOf(e.target) + step]?.click();
-  });
+  overlay.addEventListener('keydown', moveInGroup);
 }
 
 function renderPalette() {

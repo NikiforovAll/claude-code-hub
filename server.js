@@ -40,6 +40,7 @@ const { HUB_PLUGIN, claudeEnv } = require('./lib/install');
 const { pluginChecker } = require('./lib/plugin-status');
 const { readConfig, serializeConfig, writeConfigFile } = require('./lib/hub-config');
 const { assignPorts, chooseLegacyDir, cleanDirPorts } = require('./lib/dir-ports');
+const { autostartState, canAutostart, runTrayCommand, setAutostart } = require('./lib/tray');
 const { ONBOARDING, findConfigDirs, pluginsToInstall, setupStatus } = require('./lib/onboarding');
 const {
   appSettings,
@@ -116,14 +117,12 @@ const HUB_DIR = path.resolve(expandHome(getArg('hub-dir') || process.env.CLAUDE_
 const HUB_CONFIG_FILE = path.join(HUB_DIR, 'config.json');
 
 const TRAY_FLAG = ['--tray', '--autostart', '--no-autostart', '--tray-status'].find((f) => process.argv.includes(f));
+// HUB_PORT, not hubPort: a fallback port is for this run only, and the tray finds the running hub in hub.json.
+const TRAY_OPTS = { hubDir: HUB_DIR, port: HUB_PORT, defaultPort: DEFAULT_HUB_PORT, appId: getArg('app-id') };
 if (TRAY_FLAG) {
-  const { runTrayCommand } = require('./lib/tray');
   runTrayCommand({
+    ...TRAY_OPTS,
     flag: TRAY_FLAG,
-    hubDir: HUB_DIR,
-    port: HUB_PORT,
-    defaultPort: DEFAULT_HUB_PORT,
-    appId: getArg('app-id'),
     configDir: resolveHubConfig().config.activeConfigDir,
   }).then((ok) => process.exit(ok ? 0 : 1));
 }
@@ -1419,6 +1418,7 @@ function settingsView(saved) {
     configDirSwitch: configDirSwitch(hubConfig),
     animations: animations(hubConfig),
     voice: voice?.state() ?? null,
+    autostart: canAutostart(),
     poolSize: currentPoolSize(),
     poolSizeFlag: POOL_SIZE_FLAG !== null,
     maxPoolSize: MAX_POOL_SIZE,
@@ -1522,14 +1522,49 @@ app.post('/api/settings/dir', async (req, res) => {
   }
 });
 
+// Apart from GET /api/settings, so the modal opens without waiting for the system entry. The entry is the
+// only record: nothing goes to config.json, so the tray's menu and the flags always agree with the page.
+app.get('/api/settings/autostart', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await autostartState(TRAY_OPTS));
+});
+
+function exclusive(busyText) {
+  let busy = false;
+  return async (job) => {
+    if (busy) throw httpError(409, busyText);
+    busy = true;
+    try {
+      return await job();
+    } finally {
+      busy = false;
+    }
+  };
+}
+
+const withAutostartLock = exclusive('The last change to this setting is still running');
+
+app.post('/api/settings/autostart', async (req, res) => {
+  const on = req.body?.on;
+  if (typeof on !== 'boolean') {
+    res.status(400).json({ error: 'on must be a boolean' });
+    return;
+  }
+  try {
+    await withAutostartLock(() => setAutostart(on, TRAY_OPTS));
+    res.json(await autostartState(TRAY_OPTS));
+  } catch (err) {
+    res.status(err.status ?? 500).json({ error: err.message, autostart: await autostartState(TRAY_OPTS) });
+  }
+});
+
 // The setup checklist runs the same commands a user would type, in a child hub process: --install and
-// ext install call the claude CLI with execSync, and the tray flags start the tray and exit.
+// ext install call the claude CLI with execSync.
 const SETUP_PLUGINS = [
   { ...HUB_PLUGIN, name: 'Hub skill', args: ['--install'] },
   ...ENABLED_APPS.filter((a) => a.plugin).map((a) => ({ ...a.plugin, name: a.name, args: ['ext', 'install', a.id] })),
 ];
 const SETUP_TIMEOUT_MS = 120_000;
-let setupBusy = false;
 
 function runHub(args, env = process.env) {
   return new Promise((resolve) => {
@@ -1548,10 +1583,9 @@ function runHub(args, env = process.env) {
   });
 }
 
-async function currentSetup(dir = hubConfig.activeConfigDir) {
-  const { trayState } = require('./lib/tray');
+function currentSetup(dir = hubConfig.activeConfigDir) {
   return setupStatus({
-    tray: await trayState({ hubDir: HUB_DIR }),
+    autostart: canAutostart(),
     configDirs: hubConfig.configDirs,
     activeConfigDir: dir,
     candidates: findConfigDirs({ home: os.homedir(), known: hubConfig.configDirs, hubDir: HUB_DIR }),
@@ -1559,21 +1593,13 @@ async function currentSetup(dir = hubConfig.activeConfigDir) {
   });
 }
 
-async function withSetupLock(job) {
-  if (setupBusy) throw httpError(409, 'Another setup step or install is running');
-  setupBusy = true;
-  try {
-    return await job();
-  } finally {
-    setupBusy = false;
-  }
-}
+const withSetupLock = exclusive('Another setup step or install is running');
 
 async function setupJob(req, res, job) {
   try {
     await withSetupLock(async () => {
       const r = await job();
-      res.status(r.ok ? 200 : 500).json({ ...r, setup: await currentSetup(req.dir) });
+      res.status(r.ok ? 200 : 500).json({ ...r, setup: currentSetup(req.dir) });
     });
   } catch (err) {
     if (err.status !== 409) throw err;
@@ -1581,9 +1607,9 @@ async function setupJob(req, res, job) {
   }
 }
 
-app.get('/api/setup', async (req, res) => {
+app.get('/api/setup', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json(await currentSetup(req.dir));
+  res.json(currentSetup(req.dir));
 });
 
 app.post('/api/setup', (req, res) => {
@@ -1597,11 +1623,6 @@ app.post('/api/setup', (req, res) => {
   hubConfig.onboarding = value;
   writeHubConfig({ ...saved, onboarding: value });
   res.json({ onboarding: value });
-});
-
-app.post('/api/setup/tray', (req, res) => {
-  const appId = getArg('app-id');
-  setupJob(req, res, () => runHub(['--autostart', '--port', String(hubPort), ...(appId ? ['--app-id', appId] : [])]));
 });
 
 async function installPlugins(dir, which) {

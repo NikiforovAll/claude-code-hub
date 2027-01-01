@@ -31,12 +31,14 @@ The hub settings modal (`#settings`, `renderSettings`; `GET/POST /api/settings`,
 
 **Speech to text** (`voice.provider`), on the General page while voice is on, works the same way: see Providers in `docs/agents/voice.md`.
 
+**Start when I log on** (`autostartRow`), on the General page on Windows and macOS: `settingsView` says only whether the system can do it. The state comes from `GET /api/settings/autostart` after the first draw, on each open, because it starts a `reg` process. Turning it on waits for the tray, so `saveAutostart` stays out of the `saveInModal` queue. The settings and the checklist share one `autostart` state, and `autostartChoice` draws the control and its help for both. Mechanism: `docs/agents/tray.md`.
+
 ## Setup checklist
 
-The `#setup` overlay (`renderSetup`) opens on load while `onboarding` in `config.json` is unset and a step is not done, and from Settings → Setup checklist. `GET /api/setup` (`lib/onboarding.js`) reads every step from the machine on each call, so a step done by hand shows as done; only `POST /api/setup {onboarding: done | skipped}` is saved. With every step done on load, the page saves `done` and shows nothing. In each dir, `pending` leaves out a missing optional plugin and `offered` counts it: the checklist installs what is offered (`POST /api/setup/plugins` with `optional: true`), and the update window only what is pending.
+The `#setup` overlay (`renderSetup`) opens on load while `onboarding` in `config.json` is unset and a needed step is not done, and from Settings → Setup checklist. `GET /api/setup` (`lib/onboarding.js`) reads every step from the machine on each call, so a step done by hand shows as done; only `POST /api/setup {onboarding: done | skipped}` is saved. With every needed step done on load, the page saves `done` and shows nothing. An `optional` step has no number and does not count (`neededSteps`). In each dir, `pending` leaves out a missing optional plugin and `offered` counts it: the checklist installs what is offered (`POST /api/setup/plugins` with `optional: true`), and the update window only what is pending.
 
 - **Install as an app**: done when the page runs as `display-mode: standalone`. Chrome and Edge give a `beforeinstallprompt` event for the Install button; other browsers get text.
-- **Start with the system**: Windows and macOS only. `POST /api/setup/tray` runs `--autostart` in a child hub process; `trayState` in `lib/tray.js` checks it.
+- **Start when I log on**: optional, Windows and macOS only. The same choice and route as in the settings.
 - **Config dirs**: `findConfigDirs` lists `.claude*` folders in the home folder that have `settings.json` or `projects/` and that the hub does not list. Add uses `POST /api/config-dirs`.
 - **Plugins**: the hub plugin and each enabled app's plugin, for each listed dir. `POST /api/setup/plugins {dir}` runs `--install` or `ext install <id>` in a child hub process until none is `missing` or `mismatch`. A `disabled` plugin is the user's choice and counts as done. Nothing installs without a click.
 
