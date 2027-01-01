@@ -5,6 +5,15 @@ import path from 'node:path';
 const CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 export const STORE = path.join(CONFIG_DIR, 'hub-projects', 'projects.json');
 
+export function hasPlugin(name) {
+  try {
+    const { plugins } = JSON.parse(fs.readFileSync(path.join(CONFIG_DIR, 'plugins', 'installed_plugins.json'), 'utf8'));
+    return Object.entries(plugins).some(([id, installs]) => id.startsWith(`${name}@`) && installs.some((i) => i.scope === 'user'));
+  } catch {
+    return false;
+  }
+}
+
 export function readProjects() {
   let text;
   try {
@@ -106,7 +115,8 @@ export const slugOf = (name) =>
 
 export const notesOf = (p) => path.join(p.pad, 'project.md');
 
+// Kanban can still have a link to the manifest that the vault's folder had as a scratchpad.
 export const manifestOf = (p) => path.join(p.pad, 'scratchpad.json');
 
 export const leadText = (p) =>
-  `The user made this session the lead of the project "${p.name}". Its scratchpad: ${p.pad}, with project.md as the index. Load the hub-projects:lead-project skill before your first reply: it says how a lead works.`;
+  `The user made this session the lead of the project "${p.name}". Its vault: ${p.pad}, with project.md as the first page. Load the hub-projects:lead-project skill before your first reply: it says how a lead works.`;

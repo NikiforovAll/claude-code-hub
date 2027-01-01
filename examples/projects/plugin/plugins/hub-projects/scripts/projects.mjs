@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { folderOf, leadText, manifestOf, notesOf, readProjects, setLead, slugOf, titleOf, updateProject } from './store.mjs';
+import { folderOf, hasPlugin, leadText, manifestOf, notesOf, readProjects, setLead, slugOf, titleOf, updateProject } from './store.mjs';
 
 const fail = (message) => {
   console.error(message);
@@ -13,7 +13,7 @@ const session = process.env.CLAUDE_CODE_SESSION_ID || undefined;
 const projects = readProjects();
 const led = projects.find((p) => p.lead === session);
 
-// SCRATCH_CLI and CCK_CLI name a script to run with Node. Else the command on PATH, which on
+// HUB_CLI and CCK_CLI name a script to run with Node. Else the command on PATH, which on
 // Windows can be a .cmd shim that Node runs only through a shell.
 function run(command, script, args, env = process.env, timeout = 15_000) {
   const shell = process.platform === 'win32' && !script;
@@ -23,7 +23,8 @@ function run(command, script, args, env = process.env, timeout = 15_000) {
   try {
     return execFileSync(file, argv, { encoding: 'utf8', shell, env, timeout, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
-    const error = new Error(`${command} ${args.join(' ')}: ${String(e.stderr || e.message).trim()}`);
+    const output = String(e.stderr || e.stdout || e.message).trim();
+    const error = Object.assign(new Error(`${command} ${args.join(' ')}: ${output}`), { output });
     error.retry = e.code === 'ETIMEDOUT' || /Cannot reach cck server/.test(e.stderr);
     throw error;
   }
@@ -35,20 +36,19 @@ const viaNpx = !process.env.CCK_CLI && !onPath('claude-code-kanban');
 const kanbanAs = (env, ...args) =>
   viaNpx ? run('npx', undefined, ['--yes', 'claude-code-kanban', ...args], env, 60_000) : run('claude-code-kanban', process.env.CCK_CLI, args, env);
 const kanban = (...args) => kanbanAs(process.env, ...args);
-const scratch = (...args) => run('scratch', process.env.SCRATCH_CLI, args);
+// An install clones the extension and adds its plugin.
+const hub = (...args) => run('claude-code-hub', process.env.HUB_CLI, args, process.env, 100_000);
 
-function ensurePad(p) {
-  try {
-    if (!fs.existsSync(manifestOf(p))) {
-      scratch('new', path.basename(p.pad), '--dir', path.dirname(p.pad), '--id', session);
-      const manifest = JSON.parse(fs.readFileSync(manifestOf(p), 'utf8'));
-      fs.writeFileSync(manifestOf(p), `${JSON.stringify({ ...manifest, name: p.name }, null, 2)}\n`);
-    }
-    if (!fs.existsSync(notesOf(p))) fs.writeFileSync(notesOf(p), `# ${p.name}\n`);
-    const { files = [] } = JSON.parse(fs.readFileSync(manifestOf(p), 'utf8'));
-    if (!files.some((f) => f.path === 'project.md')) scratch('add', p.pad, 'project.md', '--title', p.name, '--desc', 'Index of the project: start here');
-  } catch (e) {
-    fail(`Could not create the scratchpad. A project needs the scratch CLI (npm install -g @nikiforovall/scratchpad). ${e.message}`);
+function ensureVault(p) {
+  const today = new Date().toLocaleDateString('sv');
+  const files = {
+    [path.join(p.pad, '.obsidian', 'app.json')]: '{}\n',
+    [notesOf(p)]: `---\ntype: project\ndescription: The first page, with what the project is and where it stands\nupdated: ${today}\n---\n\n# ${p.name}\n`,
+  };
+  for (const [file, text] of Object.entries(files)) {
+    if (fs.existsSync(file)) continue;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
   }
 }
 
@@ -64,11 +64,11 @@ function promote(given, takeOver) {
   const pad = path.join(folderOf(session), '_scratchpads', id, 'knowledge');
   const known = projects.find((x) => x.id === id);
   if (known && !led && !takeOver) {
-    if (known.lead) fail(`"${known.name}" already has a lead, session ${known.lead}. Its scratchpad is ${known.pad}. Ask the user, then add --take-over or give another name.`);
-    if (known.pad !== pad) fail(`"${known.name}" is a project in another folder, with the scratchpad ${known.pad}. Ask the user, then add --take-over to lead that one, or give another name.`);
+    if (known.lead) fail(`"${known.name}" already has a lead, session ${known.lead}. Its vault is ${known.pad}. Ask the user, then add --take-over or give another name.`);
+    if (known.pad !== pad) fail(`"${known.name}" is a project in another folder, with the vault ${known.pad}. Ask the user, then add --take-over to lead that one, or give another name.`);
   }
   const p = known ?? { id, name, pad };
-  ensurePad(p);
+  ensureVault(p);
   updateProject(id, (x) => {
     Object.assign(x, { name: p.name, pad: p.pad });
     setLead(x, session);
@@ -93,12 +93,28 @@ function workersOf(lead, placed) {
 // A session that left this project can lead another one now: its pin and workers belong to that project.
 const leadsOther = (p, id) => projects.some((x) => x.id !== p.id && x.lead === id);
 
+function showVault(p) {
+  const { session: own, project, global } = JSON.parse(kanban('addon', 'list', '--session', session, '--json'));
+  const addon = [...own, ...project, ...global].find((a) => a.key === 'hubsidian');
+  const vault = `vault=${p.pad}`;
+  if (addon) return kanban('addon', 'set', addon.id, vault, '--session', session);
+  const install = ['ext', 'install', 'hubsidian', '--scope', 'session', '--session', session, '--set'];
+  const missing = `this session has no Hubsidian to show the vault. To install it, run: claude-code-hub ${install.join(' ')} "${vault}"`;
+  // The hub asks only for its first install, so without this check a config dir would get the plugin with no question.
+  if (!hasPlugin('hubsidian')) throw new Error(missing);
+  try {
+    hub(...install, vault);
+  } catch (e) {
+    throw new Error(`${missing}\n${e.output ?? e.message}`);
+  }
+}
+
 const unmark = (p, id) => {
   for (const file of [manifestOf(p), notesOf(p)]) kanban('doc', 'unlink', file, '--session', id);
   if (!leadsOther(p, id)) kanban('session', 'pin', id, '--unpin');
 };
 
-// Pins the lead and links the pad and its index: a session with both links gets the crown.
+// Pins the lead and links the first page of its vault: a session with that link gets the crown.
 // Then it takes the place of the earlier leads: their group, when the user put them in one, and their workers.
 function board() {
   const p = led || fail('This session leads no project.');
@@ -115,7 +131,8 @@ function board() {
   const earlier = p.earlier ?? [];
   try {
     kanban('session', 'pin', session, '--sticky');
-    for (const file of [manifestOf(p), notesOf(p)]) kanban('doc', 'link', file, '--session', session);
+    kanban('doc', 'link', notesOf(p), '--session', session);
+    attempt(() => kanban('doc', 'unlink', manifestOf(p), '--session', session));
     const placed = earlier.length
       ? JSON.parse(kanban('group', 'list', '--all', '--json')).groups.flatMap((g) => g.members.filter((m) => m.type === 'session').map((m) => ({ ...m, group: g.id })))
       : [];
@@ -151,6 +168,7 @@ function board() {
   updateProject(p.id, (x) => {
     x.earlier = (x.earlier ?? []).filter((id) => again.has(id) || !earlier.includes(id));
   });
+  attempt(() => showVault(p));
   if (again.size) missed.push('Kanban did not answer in time. Run `board` again to finish.');
   console.log([`"${p.name}" is on the board, with this session as its lead.`, ...missed.map((m) => `Not done: ${m}`)].join('\n'));
 }
@@ -164,7 +182,7 @@ function demote() {
   } catch (e) {
     note = `\nThe board may still mark it as the lead. ${e.message}`;
   }
-  console.log(`This session no longer leads "${p.name}". Ignore the earlier lead instructions. The scratchpad stays in ${p.pad}, and its sessions stay where they are. To undo this, promote it again with the name "${p.name}".${note}`);
+  console.log(`This session no longer leads "${p.name}". Ignore the earlier lead instructions. The vault stays in ${p.pad}, and its sessions stay where they are. To undo this, promote it again with the name "${p.name}".${note}`);
 }
 
 if (cmd === 'promote') promote(rest.filter((a) => a !== '--take-over').join(' ').trim(), rest.includes('--take-over'));

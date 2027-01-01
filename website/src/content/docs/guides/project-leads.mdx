@@ -1,6 +1,6 @@
 ---
 title: Lead a project from one session
-description: Promote a Claude Code session to a project lead. It plans, keeps what the project knows in a scratchpad and gives the work to other sessions.
+description: Promote a Claude Code session to a project lead. It plans, keeps what the project knows in a vault and gives the work to other sessions.
 ---
 
 import Shot from '../../../kit/Shot.astro';
@@ -8,18 +8,17 @@ import Lightbox from '../../../kit/Lightbox.astro';
 
 A project often outlives one session. With the [Projects extension](/claude-code-hub/extensions/projects/), one session leads: it plans with you, writes down what the project knows and starts other sessions for the work. It stays the lead after `/compact` and a resume.
 
-<Shot src="shots/extensions/projects-board.webp" alt="Kanban with the Checkout redesign project open: a crown on the lead, two worker sessions under it, its tasks on the board and its scratchpad in a pane beside them" width={3600} height={2160} />
+<Shot src="shots/extensions/projects-board.webp" alt="Kanban with the Checkout redesign project open: a crown on the lead, two worker sessions under it, its tasks on the board and its vault in Hubsidian beside them" width={3600} height={2160} />
 
 ## Before you start
 
-You need the scratch CLI and the scratchpad plugin, because the lead keeps the project's knowledge in a [scratchpad](https://github.com/NikiforovAll/scratchpad):
+The lead keeps the project's knowledge in a vault, a folder of Markdown notes that Obsidian can open too. It writes the notes with the skill of the [Hubsidian extension](/claude-code-hub/extensions/hubsidian/), and you read and comment on them in its tab. Install it once for each Claude config dir, in the session that should lead. For later leads, the promotion adds the tab:
 
 ```bash
-npm install -g @nikiforovall/scratchpad
-claude plugin marketplace add NikiforovAll/scratchpad
+claude-code-hub ext install hubsidian --scope session
 ```
 
-Claude Code installs the scratchpad plugin together with the Projects plugin when it knows this marketplace. Without the marketplace, the Projects plugin does not load.
+Without Hubsidian, a lead still works: it keeps its notes as plain Markdown, and the promotion shows the install command.
 
 ## Install it
 
@@ -28,8 +27,6 @@ claude-code-hub ext install projects
 ```
 
 The command adds a Claude Code plugin with the skills, and a small mod that puts a crown on the lead in Kanban. It says what code runs and asks you first. Then restart the hub and start a new Claude Code session, or resume the one you want to promote.
-
-To read the scratchpad inside the hub, also install the [Scratchpads extension](/claude-code-hub/extensions/scratchpads/). Without it, the pane has a button that opens the scratchpad in its own window.
 
 ## Promote a session
 
@@ -41,7 +38,7 @@ In the session that should lead, type:
 
 The project gets the title of the session. To choose another name, add it: `/hub-projects:promote-to-project Checkout redesign`.
 
-The session makes a scratchpad in `_scratchpads/<project>/knowledge` of its folder, for example `_scratchpads/checkout-redesign/knowledge`, writes down what the conversation settled so far, and gets a crown and a sticky pin in Kanban. It asks you which running sessions already belong to the project.
+The session makes a vault in `_scratchpads/<project>/knowledge` of its folder, for example `_scratchpads/checkout-redesign/knowledge`, writes down what the conversation settled so far, and gets a crown and a sticky pin in Kanban. It asks you which running sessions already belong to the project.
 
 A session leads one project at a time. When the project has a lead already, the command says so, and you can let the new session take over.
 
@@ -53,11 +50,13 @@ A project is not a group. A worker can show under the lead, on its own in its fo
 
 ## What the project knows
 
-Click the crown. The lead's session opens with the project's scratchpad in a pane. To see the tasks beside it, split the pane with the button at its top right.
+Click the crown. The lead's session opens with the project's vault in Hubsidian, also when you read another vault there before. To see the tasks beside it, split the tab with the button at its top right.
 
-<Shot src="shots/extensions/projects-pad.webp" alt="The scratchpad of the project as a Kanban pane: files grouped as Page, Behind the page and Launch, and the Speed file with load test numbers, decisions and an open question" width={3600} height={2160} />
+<Shot src="shots/extensions/projects-pad.webp" alt="The vault of the project in Hubsidian: notes grouped as Page, Behind the page and Launch, and the Speed note with load test numbers, decisions and an open question" width={3600} height={2160} />
 
-The scratchpad is a folder with a `scratchpad.json` that names and groups its files. It has one fixed file, `project.md`: the index, with where the project stands and a link to each file. The lead chooses the other files to fit the project, tidies them when a piece of work is finished, and asks you before it splits, merges or renames them. Only the lead writes there. Workers send it what they find.
+The vault has one fixed note, `project.md`: the first page, with where the project stands and a link to each note. The lead chooses the other notes to fit the project, tidies them when a piece of work is finished, and asks you before it splits, merges or renames them. Only the lead writes there. Workers send it what they find.
+
+To check the notes, type `/hub-projects:lead-project audit` in the lead's session. The lead compares them with the code, git, the board and your conversation, shows what is old or missing in a table, and changes the notes after you agree.
 
 Working files, such as specs, drafts and reports, go next to the `knowledge` folder. To clean up, delete everything in the project's folder except `knowledge` and `archive`. The lead moves text to `archive` when it is not sure that the project still needs it, and tells you. Look through it before you delete it.
 
@@ -65,7 +64,7 @@ Working files, such as specs, drafts and reports, go next to the `knowledge` fol
 
 `/clear` starts a new session, and a new session is not the lead. The old session keeps the role, the crown and the workers. Resume it to go on.
 
-To lead the project from the new session, promote it with the name of the project and let it take over. It gets the scratchpad with everything the project knows, the crown and the pin. Workers move under it only when it is in a group, or when the old lead was in one. Without a group they still show under the old session, and go on as before.
+To lead the project from the new session, promote it with the name of the project and let it take over. It gets the vault with everything the project knows, the crown and the pin. Workers move under it only when it is in a group, or when the old lead was in one. Without a group they still show under the old session, and go on as before.
 
 ## Undo it
 
@@ -73,6 +72,10 @@ To lead the project from the new session, promote it with the name of the projec
 /hub-projects:promote-to-project --demote
 ```
 
-The session is a normal one again, without the crown and the pin. The scratchpad and the workers stay. Promote a session with the name of the project to go on with it.
+The session is a normal one again, without the crown and the pin. The vault, its Hubsidian tab and the workers stay. Promote a session with the name of the project to go on with it.
+
+## Move a project from a scratchpad
+
+A project from an older version of the extension keeps its knowledge in a scratchpad. In the lead's session, run `/hub-projects:promote-to-project` again. It makes the same folder a vault and changes none of your files. Then the lead moves the descriptions from `scratchpad.json` into the notes and deletes that file.
 
 <Lightbox />

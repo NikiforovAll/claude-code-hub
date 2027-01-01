@@ -15,6 +15,11 @@ const args = process.argv.slice(2).join(' ');
 if (args.startsWith('group list')) console.log(JSON.stringify({ groups: [{ id: 'g1', members: [{ type: 'session', ref: 'a' }, { type: 'session', ref: 'w1', parent: 'a' }, { type: 'session', ref: 'moved' }] }] }));
 else if (args.includes('--stopped')) console.log(JSON.stringify({ total: 1, stopped: [{ session: 'gone', parent: 'a', child: true }] }));
 else if (args.startsWith('dispatch list')) console.log(JSON.stringify([{ session: 'w2', parent: 'a', child: true }, { session: 'moved', parent: 'a', child: true }, { session: 'b', parent: 'a', child: true }]));
+else if (args.startsWith('addon list')) console.log(JSON.stringify({ global: [], project: [], session: process.env.CCK_ADDON ? [{ id: 'a7', key: 'hubsidian' }] : [] }));
+else if (args.startsWith('addon set') && process.env.CCK_ADDON === 'user') {
+  console.error('The user set vault');
+  process.exit(1);
+}
 else if (args.includes('gone')) process.exit(1);
 else if (process.env.CCK_DOWN && args.startsWith('doc unlink')) {
   console.error('Cannot reach cck server');
@@ -25,25 +30,23 @@ else {
 }
 `;
 
-const FAKE_SCRATCH = `
-const fs = require('node:fs');
-const [cmd, name, flag, parent] = process.argv.slice(2);
-if (cmd === 'new') {
-  fs.mkdirSync(parent + '/' + name, { recursive: true });
-  fs.writeFileSync(parent + '/' + name + '/scratchpad.json', '{}');
-} else if (process.env.SCRATCH_DOWN) process.exit(1);
-else fs.writeFileSync(name + '/scratchpad.json', JSON.stringify({ ...JSON.parse(fs.readFileSync(name + '/scratchpad.json')), files: [{ path: flag }] }));
+const FAKE_HUB = `
+if (process.env.HUB_DOWN) {
+  console.log('Pass --yes to install it.');
+  process.exit(1);
+}
+require('node:fs').appendFileSync(process.env.CCK_LOG, 'hub ' + process.argv.slice(2).join(' ') + '\\n');
 `;
 
 function setup(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-projects-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'cck.js'), FAKE_CCK);
-  fs.writeFileSync(path.join(dir, 'scratch.js'), FAKE_SCRATCH);
+  fs.writeFileSync(path.join(dir, 'hub.js'), FAKE_HUB);
   const run = (script, args, { session, input, more } = {}) => {
     const env = { ...process.env, CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_SESSION_ID: session ?? '', ...more };
     env.CCK_CLI = path.join(dir, 'cck.js');
-    env.SCRATCH_CLI = path.join(dir, 'scratch.js');
+    env.HUB_CLI = path.join(dir, 'hub.js');
     env.CCK_LOG = path.join(dir, 'calls');
     return spawnSync(process.execPath, [path.join(SCRIPTS, script), ...args], { cwd: dir, env, encoding: 'utf8', input });
   };
@@ -52,7 +55,8 @@ function setup(t) {
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
   };
-  return { dir, cli: (args, session, more) => run('projects.mjs', args, { session, more }), hook };
+  const calls = () => fs.readFileSync(path.join(dir, 'calls'), 'utf8');
+  return { dir, calls, cli: (args, session, more) => run('projects.mjs', args, { session, more }), hook };
 }
 
 test('a session that was not promoted gets nothing', (t) => {
@@ -120,7 +124,7 @@ test('leads that never ran board are cleared away by a later one', (t) => {
   assert.deepEqual(JSON.parse(cli(['list'], 'c').stdout)[0].earlier, []);
 });
 
-test('the same name in another folder is refused, and a deleted pad is made again', (t) => {
+test('the same name in another folder is refused, and a deleted vault is made again', (t) => {
   const { dir, cli } = setup(t);
   cli(['promote', 'Demo'], 'a');
   cli(['demote'], 'a');
@@ -164,22 +168,79 @@ test('board keeps an earlier lead to clear away when Kanban does not answer', (t
   assert.deepEqual(JSON.parse(cli(['list'], 'b').stdout)[0].earlier, []);
 });
 
-test('a promote after a failed registration registers the index', (t) => {
-  const { dir, cli } = setup(t);
-  assert.equal(cli(['promote', 'Demo'], 'a', { SCRATCH_DOWN: '1' }).status, 1);
-  assert.equal(cli(['promote', 'Demo'], 'a').status, 0);
-  assert.match(fs.readFileSync(path.join(dir, '_scratchpads/demo/knowledge/scratchpad.json'), 'utf8'), /project\.md/);
-});
-
-test('the pad goes in the folder the session started in', (t) => {
+test('promote makes a vault in the folder the session started in', (t) => {
   const { dir, cli } = setup(t);
   const start = path.join(dir, 'repo');
   fs.mkdirSync(path.join(dir, 'projects/x'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'projects/x/a.jsonl'), `{"type":"mode"}\n${JSON.stringify({ cwd: start })}\n${JSON.stringify({ cwd: dir })}\n`);
   assert.equal(cli(['promote', 'Demo'], 'a').status, 0);
-  const pad = path.join(start, '_scratchpads/demo/knowledge');
-  assert.ok(fs.existsSync(path.join(pad, 'project.md')));
-  assert.equal(JSON.parse(fs.readFileSync(path.join(pad, 'scratchpad.json'), 'utf8')).name, 'Demo', 'not the name of the folder');
+  const vault = path.join(start, '_scratchpads/demo/knowledge');
+  assert.deepEqual(fs.readdirSync(vault).sort(), ['.obsidian', 'project.md']);
+  assert.equal(fs.readFileSync(path.join(vault, '.obsidian/app.json'), 'utf8'), '{}\n');
+  assert.match(fs.readFileSync(path.join(vault, 'project.md'), 'utf8'), /^---\ntype: .+\ndescription: .+\nupdated: \d{4}-\d\d-\d\d\n---\n\n# Demo\n$/);
+});
+
+test('promote on an old scratchpad adds what is missing and changes no file', (t) => {
+  const { dir, cli } = setup(t);
+  const pad = path.join(dir, '_scratchpads/demo/knowledge');
+  const old = { 'scratchpad.json': '{"files":[]}', 'project.md': '# Mine\r\n', 'area/note.md': 'text' };
+  fs.mkdirSync(path.join(pad, 'area'), { recursive: true });
+  for (const [f, text] of Object.entries(old)) fs.writeFileSync(path.join(pad, f), text);
+  assert.equal(cli(['promote', 'Demo'], 'a').status, 0);
+  for (const [f, text] of Object.entries(old)) assert.equal(fs.readFileSync(path.join(pad, f), 'utf8'), text);
+  assert.ok(fs.existsSync(path.join(pad, '.obsidian/app.json')));
+});
+
+test('board links the first page only, and removes the link to an old scratchpad', (t) => {
+  const { cli, calls } = setup(t);
+  cli(['promote', 'Demo'], 'a');
+  cli(['board'], 'a', { CCK_ADDON: 'agent' });
+  assert.deepEqual([...calls().matchAll(/doc (\w+) .*[\\/](\S+) --session a/g)].map((m) => m.slice(1)), [['link', 'project.md'], ['unlink', 'scratchpad.json']]);
+});
+
+test('board sets the vault of the Hubsidian that the session has', (t) => {
+  const { dir, cli, calls } = setup(t);
+  cli(['promote', 'Demo'], 'a');
+  assert.doesNotMatch(cli(['board'], 'a', { CCK_ADDON: 'agent' }).stdout, /Not done/);
+  assert.ok(calls().includes(`addon set a7 vault=${path.join(dir, '_scratchpads/demo/knowledge')} --session a`));
+  assert.doesNotMatch(calls(), /--force|hub ext/);
+});
+
+test('board keeps a vault that the user picked, and goes on', (t) => {
+  const { cli } = setup(t);
+  cli(['promote', 'Demo'], 'a');
+  const r = cli(['board'], 'a', { CCK_ADDON: 'user' });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /is on the board[^]*Not done: .*The user set vault/);
+});
+
+const addPlugin = (dir, scope) => {
+  fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'hubsidian@market': [{ scope }] } }));
+};
+
+test('board only prints the install command when the config dir has no Hubsidian plugin', (t) => {
+  const { dir, cli, calls } = setup(t);
+  cli(['promote', 'Demo'], 'a');
+  for (const scope of [null, 'project']) {
+    if (scope) addPlugin(dir, scope);
+    const r = cli(['board'], 'a');
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /is on the board[^]*Not done: this session has no Hubsidian.* run: claude-code-hub ext install hubsidian --scope session --session a --set "vault=/);
+  }
+  assert.match(calls(), /doc link .*project\.md --session a/);
+  assert.doesNotMatch(calls(), /hub ext/);
+});
+
+test('board adds Hubsidian to a session without one, and goes on when the hub does not', (t) => {
+  const { dir, cli, calls } = setup(t);
+  addPlugin(dir, 'user');
+  cli(['promote', 'Demo'], 'a');
+  cli(['board'], 'a');
+  assert.ok(calls().includes(`hub ext install hubsidian --scope session --session a --set vault=${path.join(dir, '_scratchpads/demo/knowledge')}`));
+  const r = cli(['board'], 'a', { HUB_DOWN: '1' });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /Not done: this session has no Hubsidian.* run: claude-code-hub ext install hubsidian --scope session --session a --set "vault=.*"\n.*Pass --yes/);
 });
 
 test('without a name, the project gets the title of the session', (t) => {

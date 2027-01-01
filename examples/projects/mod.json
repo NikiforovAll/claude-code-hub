@@ -19,20 +19,14 @@
     "name": "hub-projects"
   },
   "requires": {
-    "hub": "1.45.0",
+    "hub": "1.50.0",
     "apps": [
       "kanban"
-    ],
-    "tools": [
-      {
-        "name": "scratch CLI",
-        "url": "https://github.com/NikiforovAll/scratchpad"
-      }
     ]
   },
   "listing": {
     "tagline": "Turn a session into the lead of a long-running project",
-    "description": "Promote a session with /hub-projects:promote-to-project. It then plans, keeps the project's knowledge in a scratchpad and delegates the work to other sessions. A crown marks it in Kanban. The role stays through /compact and resume. Needs the scratch CLI and the scratchpad plugin.",
+    "description": "Promote a session with /hub-projects:promote-to-project. It then plans, keeps the project's knowledge in a vault and delegates the work to other sessions. A crown marks it in Kanban. The role stays through /compact and resume. You read the vault in the Hubsidian add-on, which the lead adds to its session when you have it installed.",
     "tags": [
       "sessions",
       "projects"
@@ -40,13 +34,13 @@
     "screenshots": [
       {
         "url": "https://nikiforovall.blog/claude-code-hub/shots/extensions/projects-board.webp",
-        "alt": "Kanban with the Checkout redesign project open: a crown on the lead, two worker sessions under it, its tasks on the board and its scratchpad in a pane beside them",
+        "alt": "Kanban with the Checkout redesign project open: a crown on the lead, two worker sessions under it, its tasks on the board and its vault in Hubsidian beside them",
         "title": "Tasks and knowledge side by side",
-        "caption": "A crown marks the lead. Click it to open the project scratchpad beside the tasks."
+        "caption": "A crown marks the lead. Click it to open the project vault in Hubsidian."
       },
       {
         "url": "https://nikiforovall.blog/claude-code-hub/shots/extensions/projects-pad.webp",
-        "alt": "The scratchpad of the project as a Kanban pane: files grouped as Page, Behind the page and Launch, and the Speed file with load test numbers, decisions and an open question",
+        "alt": "The vault of the project in Hubsidian: notes grouped as Page, Behind the page and Launch, and the Speed note with load test numbers, decisions and an open question",
         "title": "What the project knows",
         "caption": "The lead keeps what the workers find, what was decided and what is still open."
       }
