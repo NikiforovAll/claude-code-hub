@@ -21,6 +21,7 @@ The examples use the command of a [global install](/claude-code-hub/getting-star
 | `--hub-dir <path>` | `~/.claude-hub` | The folder for the hub's config file and token. See [Run a second hub](#run-a-second-hub) |
 | `--pool-size <n>` | `poolSize` in the config file, else 3 | How many [config-dir](/claude-code-hub/guides/config-dirs/) sets stay running after a switch |
 | `--disable-terminal` | | Turn off the [embedded terminal](/claude-code-hub/guides/terminal/) in Kanban |
+| `--terminal-server <address>` | `CCK_TERMINAL_SERVER`, else `terminal.server` in `config.json`, else your normal Rex server | Experimental: the server of Kanban's terminal backend, Rex. A pipe address (`\\.\pipe\rex-…`) or a socket (`unix:///path/rex.sock`) connects to a server that you started; a full folder path runs a server of its own in that folder. It only picks the server: the **Terminal backend** setting of Kanban turns Rex on |
 | `--no-mods` | `modsEnabled` in the config file | Load no mod. See [The config file](#the-config-file) |
 | `--host <addr>` | `127.0.0.1` | Bind address. See [Security](/claude-code-hub/reference/security/#reach-the-hub-from-another-machine). |
 | `--allowed-hosts <list>` | | Extra host names to accept, comma-separated |
@@ -163,6 +164,7 @@ The paths are for the default hub folder. With `--hub-dir` or `CLAUDE_HUB_DIR`, 
 | `~/.claude-hub/token` | The [hub token](/claude-code-hub/reference/security/#the-hub-token) |
 | `~/.claude-hub/plugin/` | The copy of the [hub plugin](#install-the-hub-plugin) that `--install` writes |
 | `~/.claude-hub/hub.json` | The process id and port of the running hub. A second hub for the same hub dir reads it, prints the running hub's URL and exits. |
+| `~/.claude-hub/kept-terminals/` | The terminals that go on through a hub restart, one file for each config dir. Only with a [terminal backend](/claude-code-hub/guides/terminal/#keep-agents-running-through-a-hub-restart); a file goes when it lists none |
 | `~/.claude-hub/tray/`, `hub.log`, `tray.log`, `tray.pid` | The [tray](/claude-code-hub/guides/tray/#files) files, on Windows and macOS, when you use `--tray` or `--autostart` |
 
 The hub also reads `~/.claude-hub/themes.json`, which you write. It holds your [custom color themes](/claude-code-hub/guides/themes/).

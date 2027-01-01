@@ -1749,7 +1749,7 @@ function hubActions() {
   ];
 }
 
-// A reload keeps the apps' terminals, and after a hub restart they are gone, so neither needs the
+// A reload keeps the apps' terminals, and a hub restart asked for it already, so neither needs the
 // close prompt.
 function reloadHub() {
   closeAllowed = true;

@@ -27,6 +27,7 @@ const { httpError } = require('./lib/http-error');
 const { stripCookie } = require('./lib/cookies');
 const { createNetGuard, KEEP_ALIVE_MS } = require('./lib/net-guard');
 const { ping, stats } = require('./lib/ipc');
+const { keptFile, readKept, endKept } = require('./lib/kept-terminals');
 const { killChild } = require('./lib/kill-child');
 const { createPortHealth } = require('./lib/port-health');
 const { readRegistry, themeConfig, modThemes } = require('./lib/themes');
@@ -310,6 +311,7 @@ const net = createNetGuard({ appName: 'Claude Code Hub' });
 const TERMINAL = {
   ...(hubConfig.terminal || {}),
   enabled: !!TERMINAL_APP && !process.argv.includes('--disable-terminal') && hubConfig.terminal?.enabled !== false,
+  server: getArg('terminal-server') || process.env.CCK_TERMINAL_SERVER || hubConfig.terminal?.server,
 };
 const TERMINAL_TOKEN = TERMINAL.enabled ? crypto.randomBytes(32).toString('hex') : null;
 
@@ -384,6 +386,11 @@ function childEnv(pool, name) {
   if (TERMINAL.enabled && name === TERMINAL_APP.id) {
     env.CCK_TERMINAL = JSON.stringify(TERMINAL);
     env.CCK_TERMINAL_TOKEN = TERMINAL_TOKEN;
+    env.HUB_KEPT_TERMINALS = keptFile(HUB_DIR, pool.dir);
+    // The address that outlives this process. Left out when the port is a random one, for this run only.
+    const set = proxySets.get(pool.dir);
+    if (set && set.ports[name] === set.wanted[name]) env.HUB_APP_URL = `http://127.0.0.1:${set.ports[name]}`;
+    else delete env.HUB_APP_URL;
   }
   return env;
 }
@@ -464,6 +471,7 @@ async function restartApp(pool, app) {
 async function stopApp(pool, { id }) {
   pool.stopped.add(id);
   pool.deferred.delete(id);
+  if (id === TERMINAL_APP?.id) await endKeptTerminals(pool);
   await killApp(pool, id);
 }
 
@@ -514,9 +522,11 @@ async function ensurePool(dir) {
     return pool.ready;
   }
   if (pools.size >= currentPoolSize()) await evictPools(dir);
+  // The terminal provider gets its public address at spawn.
+  if (listedDir(dir)) await openProxySet(dir).ready;
   pool = pools.get(dir);
   if (pool) return pool.ready;
-  // Removed while the eviction waited: its DELETE found no pool to drop.
+  // Removed while this waited: its DELETE found no pool to drop.
   if (!listedDir(dir)) return null;
   const stopped = new Set(ENABLED_APPS.filter((a) => a.deferredStart).map((a) => a.id));
   const deferred = new Set([...stopped].filter((id) => !removedApps.has(id)));
@@ -529,29 +539,51 @@ async function ensurePool(dir) {
   return pool.ready;
 }
 
-// Per pool, in order; zeros when the terminal is off.
-function liveTerminals(poolList) {
-  return TERMINAL.enabled ? Promise.all(poolList.map(terminalCount)) : Promise.resolve(poolList.map(() => 0));
+const KEPT_START_MS = 3000;
+const hasKept = (dir) => TERMINAL.enabled && fs.existsSync(keptFile(HUB_DIR, dir));
+
+// Before a stop: terminals that the provider keeps outside of its processes outlive the kill.
+async function endKeptTerminals(pool) {
+  const end = TERMINAL_APP?.provides.terminal.end;
+  if (!end || !hasKept(pool.dir)) return;
+  // A stop right after a start comes before the provider's port.
+  if (!pool.ports[TERMINAL_APP.id]) await withTimeout(pool.children.get(TERMINAL_APP.id)?.ready, KEPT_START_MS);
+  const port = pool.ports[TERMINAL_APP.id];
+  const left = await endKept({
+    file: keptFile(HUB_DIR, pool.dir),
+    url: port && `http://127.0.0.1:${port}${end}`,
+    token: TERMINAL_TOKEN,
+  });
+  for (const t of left) console.log(`[${TERMINAL_APP.id}] terminal ${t.id} may still run in ${t.cwd}`);
+}
+
+// Per pool, in order; zeros when the terminal is off. For a restart, only the ones that it ends.
+function liveTerminals(poolList, restart = false) {
+  if (!TERMINAL.enabled) return Promise.resolve(poolList.map(() => 0));
+  return Promise.all(poolList.map((pool) => terminalCount(pool, restart)));
 }
 
 // Ending live terminals takes force: true. Without it, answers 409 with the count and returns true.
-async function refuseLiveTerminals(req, res, poolList, error) {
+async function refuseLiveTerminals(req, res, poolList, error, restart = false) {
   if (req.body?.force === true) return false;
-  const terminals = (await liveTerminals(poolList)).reduce((a, b) => a + b, 0);
+  const terminals = (await liveTerminals(poolList, restart)).reduce((a, b) => a + b, 0);
   if (terminals) res.status(409).json({ error, terminals });
   return terminals > 0;
 }
 
-async function terminalCount(pool) {
+// Just after a start the provider has not taken its kept terminals back yet, so their file counts too.
+async function terminalCount(pool, restart) {
+  const kept = restart ? 0 : readKept(keptFile(HUB_DIR, pool.dir)).length;
   const port = pool.ports[TERMINAL_APP.id];
-  if (!port) return 0;
+  if (!port) return kept;
   try {
     const r = await fetch(`http://127.0.0.1:${port}${TERMINAL_APP.provides.terminal.liveWork}`, {
       signal: AbortSignal.timeout(1500),
     });
-    return r.ok ? (await r.json()).sessions?.length || 0 : 0;
+    const sessions = (r.ok && (await r.json()).sessions) || [];
+    return restart ? sessions.filter((s) => !s.survivesRestart).length : Math.max(sessions.length, kept);
   } catch {
-    return 0;
+    return kept;
   }
 }
 
@@ -560,6 +592,7 @@ async function terminalCount(pool) {
 // A dir an open window shows, and the global dir that a new window opens on, are pinned the same way.
 async function evictPools(keepDir) {
   const pinned = shownDirs();
+  for (const dir of pools.keys()) if (hasKept(dir)) pinned.add(dir);
   const candidates = [...pools.values()].filter((p) => p.dir !== keepDir && !pinned.has(p.dir));
   const counts = await liveTerminals(candidates);
   for (const [i, p] of candidates.entries()) if (counts[i]) pinned.add(p.dir);
@@ -574,24 +607,38 @@ async function evictPools(keepDir) {
   }
 }
 
+// Retired first: a child that exits during the wait must not start again.
+function retirePool(pool) {
+  pool.retired = true;
+  return endKeptTerminals(pool);
+}
+
 function dropPool(dir) {
   const pool = pools.get(dir);
   if (!pool) return;
   pools.delete(dir);
-  killPool(pool);
+  return retirePool(pool).then(() => killPool(pool));
+}
+
+// A stop soon after a start can come before the pool of a dir with kept terminals.
+async function endAllKept() {
+  const started = [...pools.values()].map(retirePool);
+  const late = hubConfig.configDirs.filter((dir) => !pools.has(dir) && hasKept(dir));
+  await withTimeout(Promise.all(late.map(ensurePool)), KEPT_START_MS);
+  await Promise.all([...started, ...late.map((dir) => pools.get(dir) && retirePool(pools.get(dir)))]);
 }
 
 // Waits for the children, so a POSIX child that ignores SIGTERM still gets SIGKILL before the hub exits.
 let shuttingDown = false;
-function shutdown() {
+function shutdown({ restart = false } = {}) {
   if (shuttingDown) return;
   shuttingDown = true;
-  killAll().then(() => process.exit(0));
+  Promise.resolve(restart ? null : endAllKept())
+    .then(killAll)
+    .then(() => process.exit(0));
 }
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
-process.on('SIGHUP', shutdown);
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => shutdown());
 process.on('exit', killAll);
 process.on('exit', () => removeRecord(HUB_DIR));
 
@@ -608,8 +655,8 @@ function watchStdin() {
       shutdown();
     }
   });
-  process.stdin.on('end', shutdown);
-  process.stdin.on('close', shutdown);
+  process.stdin.on('end', () => shutdown());
+  process.stdin.on('close', () => shutdown());
 }
 
 // Raise header size limit to 64KB — localhost cookies from sibling apps can pile up and
@@ -1036,7 +1083,7 @@ function openProxySet(dir) {
   const wanted = legacy
     ? { ...basePorts }
     : assignPorts(hubConfig.dirPorts ?? {}, dir, ids, { base: HUB_PORT + 10, reserved });
-  const set = { dir, ports: { ...wanted }, servers: [] };
+  const set = { dir, wanted, ports: { ...wanted }, servers: [] };
   proxySets.set(dir, set);
   set.ready = Promise.all(
     ids.map(
@@ -1247,7 +1294,7 @@ app.delete('/api/config-dirs', async (req, res) => {
     res.status(400).json({ error: 'Cannot remove the active config dir' });
     return;
   }
-  const pool = pools.get(target);
+  const pool = pools.get(target) ?? (hasKept(target) && listedDir(target) ? await ensurePool(target) : null);
   if (pool && (await refuseLiveTerminals(req, res, [pool], 'The config dir has live terminals'))) return;
   if (!hubConfig.configDirs.includes(target)) {
     res.json({ ok: true });
@@ -1673,7 +1720,10 @@ app.post('/api/apps/:id/:op(restart|start|stop)', async (req, res) => {
   }
   restarting.add(key);
   try {
-    if (id === TERMINAL_APP?.id && (await refuseLiveTerminals(req, res, [pool], `${target.name} has live terminals`)))
+    if (
+      id === TERMINAL_APP?.id &&
+      (await refuseLiveTerminals(req, res, [pool], `${target.name} has live terminals`, op !== 'stop'))
+    )
       return;
     console.log(`[${id}] ${op} asked for by the hub page`);
     if (op === 'stop') {
@@ -1974,16 +2024,16 @@ app.post(
 );
 
 // The tray stops the hub through this rather than taskkill, so the children and hub.json are cleaned up.
-app.post('/api/shutdown', (_req, res) => {
+app.post('/api/shutdown', (req, res) => {
   console.log('Shutdown asked for over the API');
-  res.on('finish', shutdown);
+  res.on('finish', () => shutdown({ restart: req.body?.restart === true }));
   res.json({ ok: true });
 });
 
 // The new hub starts first and waits for this pid to exit, so it gets the same ports.
 app.post('/api/restart', async (req, res) => {
   if (shuttingDown) return res.status(409).json({ error: 'The hub is already stopping' });
-  if (await refuseLiveTerminals(req, res, [...pools.values()], 'The hub has live terminals')) return;
+  if (await refuseLiveTerminals(req, res, [...pools.values()], 'The hub has live terminals', true)) return;
   const args = process.argv.slice(1).filter((a) => a !== '--open' && a !== '--show-token');
   if (!args.includes('--detached')) args.push('--detached');
   let child;
@@ -2003,7 +2053,7 @@ app.post('/api/restart', async (req, res) => {
   console.log(`Restart asked for over the API; the new hub is pid ${child.pid}`);
   // The tray polls hub.json for a live pid: with no record in the gap, it would say the hub stopped.
   writeRecord(HUB_DIR, hubPort, child.pid);
-  res.on('finish', shutdown);
+  res.on('finish', () => shutdown({ restart: true }));
   res.json({ ok: true });
 });
 
@@ -2047,12 +2097,24 @@ const PAGE_MANIFEST = pageManifest(ENABLED_APPS, ACTIONS);
 app.get('/manifest.json', (_req, res) => res.set('Cache-Control', 'no-cache').json(PAGE_MANIFEST));
 app.use(express.static(path.join(__dirname, 'public')));
 
+// A dir with kept terminals starts too: its provider shows them, and a stop ends them through it.
+async function startPools() {
+  if (!TERMINAL.enabled) {
+    for (const dir of hubConfig.configDirs) {
+      for (const t of readKept(keptFile(HUB_DIR, dir)))
+        console.log(`Terminal ${t.id} may still run in ${t.cwd}: turn the embedded terminal on to see or end it`);
+    }
+  }
+  const kept = hubConfig.configDirs.filter((dir) => dir !== hubConfig.activeConfigDir && hasKept(dir));
+  for (const dir of [hubConfig.activeConfigDir, ...kept]) await ensurePool(dir);
+}
+
 // Children get HUB_URL at spawn and trust only that origin, so the first pool waits for the port
 // the hub actually bound: HUB_PORT may be busy and fall back to a random one.
 const onReady = (actual) => {
   hubPort = actual;
   writeRecord(HUB_DIR, actual);
-  ensurePool(hubConfig.activeConfigDir);
+  startPools();
   updateCheck.refresh();
   setInterval(checkPortHealth, HEALTH_INTERVAL_MS).unref();
   printBanner(actual);

@@ -79,12 +79,12 @@ function Get-Token {
 
 # The shutdown route lets the hub stop its tools and remove hub.json; taskkill is the fallback for a
 # hub that does not answer. Killing the node tree also ends the cmd that the tray started.
-function Stop-Hub {
+function Stop-Hub([switch]$Restart) {
   $hub = Get-Hub
   if ($hub) {
     Write-TrayLog "stop: pid $($hub.pid)"
     try {
-      Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$($hub.port)/api/shutdown?token=$(Get-Token)" -TimeoutSec 3 | Out-Null
+      Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$($hub.port)/api/shutdown?token=$(Get-Token)" -ContentType 'application/json' -Body (@{ restart = [bool]$Restart } | ConvertTo-Json) -TimeoutSec 3 | Out-Null
       Wait-Process -Id $hub.pid -Timeout 15 -ErrorAction SilentlyContinue
     } catch {
       Write-TrayLog "shutdown request failed: $_"
@@ -203,7 +203,7 @@ function Update-State {
 $tray.add_MouseClick({ param($s, $e) if ($e.Button -eq 'Left') { Open-Hub } })
 $miOpen.add_Click({ Open-Hub })
 $miStartStop.add_Click({ if ($script:state -eq 'stopped') { Start-Hub } else { Stop-Hub; Update-State } })
-$miRestart.add_Click({ Stop-Hub; Start-Hub })
+$miRestart.add_Click({ Stop-Hub -Restart; Start-Hub })
 $miLog.add_Click({ if (Test-Path $LogFile) { Start-Process $LogFile } })
 $menu.add_Popup({ $miAuto.Checked = Get-Autostart; Update-Header })
 $miAuto.add_Click({

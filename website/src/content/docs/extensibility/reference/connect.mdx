@@ -111,7 +111,7 @@ To take over a built-in action, declare the same name and put your app before th
 A capability is a job for the hub that one app does. See [Capabilities](/claude-code-hub/extensibility/reference/manifest/#capabilities) for the fields.
 
 - **`projects`.** The provider answers `GET <path>` with `[{path, modifiedAt}]`. The hub calls it for the project palette.
-- **`terminal`.** The provider gets `CCK_TERMINAL` and `CCK_TERMINAL_TOKEN` in its environment, the token in its iframe URL as `#t=<token>`, and answers on `hub.terminalToken()`. It runs the terminal itself. Its `liveWork` route answers `{sessions: [...]}`, and the hub keeps the app's processes alive while the list is not empty.
+- **`terminal`.** The provider gets `CCK_TERMINAL` and `CCK_TERMINAL_TOKEN` in its environment, the token in its iframe URL as `#t=<token>`, and answers on `hub.terminalToken()`. It runs the terminal itself. Its `liveWork` route answers `{sessions: [...]}`, and the hub keeps the app's processes alive while the list is not empty. A session with `survivesRestart: true` does not hold back a hub restart.
 
 The first enabled app in tab order that declares a capability is its provider. Today Kanban provides both. See [The built-in tools](/claude-code-hub/extensibility/reference/built-in/#capabilities).
 

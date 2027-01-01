@@ -164,13 +164,13 @@ function startHub() {
 
 // The shutdown route lets the hub stop its tools and remove hub.json; signals are the fallback for
 // a hub that does not answer. The tools exit on their own when the hub's IPC channel closes.
-function stopHub() {
+function stopHub({ restart = false } = {}) {
   const rec = getHub();
   const pid = rec ? rec.pid : hubTask && hubTask.processIdentifier;
   if (rec) {
     log(`stop: pid ${rec.pid}`);
     try {
-      sh(`/usr/bin/curl -s -m 3 -X POST ${q(`http://127.0.0.1:${rec.port}/api/shutdown?token=${token()}`)}`);
+      sh(`/usr/bin/curl -s -m 3 -X POST -H 'content-type: application/json' -d '{"restart":${restart}}' ${q(`http://127.0.0.1:${rec.port}/api/shutdown?token=${token()}`)}`);
       waitExit(rec.pid, 15);
     } catch (e) {
       log(`shutdown request failed: ${e}`);
@@ -191,7 +191,7 @@ function toggleHub() {
 }
 
 function restartHub() {
-  stopHub();
+  stopHub({ restart: true });
   startHub();
 }
 

@@ -222,6 +222,9 @@ describe('manifestError', () => {
       manifestError({ ...ok, provides: { terminal: { liveWork: 'http://x/' } } }, 'cost', root),
       /provides.terminal.liveWork/,
     );
+    const terminal = { liveWork: '/api/terminals', end: '/api/terminals/end-all' };
+    assert.equal(manifestError({ ...ok, provides: { terminal } }, 'cost', root), null);
+    assert.match(manifestError({ ...ok, provides: { terminal: { ...terminal, end: 'x' } } }, 'cost', root), /provides.terminal.end/);
   });
 
   it('accepts kept combo names and rejects anything else', () => {

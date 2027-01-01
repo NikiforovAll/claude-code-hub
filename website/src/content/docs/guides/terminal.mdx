@@ -41,6 +41,29 @@ The terminal can run any command, so it needs its own token. The hub makes a new
 
 If the hub restarts while the page stays open, Kanban asks the hub for the new token and connects again. You do not have to reload.
 
+## Keep agents running through a hub restart
+
+:::caution
+This is experimental.
+:::
+
+A hub restart ends the terminals, and Kanban resumes their sessions afterwards. With [Rex](https://superlogical.com), the terminals run in a server of their own, so an agent goes on with its turn while the hub restarts. A stop of the hub still ends them, also <kbd>Ctrl+C</kbd> and **Stop Hub** in the tray.
+
+1. Install Rex, so that `rex` is on your `PATH`. If the hub already runs, start it again from a new terminal.
+2. On Windows only, install `koffi`, which Kanban uses to reach Rex:
+
+   ```bash
+   npm install -g koffi
+   ```
+
+3. In the hub settings, on the **Kanban** page, set **Terminal backend** to **Rex**.
+
+New terminals run in Rex from then on. Open terminals stay where they are. If Rex does not work, Kanban starts the terminal in the usual way and shows the reason.
+
+To go back, set **Terminal backend** to **Built-in**. Terminals that are still in Rex stay on the board, and you can end them there. If Kanban does not start because of Rex, start the hub with `CCK_TERMINAL_BACKEND=off`.
+
+Kanban uses your normal Rex server and touches only the terminals it started. To use another server, for example for a second hub, see `--terminal-server` in [Configuration](/claude-code-hub/reference/configuration/).
+
 ## Turn the terminal off
 
 Start the hub with `--disable-terminal`:

@@ -65,6 +65,7 @@ A capability is a job that one app does for the hub. For each capability, the fi
 | --- | --- | --- | --- |
 | `projects` | `path` | `[{path, modifiedAt}]` | The project list in the project palette (<kbd>Ctrl+Alt+P</kbd>) |
 | `terminal` | `liveWork` | `{sessions: [...]}` | Keeping a set of apps alive while it has open terminals. The provider also gets the terminal env and token |
+| `terminal` | `end` (optional) | `POST` with the `x-terminal-token` header. Each terminal that ended leaves the file in `HUB_KEPT_TERMINALS`; the hub logs the `id` and `cwd` of the ones that stay | Ending the terminals in `HUB_KEPT_TERMINALS` before a stop. The hub waits 3 s, then stops the app |
 
 Each field is a path on the provider's own origin that starts with `/`. With no provider, the capability is off: no terminal, and the palette has no project list.
 
