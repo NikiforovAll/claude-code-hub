@@ -10,7 +10,7 @@
   ],
   "place": "pane",
   "run": "node server.mjs",
-  "requires": { "hub": "1.50.0", "node": "22.0.0", "apps": ["kanban"] },
+  "requires": { "hub": "1.51.0", "node": "22.0.0", "apps": ["kanban"] },
   "listing": {
     "tagline": "Read the notes of a session, and comment on them",
     "description": "A Kanban add-on. The agent keeps its notes in an Obsidian vault. You read them beside the session, follow the links, and select text to comment on it. The session gets your comments as one prompt. The same folder opens in Obsidian.",

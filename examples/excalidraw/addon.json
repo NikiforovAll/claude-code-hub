@@ -10,7 +10,7 @@
   ],
   "place": "pane",
   "run": "node server.mjs",
-  "requires": { "hub": "1.50.0", "node": "22.0.0", "apps": ["kanban"] },
+  "requires": { "hub": "1.51.0", "node": "22.0.0", "apps": ["kanban"] },
   "listing": {
     "tagline": "Draw with the agent beside a session",
     "description": "A Kanban add-on. The agent draws a diagram and you correct it on an Excalidraw canvas beside the session. Both work on the same .excalidraw file, and a change of one does not lose the change of the other. It works offline.",

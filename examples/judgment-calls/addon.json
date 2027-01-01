@@ -7,7 +7,7 @@
   "url": "http://localhost:4172/?cwd={cwd}",
   "place": "pane",
   "run": "node server.js",
-  "requires": { "hub": "1.50.0", "node": "18.0.0", "apps": ["kanban"] },
+  "requires": { "hub": "1.51.0", "node": "18.0.0", "apps": ["kanban"] },
   "listing": {
     "tagline": "See the choices the agent made for you, and change them while it works",
     "description": "A Kanban add-on. The agent logs each choice that you did not ask for, with the other options. You look at each option, keep the choice, pick another or ask about it. The session gets your answers as one prompt.",

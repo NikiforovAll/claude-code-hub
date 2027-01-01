@@ -7,7 +7,7 @@
   "url": "http://localhost:4171/?session={sessionId}",
   "place": "pane",
   "run": "node server.js",
-  "requires": { "hub": "1.50.0", "node": "22.1.0", "apps": ["kanban"] },
+  "requires": { "hub": "1.51.0", "node": "22.1.0", "apps": ["kanban"] },
   "listing": {
     "tagline": "A second reader for your plans and specs. You decide on each note.",
     "description": "A Kanban add-on with a skill. Type /second-opinion, and an agent that has not seen the conversation reads your plan. Its notes show in the margin beside the exact words, some with the new wording. You accept, skip or discuss each one, or add your own comment, and the session gets your answers as one prompt. It reviews code too.",
