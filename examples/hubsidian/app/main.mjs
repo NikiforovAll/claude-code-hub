@@ -5,6 +5,8 @@ import { events, fileChanged, get, project, root, showList } from './api.mjs';
 import { fillBases, keepBases, pickInBase } from './bases.mjs';
 import { setVault, sharedVault } from './board.mjs';
 import { setUpComments } from './comments.mjs';
+import { copyText } from './copy.mjs';
+import { setUpMenu } from './menu.mjs';
 import './obsidian.mjs';
 import { setUpOutline } from './outline.mjs';
 import { buildFile, buildNote, buildSource, drawDiagrams, fillQueries, playersIn, startPlayers } from './page.mjs';
@@ -13,7 +15,7 @@ import { countText, hitsHtml, mark, rowHtml, snippet } from './rows.mjs';
 import { memoryOf, read, rememberOpened, write } from './storage.mjs';
 import { createTrail } from './trail.mjs';
 import { notesIn, tagsOf, treeOf } from './tree.mjs';
-import { vaultId, vaultName } from './vault-path.mjs';
+import { pathIn, vaultId, vaultName } from './vault-path.mjs';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main');
@@ -31,6 +33,7 @@ const MAX_RECENT = 10;
 // As in the other tabs of the board.
 const LINE = 60;
 const HELD_MS = 150;
+const COPIED_MS = 1500;
 
 const MESSAGES = {
   root: 'The vault must be a full path.',
@@ -659,6 +662,20 @@ document.addEventListener('click', (e) => {
   } else if (a.getAttribute('href') === '#') e.preventDefault();
 });
 $('source').addEventListener('click', toggleSource);
+let copied = 0;
+$('copy-vault').addEventListener('click', async () => {
+  const status = $('vault').querySelector('[role=status]');
+  status.textContent = (await copyText(root)) ? 'Copied' : 'Not copied';
+  clearTimeout(copied);
+  copied = setTimeout(() => { status.textContent = ''; }, COPIED_MS);
+});
+setUpMenu({
+  menu: $('rowmenu'),
+  list: $('side'),
+  rowAt: (e) => rows.rowOf(e)?.closest('[data-path]'),
+  pathOf: (row) => pathIn(root, row.dataset.path),
+  onClose: (row, byKey) => (byKey && row.isConnected ? rows.focus(row) : toNote()),
+});
 $('back').addEventListener('click', () => travel(-1));
 $('forward').addEventListener('click', () => travel(1));
 const focusSearch = () => $('search').focus();

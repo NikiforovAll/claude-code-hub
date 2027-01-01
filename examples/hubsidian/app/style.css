@@ -91,7 +91,12 @@ button.folder[aria-current] { background: var(--current); }
 :is(#menu, #back, #forward) svg { display: block; }
 .tool[aria-disabled=true] { opacity: 0.4; cursor: default; background: none; color: var(--color-text-muted); }
 
-#unknown { position: fixed; inset: auto; width: min(340px, 100vw - 16px); padding: 12px 14px; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 4px 16px color-mix(in srgb, var(--color-text) 16%, transparent); }
+:is(#unknown, #rowmenu) { position: fixed; inset: auto; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 4px 16px color-mix(in srgb, var(--color-text) 16%, transparent); }
+#unknown { width: min(340px, 100vw - 16px); padding: 12px 14px; }
+#rowmenu { min-width: 150px; padding: 4px; }
+#rowmenu button { display: block; width: 100%; padding: 5px 10px; border-radius: 5px; text-align: left; }
+#rowmenu button:is(:hover, :focus) { background: var(--hover); outline: none; }
+.row.picked { background: var(--hover); }
 #unknown > * + * { margin-top: 8px; }
 #unknown code { display: block; padding: 5px 8px; border-radius: 6px; background: var(--color-bg-subtle); font: 12px/1.5 var(--font-mono); overflow-wrap: anywhere; }
 #unknown div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

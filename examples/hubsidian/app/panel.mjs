@@ -64,5 +64,7 @@ export function setUpRows(list, selector, label) {
     } else return;
     e.preventDefault();
   });
-  return { at, setStop, focus, hasFocus: () => document.activeElement === field, focusStop: () => focus(at()), focusFirst: () => focus(list.querySelector(selector)) };
+  // The row of an event. With the keyboard, its target is the field.
+  const rowOf = ({ target }) => (target === field ? at() : target.closest(selector));
+  return { at, rowOf, setStop, focus, hasFocus: () => document.activeElement === field, focusStop: () => focus(at()), focusFirst: () => focus(list.querySelector(selector)) };
 }

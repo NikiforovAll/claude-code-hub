@@ -106,6 +106,53 @@ test('nothing in a note can press a control of the page', async () => {
   assert.deepEqual(left, []);
 });
 
+test('the menu of a note and the vault section copy full paths, also when the frame refuses the clipboard', async () => {
+  const row = '#list [data-path="other.md"]';
+  const closed = () => frame.waitForSelector('#rowmenu', { state: 'hidden' });
+  const label = (text) => frame.waitForFunction((t) => document.querySelector('#rowmenu button').textContent === t, text);
+  const copied = () => frame.evaluate(() => window.copied);
+  await frame.evaluate(() => {
+    document.addEventListener('copy', () => { window.copied = getSelection().toString(); });
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+  });
+  const opened = await frame.$eval('#note', (el) => el.dataset.note);
+  await frame.click(row, { button: 'right' });
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, clip: { x: 0, y: 0, width: 700, height: 300 } });
+  await frame.click('#rowmenu button');
+  await label('Copied');
+  assert.equal(await copied(), path.join(base, 'other.md'));
+  await closed();
+  assert.equal(await frame.$eval('#note', (el) => el.dataset.note), opened);
+
+  await frame.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => { window.copied = text; };
+  });
+  await frame.click(row, { button: 'right' });
+  await page.keyboard.press('Escape');
+  await closed();
+  await frame.click(row, { button: 'right' });
+  await frame.click('#note');
+  await closed();
+
+  await frame.focus('#side .keys');
+  await page.keyboard.press('Home');
+  const first = await frame.$eval('#list .stop', (el) => el.dataset.path);
+  await page.keyboard.press('ContextMenu');
+  await frame.waitForSelector('#rowmenu button:focus');
+  await page.keyboard.press('Enter');
+  await label('Copied');
+  assert.equal(await copied(), path.join(base, first));
+  await closed();
+  assert.ok(await frame.evaluate(() => document.activeElement.matches('#side .keys')));
+
+  await frame.click('#vault summary');
+  await frame.click('#copy-vault');
+  await frame.waitForFunction(() => document.querySelector('#vault [role=status]').textContent === 'Copied');
+  assert.equal(await copied(), base);
+  await frame.click('#vault summary');
+  await frame.evaluate(() => { delete navigator.clipboard.writeText; });
+});
+
 test('a note keeps only safe styles, and all its text can be seen', async () => {
   const names = await frame.$eval('#user-content-look', (el) => [...new Set([...el.style].map((name) => name.replace(/^text-decoration-.*/, 'text-decoration')))].sort());
   assert.deepEqual(names, ['background-color', 'color', 'font-style', 'font-weight', 'max-width', 'text-align', 'text-decoration', 'width']);

@@ -1,5 +1,6 @@
 // Every button with `data-obsidian`, the path of a file in the vault, opens that file in Obsidian.
 import { get, root } from './api.mjs';
+import { copyText } from './copy.mjs';
 import { pathIn } from './vault-path.mjs';
 
 const box = document.getElementById('unknown');
@@ -35,15 +36,8 @@ async function openInObsidian(button) {
   launch(`obsidian://open?path=${encodeURIComponent(pathIn(root, path))}`);
 }
 
-// The board's frame may refuse the Clipboard API. The text is then copied the old way.
 async function copyPath() {
-  let done = await navigator.clipboard?.writeText(root).then(() => true, () => false);
-  if (!done) {
-    getSelection().selectAllChildren(folder);
-    done = document.execCommand('copy');
-    if (done) getSelection().removeAllRanges();
-  }
-  status.textContent = done ? 'Copied' : 'Select the path and copy it.';
+  status.textContent = (await copyText(root)) ? 'Copied' : 'Select the path and copy it.';
 }
 
 document.addEventListener('click', (e) => {
