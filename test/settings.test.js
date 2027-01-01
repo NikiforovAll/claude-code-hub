@@ -38,6 +38,15 @@ describe('settings', () => {
     assert.match(applySettings({}, { animations: 'sometimes' }).error, /animations must be one of system, on, off/);
   });
 
+  it('saves the voice provider, keeps the other voice keys and refuses a bad one', () => {
+    const saved = { voice: { enabled: true, provider: 'hex', taskTitleModel: 'haiku' } };
+    const { config } = applySettings(saved, { voice: { provider: 'browser' } });
+    assert.deepEqual(config.voice, { enabled: true, provider: 'browser', taskTitleModel: 'haiku' });
+    for (const voice of [{ provider: 'auto' }, {}, null, 'hex']) {
+      assert.match(applySettings(saved, { voice }).error, /voice\.provider must be one of hex, browser/);
+    }
+  });
+
   it('saves the keys, drops an empty map and refuses a bad entry', () => {
     const kanban = { id: 'kanban', keeps: ['ctrl+alt+n'] };
     const { config } = applySettings({ x: 1 }, { keys: { 'hub.settings': 'Ctrl+.', 'hub.voice': null } }, undefined, {}, [kanban]);

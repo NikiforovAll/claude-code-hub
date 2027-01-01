@@ -281,6 +281,9 @@
           case 'hub:animations':
             if (welcome) adoptMotion(m.animations, origin);
             return;
+          case 'hub:actions':
+            if (welcome) welcome.actions = strings(m.actions);
+            return;
           case 'hub:keys':
             if (!welcome) return;
             welcome.keys = comboMap(m.keys);

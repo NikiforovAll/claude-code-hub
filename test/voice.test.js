@@ -3,14 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createVoice } = require('../lib/voice');
+const { createVoice, providerToSave } = require('../lib/voice');
 const { createHexStream } = require('../lib/voice/hex-stream');
-const { hexDir, hexExe } = require('../lib/voice/hex');
+const { createHex, hexDir, hexExe } = require('../lib/voice/hex');
 
+const NO_SPEECH = () => ({ look: () => false });
 const ALL = { 'session.paste': {}, 'session.new': {} };
 
 function voiceWith({ actions = ALL, said = '', cfg = {}, deps = {} } = {}) {
-  const speech = () => ({ start: async () => ({ ok: true }), stop: async () => ({ ok: true, text: said }) });
+  const speech = () => ({ look: () => true, start: async () => ({ ok: true }), stop: async () => ({ ok: true, text: said }) });
   return createVoice({ provider: 'hex', ...cfg }, () => ({ actions }), { speech, ...deps });
 }
 
@@ -195,13 +196,13 @@ describe('voice', () => {
       audio: async () => ({ ok: true, text: 'Hub. New session. Fix the' }),
       finish: async () => ({ ok: true, text: 'Hub. New session. Fix the test' }),
     });
-    const v = createVoice({ provider: 'hex' }, () => ({ actions: ALL }), { speech: () => ({}), stream });
+    const v = createVoice({ provider: 'hex' }, () => ({ actions: ALL }), { speech: NO_SPEECH, stream });
     assert.deepEqual(v.live('fix the test'), { text: 'fix the test', newSession: false });
     assert.deepEqual(await v.stream.audio(Buffer.alloc(4)), { ok: true, text: 'Fix the', newSession: true });
     const done = await v.stream.finish();
     assert.equal(done.text, 'Fix the test');
     assert.equal(done.command.action, 'session.new');
-    const plain = createVoice({ provider: 'hex' }, () => ({ actions: { 'session.paste': {} } }), { speech: () => ({}), stream });
+    const plain = createVoice({ provider: 'hex' }, () => ({ actions: { 'session.paste': {} } }), { speech: NO_SPEECH, stream });
     assert.deepEqual(plain.live('New session. Fix'), { text: 'New session. Fix', newSession: false });
   });
 
@@ -270,13 +271,55 @@ describe('voice', () => {
     assert.equal(hexExe({ env: { HEX_EXE: 'x' }, platform: 'darwin', home: mac }), 'x');
   });
 
-  it('picks Hex for auto when it is installed, else the browser', () => {
-    const speech = () => ({});
-    assert.equal(createVoice({}, () => ({}), { speech, hasHex: () => true }).provider, 'hex');
-    const auto = createVoice({}, () => ({}), { hasHex: () => false });
-    assert.deepEqual([auto.provider, auto.auto, auto.stream], ['browser', true, null]);
-    const chosen = createVoice({ provider: 'browser' }, () => ({}), { hasHex: () => true });
-    assert.deepEqual([chosen.provider, chosen.auto], ['browser', false]);
+  it('saves what `auto` used for a config with no named provider, and nothing for a named one', () => {
+    for (const cfg of [{}, { provider: 'auto' }, { provider: null }]) {
+      assert.equal(providerToSave(cfg, () => true), 'hex');
+      assert.equal(providerToSave(cfg, () => false), 'browser');
+    }
+    for (const provider of ['hex', 'browser', 'nope']) {
+      assert.equal(providerToSave({ provider }, () => assert.fail('looked for Hex')), null);
+    }
+  });
+
+  it('looks for Hex only when Hex is chosen or it is asked to', () => {
+    let looks = 0;
+    const speech = () => ({ look: () => ++looks > 1 });
+    const v = createVoice({ provider: 'browser' }, () => ({}), { speech });
+    assert.deepEqual([looks, v.state()], [0, { provider: 'browser', hexInstalled: false }]);
+    v.setProvider('hex');
+    assert.deepEqual([looks, v.state()], [1, { provider: 'hex', hexInstalled: false }]);
+    assert.equal(v.lookForHex(), true);
+    assert.equal(v.lookForHex(), false);
+    assert.deepEqual([looks, v.state()], [3, { provider: 'hex', hexInstalled: true }]);
+    assert.throws(() => v.setProvider('auto'), /unknown voice provider/);
+    assert.equal(v.state().provider, 'hex');
+  });
+
+  it('ends a hold on the provider it began with, and refuses a new Hex one after a switch to Browser', async () => {
+    const stream = () => ({
+      start: async () => ({ ok: true }),
+      audio: async () => ({ ok: true, text: 'fix' }),
+      finish: async () => ({ ok: true, text: 'fix it' }),
+    });
+    const v = voiceWith({ said: 'fix it', deps: { stream } });
+    assert.equal((await v.stream.start()).ok, true);
+    v.setProvider('browser');
+    assert.equal((await v.stream.audio(Buffer.alloc(4))).text, 'fix');
+    assert.equal((await v.stream.finish()).command.params.text, 'fix it');
+    assert.equal((await v.stop()).text, 'fix it');
+    for (const r of [await v.stream.start(), await v.start()]) assert.match(r.error, /set to Browser/);
+  });
+
+  it('fails with Hex missing, and starts once Hex is there', async () => {
+    let exe = null;
+    const v = createVoice({ provider: 'hex' }, () => ({}), { speech: () => createHex({ find: () => exe }) });
+    const r = await v.start();
+    assert.equal(r.ok, false);
+    assert.match(r.error, /^Hex is not installed\. Install it from https:\/\/anoma\.ly\/hex/);
+    assert.equal(v.state().provider, 'hex');
+    exe = process.execPath;
+    v.lookForHex();
+    assert.doesNotMatch((await v.start()).error, /not installed/);
   });
 
   it('decides on the text the browser heard', async () => {
@@ -295,6 +338,6 @@ describe('voice', () => {
 
   it('refuses an unknown provider or decider', () => {
     assert.throws(() => createVoice({ provider: 'nope' }), /provider/);
-    assert.throws(() => createVoice({ decider: 'nope' }, () => ({}), { speech: () => ({}) }), /decider/);
+    assert.throws(() => createVoice({ provider: 'browser', decider: 'nope' }), /decider/);
   });
 });

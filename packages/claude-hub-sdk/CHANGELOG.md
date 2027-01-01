@@ -2,6 +2,10 @@
 
 The SDK follows semver. A new function or message is a minor version, a change that breaks an app is a major version. The protocol version is separate ([Versioning](https://nikiforovall.blog/claude-code-hub/reference/protocol/#versioning)).
 
+## 1.16.0
+
+- The new `hub:actions` message carries the whole list of actions again after it changes, so `can()` follows the hub's **Speech to text** setting, which adds or removes `voice.dictate`. An app needs no code for it. The stub is unchanged.
+
 ## 1.15.0
 
 - `ClaudeHub.mod.settings` gives the values of the settings in each loaded mod's `mod.json`, as a frozen `{modId: {key: value}}`. `mod.on('settings.changed', fn)` calls `fn` with `{id, settings}` when the user changes one. The page also has each value in the attribute `data-hub-mod-<mod id>-<key>` on `<html>`, for CSS. In the stub, `settings` is `{}`.

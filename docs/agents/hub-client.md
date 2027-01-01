@@ -29,6 +29,8 @@ The hub settings modal (`#settings`, `renderSettings`; `GET/POST /api/settings`,
 
 **Animations** (`animations` in `config.json`: `system`, `on`, `off`) decides what the hub page, the apps and the mods get for `prefers-reduced-motion`. The mechanism is `packages/claude-hub-sdk/src/motion.js` (`docs/agents/sdk.md`). `index.html` loads it first in the body and applies the choice kept in `localStorage` `hub-animations`, so the first paint is right. `setAnimations` applies a new choice and posts `hub:animations` to every live frame. The POST sends an `animations` event on every `/api/events` stream, so all windows change together, and a new stream gets the current value. With a server that sends no value, the page acts as System and the row is disabled.
 
+**Speech to text** (`voice.provider`), on the General page while voice is on, works the same way: see Providers in `docs/agents/voice.md`.
+
 ## Setup checklist
 
 The `#setup` overlay (`renderSetup`) opens on load while `onboarding` in `config.json` is unset and a step is not done, and from Settings → Setup checklist. `GET /api/setup` (`lib/onboarding.js`) reads every step from the machine on each call, so a step done by hand shows as done; only `POST /api/setup {onboarding: done | skipped}` is saved. With every step done on load, the page saves `done` and shows nothing. In each dir, `pending` leaves out a missing optional plugin and `offered` counts it: the checklist installs what is offered (`POST /api/setup/plugins` with `optional: true`), and the update window only what is pending.

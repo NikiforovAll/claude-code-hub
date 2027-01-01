@@ -478,6 +478,15 @@ describe('actions', () => {
     assert.equal(hub.can('project.memory'), false);
   });
 
+  it('takes new actions from hub:actions after welcome', async () => {
+    const { env, hub } = await connected();
+    env.fromHub({ type: 'hub:actions', actions: ['voice.dictate'] });
+    assert.equal(hub.can('voice.dictate'), false);
+    env.fromHub(welcome({ actions: ['voice.dictate', 'session.cost'] }));
+    env.fromHub({ type: 'hub:actions', actions: ['session.cost'] });
+    assert.deepEqual([hub.can('voice.dictate'), hub.can('session.cost')], [false, true]);
+  });
+
   it('passes hub:action to its handler', async () => {
     const { env, hub } = await connected();
     const got = [];

@@ -150,6 +150,7 @@ Each message is `{type: 'hub:<name>', …payload}`, sent with `postMessage`.
 | App → hub | `hub:hello` | `{protocol: [1], subscribes?: string[]}` |
 | Hub → app | `hub:welcome` | `{protocol: 1, forward: string[], keys?: {[action]: string \| null}, themes: Theme[], actions: string[], origins?: string[], settings?: {[key]: boolean \| string}, animations?: 'system' \| 'on' \| 'off', modSettings?: {[modId]: {[key]: boolean \| string}}}` |
 | Hub → app | `hub:animations` | `{animations: 'system' \| 'on' \| 'off'}` |
+| Hub → app | `hub:actions` | `{actions}`, the whole list as in `welcome`, after it changes. Sent to every app's tab and nested page |
 | Hub → app | `hub:modSettings` | `{settings: {[modId]: {[key]: boolean \| string}}}`, after the user changes a setting of a mod |
 
 1. The app sends `hello` after its own `load` event, once `/hub-config` resolves with `enabled: true` and its message listeners are in place. It sends it once per document.

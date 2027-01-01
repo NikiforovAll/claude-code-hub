@@ -12,14 +12,17 @@
         "check": "voice.hex",
         "url": "https://anoma.ly/hex",
         "optional": true,
-        "without": "Voice uses the browser's speech recognition, which is online. Install Hex to keep speech on your machine."
+        "without": "Voice works without it, through the browser."
       }
     ]
   },
-  "config": { "voice": { "enabled": true } },
+  "config": { "voice": { "enabled": true, "provider": "browser" } },
+  "notes": [
+    "A new install uses the browser's speech recognition, which sends your voice recording to an online service while you hold the key. To keep your voice recording on your machine, install Hex and pick it in Settings (Ctrl+,)."
+  ],
   "listing": {
     "tagline": "Hold a key and speak: start a session or send a prompt with no Enter press",
-    "description": "Hold Ctrl+Shift+Space, speak and let go. \"New session, fix the flaky test\" opens the New session dialog with that prompt, and anything else goes to the session on screen as a prompt and is submitted. Kanban's New session microphone uses the same speech to text. Hex does the speech to text on your machine; without it, the browser's speech recognition does it.",
+    "description": "Hold Ctrl+Shift+Space, speak and let go. \"New session, fix the flaky test\" opens the New session dialog with that prompt, and anything else goes to the session on screen as a prompt and is submitted. Kanban's New session microphone uses the same speech to text. The browser's speech recognition, which is online, turns speech into text. To do it on your machine, install Hex and pick it in Settings.",
     "tags": ["voice"],
     "screenshots": [
       {
@@ -32,8 +35,8 @@
       {
         "url": "https://nikiforovall.blog/claude-code-hub/shots/extensions/voice-hex.webp",
         "alt": "The Hex website: \"Speak. It appears.\", local voice dictation for Windows, with the Windows installer and a PowerShell install command",
-        "title": "Hex does the speech to text",
-        "caption": "Install Hex and start it once. It runs on your machine, and the hub sends it the sound while you hold the keys."
+        "title": "Hex keeps your voice recording on your machine",
+        "caption": "Install Hex, start it once and pick it in Settings. It runs on your machine, and the hub sends it your voice recording while you hold the keys."
       }
     ],
     "homepage": "https://nikiforovall.blog/claude-code-hub/guides/voice/",

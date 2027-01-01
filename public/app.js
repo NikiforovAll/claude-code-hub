@@ -50,8 +50,9 @@ let animations = 'system';
 let modSettings = {};
 // config.json voice.enabled; hub.voice has no default key without it.
 let voiceOn = false;
-// 'hex' or 'browser', which the hub picked for voice.provider 'auto'.
+// 'hex' or 'browser', the Speech to text setting.
 let voiceProvider = null;
+let voiceHex = false;
 // The grammar's commands, {action, label, param, say, help}, for the voice help panel.
 let voiceCommands = [];
 const voiceInBrowser = () => voiceProvider === 'browser';
@@ -338,7 +339,7 @@ async function init() {
   setAnimations(config.animations);
   setModSettings(config.modSettings);
   voiceOn = !!config.voice;
-  voiceProvider = config.voice?.provider ?? null;
+  if (config.voice) ({ provider: voiceProvider, hexInstalled: voiceHex } = config.voice);
   voiceCommands = config.voice?.commands ?? [];
   applyTitle(config.activeConfigDir);
   themeVars = config.themeVars ?? {};
@@ -355,7 +356,6 @@ async function init() {
     if (e.target === keysOverlay) closeShortcuts();
   });
   if (voiceOn) listenVoiceRelease();
-  if (config.voice?.auto && voiceInBrowser()) noteBrowserVoice();
   bindPalette();
   bindSettings();
   bindSetup();
@@ -412,6 +412,7 @@ function listenHubEvents() {
   events.addEventListener('dir-removed', reloadHub);
   events.addEventListener('animations', (e) => setAnimations(e.data));
   events.addEventListener('mod-settings', (e) => setModSettings(JSON.parse(e.data)));
+  events.addEventListener('voice', (e) => setVoiceProvider(JSON.parse(e.data)));
   events.addEventListener('error', () => {
     if (events.readyState === EventSource.CLOSED && hubEvents === events) setTimeout(listenHubEvents, 2000);
   });
@@ -539,21 +540,16 @@ function showErrorToast(action, err) {
   if (!unauthorized) errorToastTimer = setTimeout(hideErrorToast, ERROR_TOAST_MS);
 }
 
-// voice.provider 'auto' fell back to the browser, whose speech service is online: say so once.
-const VOICE_NOTE_KEY = 'hub-voice-browser-noted';
-
-function noteBrowserVoice() {
-  try {
-    if (localStorage.getItem(VOICE_NOTE_KEY)) return;
-  } catch {}
-  const toast = document.getElementById('voice-note');
-  document.getElementById('voice-note-ok').addEventListener('click', () => {
-    try {
-      localStorage.setItem(VOICE_NOTE_KEY, '1');
-    } catch {}
-    hideToast(toast);
-  });
-  showToast(toast);
+// A hold in progress keeps the provider it began with; the next one uses this. A Hex that was just
+// installed can have live text, so it gets a new try too.
+function setVoiceProvider(state) {
+  if (state.provider === voiceProvider && state.hexInstalled === voiceHex) return;
+  ({ provider: voiceProvider, hexInstalled: voiceHex } = state);
+  voiceStream = true;
+  sendActions();
+  if (!settingsModal.data?.voice) return;
+  settingsModal.data.voice = state;
+  if (settingsModal.open) renderSettings();
 }
 
 // Hold to talk. Frames forward keydown only, so the press moves focus to the pill on the hub page:
@@ -739,7 +735,8 @@ const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 // voice.provider 'browser': the browser's speech recognition hears the mic, and the hub gets only
 // the text. One text post in flight at a time; a newer result waits for it and replaces older ones.
 function startBrowserLive() {
-  if (!SpeechRec) throw new Error('This browser has no speech recognition. Use Chrome or Edge, or install Hex.');
+  if (!SpeechRec)
+    throw new Error('This browser has no speech recognition. Use Chrome or Edge, or pick Hex in Settings.');
   const rec = new SpeechRec();
   const live = { opened: false, sent: '', text: '', error: null, posting: null, ready: Promise.resolve(true) };
   rec.lang = navigator.language;
@@ -980,8 +977,9 @@ const DICTATE = 'voice.dictate';
 const HUB_UPDATES = 'hub.updates';
 const HUB_RESTART = 'hub.restart';
 const HUB_ADDONS = 'hub.addons';
-// With the browser provider an app's mic runs its own browser speech, so the hub does not offer it.
-const hubDictates = () => voiceOn && !voiceInBrowser();
+// With the browser provider an app's mic runs its own browser speech, so the hub does not offer it. A
+// dictation that runs keeps it, or the app could not stop it.
+const hubDictates = () => voiceOn && (!voiceInBrowser() || voice.state === 'dictating');
 const HUB_OWNED = {
   [DICTATE]: { available: hubDictates, run: (params, reply) => dictate(params.op, reply) },
   [HUB_UPDATES]: {
@@ -1031,6 +1029,7 @@ async function dictate(op, reply) {
     hideVoicePill();
     reply({ ok: false, reason: err.message });
   }
+  if (voiceInBrowser()) sendActions();
 }
 
 // Backspace mid-hold drops the recording and what it typed. The state stays 'cancelled' until the
@@ -1444,7 +1443,7 @@ function welcomeFor(data, appId) {
     protocol: Math.max(...common),
     ...keyFields(),
     themes: hubThemes,
-    actions: [...Object.keys(actions), ...Object.keys(HUB_OWNED).filter((id) => HUB_OWNED[id].available())],
+    actions: actionIds(),
     origins: Object.keys(apps).map(originOf),
     settings: apps[appId]?.settings ?? {},
     animations,
@@ -1487,6 +1486,12 @@ function setModSettings(values = {}) {
 function postToAll(message) {
   for (const appId of liveApps.keys()) postTo(appId, message);
   for (const win of nestedApps.keys()) postNested(win, message);
+}
+
+const actionIds = () => [...Object.keys(actions), ...Object.keys(HUB_OWNED).filter((id) => HUB_OWNED[id].available())];
+
+function sendActions() {
+  postToAll({ type: 'hub:actions', actions: actionIds() });
 }
 
 function keyFields() {
@@ -3196,6 +3201,10 @@ const ANIMATION_CHOICES = [
   ['on', 'On', 'The hub, its apps and mods show their animations, also when your system asks for less motion.'],
   ['off', 'Off', 'The hub, its apps and mods reduce their animations, whatever your system asks for.'],
 ];
+const VOICE_CHOICES = [
+  ['hex', 'Hex'],
+  ['browser', 'Browser'],
+];
 const NOTICE_CHOICES = [
   ['off', 'Off'],
   ['on', 'On'],
@@ -3243,6 +3252,7 @@ function saveSetting(patch, redraw) {
     settingsModal.data = await sendJson('POST', '/api/settings', patch);
     configDirSwitch = settingsModal.data.configDirSwitch;
     setAnimations(settingsModal.data.animations);
+    if (settingsModal.data.voice) setVoiceProvider(settingsModal.data.voice);
     const appId = patch.app?.settings && patch.app.id;
     if (appId) sendSettings(appId, settingsModal.data.apps.find((a) => a.id === appId)?.settings ?? []);
   }, redraw);
@@ -3300,8 +3310,37 @@ function segmented(name, choices, current, onPick, disabledOf = () => null) {
 function settingRow(label, control, help) {
   const row = el('div', 'set-row');
   row.append(typeof label === 'string' ? el('span', 'set-label', label) : label, control);
-  if (help) row.append(el('span', 'set-help', help));
+  if (help) {
+    const line = el('span', 'set-help');
+    line.append(help);
+    row.append(line);
+  }
   return row;
+}
+
+// Both lines show whatever the choice is, so the user reads that Browser is online before the pick.
+function voiceRow({ provider, hexInstalled }) {
+  const seg = segmented('Speech to text', VOICE_CHOICES, provider, (v) => saveSetting({ voice: { provider: v } }));
+  seg.dataset.focus = 'voice';
+  const hex = el('div', '', 'Hex: your voice recording stays on this machine.');
+  if (!hexInstalled) {
+    const link = el('a', '', 'Install Hex');
+    link.href = 'https://anoma.ly/hex';
+    link.target = '_blank';
+    link.rel = 'noopener';
+    const missing = el('b', provider === 'hex' ? 'set-error' : '', 'Hex is not installed.');
+    hex.append(' ', missing, ' ', link, ', then open Settings again.');
+  }
+  const help = document.createDocumentFragment();
+  help.append(
+    hex,
+    el(
+      'div',
+      '',
+      'Browser: no install. Chrome or Edge sends your voice recording to an online service while you hold the key.',
+    ),
+  );
+  return settingRow('Speech to text', seg, help);
 }
 
 function animationsRow(s) {
@@ -3396,6 +3435,7 @@ function renderSettings() {
 
   const hubSec = el('section', 'set-sec');
   hubSec.append(el('h4', '', 'Hub'), animationsRow(s), notificationsRow());
+  if (s.voice) hubSec.append(voiceRow(s.voice));
   const setup = el('button', '', 'Open…');
   setup.type = 'button';
   setup.dataset.focus = 'setup';

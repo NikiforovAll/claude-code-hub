@@ -1,6 +1,6 @@
 ---
 title: Control the hub by voice
-description: Hold a key, speak, and the hub starts a session or sends your words as a prompt. Uses Hex when it is installed, else the browser's speech recognition.
+description: Hold a key, speak, and the hub starts a session or sends your words as a prompt. You choose what turns speech into text, Hex on your machine or the browser.
 ---
 
 import Shot from '../../../kit/Shot.astro';
@@ -14,7 +14,7 @@ Voice is off by default. You turn it on with the [Voice control extension](/clau
 
 ## Before you start
 
-- **Hex (recommended).** [Hex](https://anoma.ly/hex) does the speech to text, on your machine, on Windows, macOS and Linux. Get it from its [website](https://anoma.ly/hex) or its [releases](https://github.com/anomalyco/hex/releases). Install it and start it once, so that it downloads its speech model. Hex must be running while you use voice. Without Hex, see [Without Hex](#without-hex).
+- **Speech to text.** Voice starts with the browser's speech recognition (Chrome or Edge), which needs no install but sends your voice recording to an online service. To keep your voice recording on your machine, use [Hex](https://anoma.ly/hex), on Windows, macOS and Linux. Get it from its [website](https://anoma.ly/hex) or its [releases](https://github.com/anomalyco/hex/releases). Install it and start it once, so that it downloads its speech model. Hex must be running while you use voice. Then pick it: see [Choose Hex or the browser](#choose-hex-or-the-browser).
 - **The embedded terminal.** Kanban sends prompts to the session in its [embedded terminal](/claude-code-hub/guides/terminal/). A session that runs in another terminal does not get them.
 
 <Shot src="shots/extensions/voice-hex.webp" alt="The Hex website: &quot;Speak. It appears.&quot;, local voice dictation for Windows, with the Windows installer and a PowerShell install command" width={2800} height={1560} />
@@ -25,7 +25,7 @@ Voice is off by default. You turn it on with the [Voice control extension](/clau
 claude-code-hub ext install voice
 ```
 
-The command turns voice on in the hub's `config.json`, and tells you when Hex is not installed. Then restart the hub.
+The command turns voice on in the hub's `config.json`, with **Browser** for the speech to text unless you chose one before. Then restart the hub.
 
 To turn voice off again:
 
@@ -43,15 +43,22 @@ To send without the review, press <kbd>Enter</kbd> while you still hold the keys
 
 To change your mind, press <kbd>Backspace</kbd> while you still hold the keys. The hub stops listening, removes the words it typed and sends nothing. A New session dialog that your words opened closes. Then let go.
 
-The first time, the hub window asks to use your microphone. Allow it: the hub records while you hold the keys and sends the sound to Hex on your machine. If you block it, or your Hex has no live text, Hex records and your words show up only when you let go.
+The first time, the hub window asks to use your microphone. Allow it. With Hex, the hub records while you hold the keys and sends your voice recording to Hex on your machine. If you block the microphone, or your Hex has no live text, Hex records and your words show up only when you let go.
 
 Hex keeps <kbd>Ctrl+Space</kbd> for plain dictation into any app, so both work side by side.
 
-### Without Hex
+### Choose Hex or the browser
 
-When Hex is not installed, the hub uses the browser's speech recognition (Chrome or Edge), on any OS. It works the same way: hold the keys, speak, let go. The difference is privacy: the browser sends the sound to an online speech service while you hold the keys. The first time, a note in the hub window tells you so.
+Press <kbd>Ctrl+,</kbd> to open the hub settings. On the **General** page, **Speech to text** has two choices:
 
-To pick one yourself, set `provider` in [Settings](#settings).
+- **Hex**: your voice recording stays on your machine. When Hex is not installed, the setting says so and links to it. Voice then shows an error until you install Hex and open the settings again. The hub never uses the browser in its place.
+- **Browser**: needs no install. Chrome or Edge sends your voice recording to an online speech service while you hold the keys.
+
+Both work the same way: hold the keys, speak, let go. A change applies at once in every open hub window, with no restart. If you are speaking at that moment, those words finish with the choice they began with.
+
+If you turned voice on before this setting existed, the hub keeps what it used: Hex when it is installed, else the browser.
+
+### Commands
 
 A command starts with the word "Hub". Everything else is a prompt.
 
@@ -92,7 +99,7 @@ Voice works on the tab on screen and never switches tabs. Its commands all belon
 
 ### Where a new session starts
 
-"Hub, new session" opens Kanban's New session dialog as soon as Hex hears it, while you keep speaking. The words after it go into the Prompt field, so you see what starts before it starts. While you speak, the dialog glows and shows **Listening**, and the Prompt field is read-only. The folder is that of the session on screen, else the project that Kanban's project filter shows, else the most recent project. Press <kbd>Enter</kbd> to start it, or change a field first.
+"Hub, new session" opens Kanban's New session dialog as soon as it is heard, while you keep speaking. The words after it go into the Prompt field, so you see what starts before it starts. While you speak, the dialog glows and shows **Listening**, and the Prompt field is read-only. The folder is that of the session on screen, else the project that Kanban's project filter shows, else the most recent project. Press <kbd>Enter</kbd> to start it, or change a field first.
 
 ### When a prompt is not sent
 
@@ -108,26 +115,28 @@ Otherwise (voice off, voice through the browser, or Kanban alone), the button us
 
 ## Settings
 
-The extension writes `voice` in the hub's `config.json`. You can change it by hand, then restart the hub.
+The extension writes `voice` in the hub's `config.json`. The hub settings write `provider`. You can also change the block by hand, then restart the hub.
 
 ```json
 {
-  "voice": { "enabled": true, "provider": "auto" }
+  "voice": { "enabled": true, "provider": "browser" }
 }
 ```
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | Turns voice on |
-| `provider` | `auto` | What turns speech into text: `hex`, `browser`, or `auto` (Hex when it is installed, else the browser) |
+| `provider` | `browser` | What turns speech into text: `hex` or `browser` |
 | `taskTitleModel` | none | A Claude model, such as `haiku`, that writes a short title for a task longer than 8 words. It runs `claude -p` on your machine with the active config dir's login, so it uses your Claude plan: about $0.0002 and 3 to 4 seconds per such task |
+
 To use another key, set `hub.voice` in [`keys`](/claude-code-hub/reference/shortcuts/#change-the-keys).
 
 ## When it does not work
 
 - **Nothing happens when you hold the keys.** Voice is off, or the hub did not restart after you turned it on.
-- **"Voice: hex …" toast.** Hex is not installed or not running. Start Hex and try again.
-- **"Speech recognition: not-allowed" or "network".** The browser blocked the microphone, or cannot reach its speech service. Allow the microphone, check the network, or install Hex.
+- **"Hex is not installed".** Install [Hex](https://anoma.ly/hex) and open the hub settings again, or pick **Browser** there.
+- **"Voice: hex …" toast.** Hex is not running. Start Hex and try again.
+- **"Speech recognition: not-allowed" or "network".** The browser blocked the microphone, or cannot reach its speech service. Allow the microphone, check the network, or use Hex.
 - **"No speech".** Hex heard nothing. Check the microphone that the hub window uses (the camera icon in the address bar of a browser tab, or Chrome's site settings for the app), and the one that Hex uses.
 - **The words are wrong.** Hex's history shows what it heard.
 

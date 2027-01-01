@@ -99,10 +99,26 @@ describe('ext', () => {
       assert.deepEqual(commands, []);
     });
 
+    it('starts a new voice on the browser and says that it is online', () => {
+      writeJson(configFile(), { apps: [{ id: 'kanban' }] });
+      assert.equal(feature(), true);
+      assert.deepEqual(config().voice, { enabled: true, provider: 'browser' });
+      assert.match(out.join('\n'), /sends your voice recording to an online service/);
+    });
+
+    it('keeps a named provider, and leaves voice that is already on for the hub to settle', () => {
+      writeJson(configFile(), { voice: { enabled: false, provider: 'hex', taskTitleModel: 'haiku' } });
+      assert.equal(feature(), true);
+      assert.deepEqual(config().voice, { enabled: true, provider: 'hex', taskTitleModel: 'haiku' });
+      writeJson(configFile(), { voice: { enabled: true } });
+      assert.equal(feature(), true);
+      assert.deepEqual(config().voice, { enabled: true });
+    });
+
     it('turns voice on without Hex, on any OS, and says what that means', () => {
       writeJson(configFile(), { apps: [{ id: 'kanban' }] });
       assert.equal(feature({ platform: 'linux', toolChecks: { 'voice.hex': () => false } }), true);
-      assert.match(out.join('\n'), /Hex \(https:\/\/anoma\.ly\/hex\) is not installed\. Voice uses the browser's speech recognition/);
+      assert.match(out.join('\n'), /Hex \(https:\/\/anoma\.ly\/hex\) is not installed\. Voice works without it/);
       assert.equal(config().voice.enabled, true);
     });
 
@@ -112,7 +128,8 @@ describe('ext', () => {
       assert.equal(runExt(['install', 'voice', '--preview'], ctx({ toolChecks: { 'voice.hex': () => false } })), true);
       const about = JSON.parse(out.at(-1));
       assert.equal(about.kind, 'feature');
-      assert.match(about.notes[0], /is not installed/);
+      assert.match(about.notes[0], /online service/);
+      assert.match(about.notes[1], /is not installed/);
       assert.equal(rawConfig(), before);
     });
 

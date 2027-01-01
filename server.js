@@ -245,11 +245,21 @@ function saveHubConfig(patch = () => ({})) {
   });
 }
 
+// An enabled voice with no named provider is from a hub that picked one at each start.
+function saveVoiceProvider() {
+  if (hubConfig.voice?.enabled !== true) return;
+  const provider = require('./lib/voice').providerToSave(hubConfig.voice);
+  if (!provider) return;
+  hubConfig.voice = { ...hubConfig.voice, provider };
+  saveHubConfig((file) => ({ voice: { ...file.voice, provider } }));
+}
+
 function readSavedConfig() {
   return readConfig(path.dirname(HUB_CONFIG_FILE)).config;
 }
 
 const hubConfig = loadHubConfig();
+saveVoiceProvider();
 // What this process loads, against which the `+` list finds the changes that wait for a restart.
 const STARTED_CONFIG = { ...hubConfig };
 const currentPoolSize = () => poolSize(hubConfig, POOL_SIZE_FLAG);
@@ -1196,6 +1206,7 @@ app.get('/api/events', (req, res) => {
   // For a window that missed a change while its stream was down.
   res.write(animationsEvent());
   res.write(modSettingsEvent());
+  if (voice) res.write(voiceEvent());
   req.on('close', () => {
     clients.delete(res);
     if (!clients.size && eventClients.get(dir) === clients) eventClients.delete(dir);
@@ -1204,6 +1215,8 @@ app.get('/api/events', (req, res) => {
 
 const animationsEvent = () => `event: animations\ndata: ${animations(hubConfig)}\n\n`;
 const modSettingsEvent = () => `event: mod-settings\ndata: ${JSON.stringify(modValues)}\n\n`;
+
+const voiceEvent = () => `event: voice\ndata: ${JSON.stringify(voice.state())}\n\n`;
 
 function sendToWindows(event) {
   for (const clients of eventClients.values()) for (const res of clients) res.write(event);
@@ -1236,7 +1249,7 @@ app.get('/api/config', async (req, res) => {
     configDirSwitch: configDirSwitch(hubConfig),
     animations: animations(hubConfig),
     modSettings: modValues,
-    voice: voice && { provider: voice.provider, auto: voice.auto, commands: voice.commands },
+    voice: voice && { ...voice.state(), commands: voice.commands },
     version: HUB_VERSION,
     onboarding: process.env.CLAUDE_HUB_NO_ONBOARDING ? 'skipped' : (hubConfig.onboarding ?? null),
   });
@@ -1405,6 +1418,7 @@ function settingsView(saved) {
   return {
     configDirSwitch: configDirSwitch(hubConfig),
     animations: animations(hubConfig),
+    voice: voice?.state() ?? null,
     poolSize: currentPoolSize(),
     poolSizeFlag: POOL_SIZE_FLAG !== null,
     maxPoolSize: MAX_POOL_SIZE,
@@ -1440,6 +1454,7 @@ function readSettingsConfig(res) {
 app.get('/api/settings', (_req, res) => {
   const saved = readSettingsConfig(res);
   if (!saved) return;
+  if (voice?.lookForHex()) sendToWindows(voiceEvent());
   res.setHeader('Cache-Control', 'no-store');
   res.json(settingsView(saved));
 });
@@ -1448,6 +1463,10 @@ app.get('/api/settings', (_req, res) => {
 app.post('/api/settings', (req, res) => {
   if (req.body?.poolSize !== undefined && POOL_SIZE_FLAG !== null) {
     res.status(409).json({ error: '--pool-size sets the pool size for this run' });
+    return;
+  }
+  if (req.body?.voice !== undefined && !voice) {
+    res.status(409).json({ error: 'Voice is off' });
     return;
   }
   const saved = readSettingsConfig(res);
@@ -1462,6 +1481,11 @@ app.post('/api/settings', (req, res) => {
   if (req.body.keys !== undefined) ({ keys: userKeyMap, lines: keyLines } = userKeys(r.config.keys, ENABLED_APPS));
   loadSettingValues(r.config);
   if (req.body.animations !== undefined) sendToWindows(animationsEvent());
+  if (req.body.voice !== undefined) {
+    hubConfig.voice = r.config.voice;
+    voice.setProvider(r.config.voice.provider);
+    sendToWindows(voiceEvent());
+  }
   if (req.body.mod !== undefined) sendModSettings();
   res.json(settingsView(r.config));
 });
@@ -2016,7 +2040,6 @@ app.post(
     if (!voice) return res.status(404).json({ error: 'voice is off' });
     const { op } = req.params;
     if (!['start', 'audio', 'finish', 'cancel'].includes(op)) return res.status(404).json({ error: 'unknown op' });
-    if (!voice.stream) return res.status(501).json({ error: 'no live speech' });
     if (op === 'audio' && !Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'audio is required' });
     const r = await voice.stream[op](req.body, heldOn(req));
     res.status(r.ok ? 200 : r.unsupported ? 501 : 502).json(r);
