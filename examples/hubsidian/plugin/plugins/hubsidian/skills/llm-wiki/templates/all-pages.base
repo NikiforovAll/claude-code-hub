@@ -1,0 +1,8 @@
+filters: '!type.isEmpty()'
+views:
+  - type: table
+    name: By type
+    groupBy:
+      property: type
+      direction: ASC
+    order: [file.name, description, updated]

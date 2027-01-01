@@ -315,8 +315,9 @@ export async function drawDiagrams(dom, links) {
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d)?)?$/.test(v) && !Number.isNaN(Date.parse(v));
+const isBlank = (v) => v === undefined || v === null || v === '' || v.length === 0;
 export function value(v, env) {
-  if (v === null || v === '' || v?.length === 0) return '<span class="muted">empty</span>';
+  if (isBlank(v)) return '<span class="muted">empty</span>';
   if (typeof v === 'boolean') return checkBox(v, String(v));
   if (Array.isArray(v)) return v.map((x) => value(x, env)).join(', ');
   if (v && typeof v === 'object') return esc(JSON.stringify(v));
@@ -329,9 +330,10 @@ export function value(v, env) {
 }
 
 function head(note, env) {
-  const { description, tags, group, created, updated, ...rest } = note.props;
-  const facts = Object.entries({ created, updated, ...rest }).filter(([, v]) => v !== undefined);
-  const html = `${group ? `<p class="group muted">${value(group, env)}</p>` : ''}<h1 class="name">${esc(note.name)}</h1>
+  const { description, tags, group, type, created, updated, ...rest } = note.props;
+  const facts = Object.entries({ created, updated, ...(isBlank(type) && { type }), ...rest }).filter(([, v]) => v !== undefined);
+  const name = `<h1 class="name">${esc(note.name)}</h1>`;
+  const html = `${group ? `<p class="group muted">${value(group, env)}</p>` : ''}${isBlank(type) ? name : `<div class="named">${name}<span class="type">${value(type, env)}</span></div>`}
     ${description ? `<p class="description">${value(description, env)}</p>` : ''}
     <div class="facts">${note.tags.map(tagLink).join('')}${facts.map(([k, v]) => `<span class="fact"><span class="muted">${esc(k)}</span> ${value(v, env)}</span>`).join('')}</div>`;
   const dom = Object.assign(document.createElement('header'), { className: 'properties' });

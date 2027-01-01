@@ -46,6 +46,9 @@ before(async () => {
   fs.writeFileSync(path.join(base, 'index.md'), NOTE);
   fs.writeFileSync(path.join(base, 'many.md'), '[[index]]\n'.repeat(250));
   fs.writeFileSync(path.join(base, 'other.md'), 'Other words here\n\n![[index]]\n');
+  fs.writeFileSync(path.join(base, 'typed.md'), '---\ntype: tool\nstatus: open\n---\nTyped words\n');
+  fs.writeFileSync(path.join(base, 'empty-type.md'), '---\ntype:\n---\nMore words\n');
+  fs.writeFileSync(path.join(base, 'types.base'), 'filters: file.name.contains("type") && file.ext == "md"\nviews:\n  - type: table\n    name: Grouped\n    order: [file.name, status]\n    groupBy: {property: type, direction: ASC}\n  - type: table\n    name: Plain\n');
   const port = await free();
   const boardPort = await free();
   server = spawn(process.execPath, ['server.mjs'], { cwd: path.dirname(import.meta.dirname), env: { ...process.env, PORT: port, CCK_URL: `http://127.0.0.1:${boardPort}` }, stdio: 'inherit' });
@@ -484,4 +487,26 @@ test('a long heading in the outline does not make the panel wider than the comme
   const width = (id) => frame.$eval(id, (el) => el.getBoundingClientRect().width);
   assert.ok((await width('#right')) > 0);
   assert.deepEqual([await width('#outline'), await width('#comments')], [await width('#right'), await width('#right')]);
+});
+
+test('the type is beside the name, and only when it has a value', async () => {
+  await openNote('typed');
+  await frame.waitForSelector('.named .type');
+  assert.deepEqual(await frame.$eval('.properties', (el) => [el.querySelector('h1').textContent, el.querySelector('.type').textContent, el.querySelector('.facts').textContent]), ['typed', 'tool', 'status open']);
+  await openNote('empty-type');
+  await frame.waitForFunction(() => document.querySelector('#note h1')?.textContent === 'empty-type');
+  assert.deepEqual(await frame.$eval('.properties', (el) => [el.querySelector('.type'), el.querySelector('.facts').textContent]), [null, 'type empty']);
+});
+
+test('a base shows its groups, and a click on a column sorts inside them', async () => {
+  await frame.click('#list [data-path="types.base"]');
+  await frame.waitForSelector('.base th.group');
+  const bodies = () => frame.$$eval('.base tbody', (all) => all.map((el) => [...el.rows].map((row) => row.textContent)));
+  assert.deepEqual(await bodies(), [['type tool 1', 'typedopen'], ['type empty 1', 'empty-type']]);
+  await frame.click('.base [data-sort="file.name"]');
+  await frame.waitForSelector('.base th[aria-sort=ascending]');
+  assert.equal((await bodies()).length, 2);
+  await frame.click('.base [data-pick=Plain]');
+  await frame.waitForFunction(() => !document.querySelector('.base .group'));
+  assert.equal((await bodies()).length, 1);
 });

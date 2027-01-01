@@ -24,10 +24,18 @@ function cellHtml(v, env) {
   return v === null || v === '' ? '' : value(v, env);
 }
 
-function tableEl({ columns, rows, sort, view }, env) {
+function groupHtml({ value: v, total }, { groupedBy, columns }, env) {
+  return `<tr><th class="group" scope="rowgroup" colspan="${columns.length}"><div><span class="muted">${esc(groupedBy)}</span> ${cellHtml(v, env) || value(null)} <span class="muted">${total}</span></div></th></tr>`;
+}
+
+function tableEl(table, env) {
+  const { columns, rows, groups, sort, view } = table;
   const cells = (row) => row.cells.map((v) => `<td>${cellHtml(v, { ...env, from: row.path })}</td>`).join('');
-  const dom = toDom(`<table><thead><tr>${'<th scope="col"></th>'.repeat(columns.length)}</tr></thead><tbody>${rows.map((row) => `<tr>${cells(row)}</tr>`).join('')}</tbody></table>`, env);
-  dom.querySelectorAll('th').forEach((th, i) => {
+  const body = (list, head = '') => `<tbody>${head}${list.map((row) => `<tr>${cells(row)}</tr>`).join('')}</tbody>`;
+  let at = 0;
+  const bodies = groups ? groups.map((group) => body(rows.slice(at, (at += group.total)), groupHtml(group, table, env))).join('') : body(rows);
+  const dom = toDom(`<table><thead><tr>${'<th scope="col"></th>'.repeat(columns.length)}</tr></thead>${bodies}</table>`, env);
+  dom.querySelectorAll('thead th').forEach((th, i) => {
     const { id, name } = columns[i];
     const isSorted = sort?.id === id;
     if (isSorted) th.ariaSort = sort.isDown ? 'descending' : 'ascending';

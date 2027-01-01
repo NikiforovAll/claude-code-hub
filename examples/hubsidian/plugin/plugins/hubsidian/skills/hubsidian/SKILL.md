@@ -14,27 +14,26 @@ The commands are in `scripts/hubsidian.mjs` of this plugin (`../../scripts/hubsi
    - It is: `claude-code-kanban addon set <id> vault=<vault>`. It is for this session; add `--project` only when the user asks for it. When the command says that the user set the vault, keep theirs: write there, or ask the user to open yours.
    - It is not: `claude-code-hub ext install hubsidian --scope session --set vault=<vault>`.
 
-## Write
+## Notes
 
-- One topic per note. Before you add a note, look for the one that covers the topic and update it. Replace what is no longer true.
-- The file name is the name the user sees: `Release checklist.md`, not `release-checklist-v2.md`.
-- Properties, at the top:
+- File names are kebab-case: `release-checklist.md`. The list shows the file name. The readable name is the first heading of the note, `# Release checklist`. Leave the names in an existing vault as they are.
+- Properties are at the top, and the page shows all of them:
 
   ```yaml
   ---
+  type: checklist
   description: One line that tells the user what is in the note
   group: Features
   tags: [release]
-  created: 2026-01-15
   updated: 2026-01-20
   ---
   ```
 
-  Give each note a `description`. `group` is the header the note is listed under; without it, the folder is. Set `updated` when the content changes. Quote a value that has `: ` or starts with `[`.
-- Link with `[[Release checklist]]` where a reader needs the other note to go on, not at each mention.
-- `index.md` (or `project.md`) is the first page: what the vault is about, and a link to each note with a few words. Its order is the order of the list. Update it when you add, rename or remove a note.
+  `description` is under the name of the note, and in the list when the user points at it. `type` is beside the name. `group` is the header the note is listed under; without it, the folder is. Quote a value that has `: ` or starts with `[`.
+- `[[release-checklist]]` links to a note, and `[[release-checklist|release checklist]]` gives the link its own text. In a table, write `\|` in place of `|`. A link in a property works too: `owner: "[[platform-team]]"`.
+- `index.md` (or `project.md`) is the first page. The list follows the order of its links, for the notes and for the headers they are under.
 
-When you finish, run `node <script> check <folder>`. Fix every broken link. Notes that nothing links to belong in the index; fill in missing descriptions.
+`node <script> check <folder>` lists broken links, notes that nothing links to, and notes without a `description`. Run it after a change, and fix every broken link.
 
 ## Comments
 

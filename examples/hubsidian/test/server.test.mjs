@@ -259,6 +259,18 @@ test('the commands: new makes a vault, check reports with a line and fails only 
   assert.equal(run('check', path.join(base, 'none')).status, 2);
 });
 
+test('the start files of a wiki do not replace those of a new vault, and have no broken links', () => {
+  const wiki = path.join(base, 'wiki');
+  run('new', wiki);
+  const templates = path.join(here, 'plugin/plugins/hubsidian/skills/llm-wiki/templates');
+  assert.deepEqual(fs.readdirSync(templates).filter((name) => fs.existsSync(path.join(wiki, name))), []);
+  fs.cpSync(templates, wiki, { recursive: true });
+  fs.writeFileSync(path.join(wiki, 'CLAUDE.md'), 'This folder is an LLM wiki.\n');
+  const { status, stdout } = run('check', wiki);
+  assert.equal(status, 0);
+  assert.doesNotMatch(stdout, /CLAUDE/);
+});
+
 test('only a local page can frame Hubsidian, and a picture in a note cannot hold an event stream', async () => {
   assert.match((await call('/')).headers['content-security-policy'], /; frame-ancestors http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*$/);
   assert.equal((await api('events', {}, { headers: { 'Sec-Fetch-Dest': 'image' } })).status, 403);

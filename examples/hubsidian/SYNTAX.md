@@ -105,7 +105,7 @@ A base is a `.base` file, or a `base` code block in a note. A part that Hubsidia
 | `contains`, `containsAll`, `containsAny`, `isEmpty`, `isTruthy`, `isType`, `startsWith`, `endsWith`, `lower`, `title`, `trim`, `toString`, `join`, `keys`, `abs`, `ceil`, `floor`, `round`, `toFixed`, `date()`, `time()` | Yes | the operators and functions… |
 | Other functions, such as `filter`, `map`, `matches`, `format`, `replace` | **No**: a message | what is not supported… |
 | `formulas` | **No**: a message, and the other columns show | what is not supported… |
-| `groupBy` | **No**: a message, and the table is sorted by that property | what is not supported… |
+| `groupBy`, and `groupOrder` with `null` for files without a value | Yes. A list is one value. A click on a column name sorts inside each group. | groups the rows… |
 | `summaries` | **No**: a message | what is not supported… |
 | Cards, list, map and other views | **No**: a message | what is not supported… |
 

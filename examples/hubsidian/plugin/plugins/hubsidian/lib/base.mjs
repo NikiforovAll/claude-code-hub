@@ -1,9 +1,9 @@
-// Runs a base: its filters, columns and sorting, over the files of an index. Formulas, summaries and views other than a table are not here.
+// Runs a base: its filters, columns, sorting and groups, over the files of an index. Formulas, summaries and views other than a table are not here.
 import { BaseError, fail, parseExpression } from './expression.mjs';
 import { baseName, dirName, extName, keyOf, noteName } from './links.mjs';
 import { parseYaml, tagsIn } from './note.mjs';
 import { bareTag, isInTag, keyIn } from './query.mjs';
-import { calculate, compareKeys, dateOf, dateText, dayOf, difference, innerOf, inUnit, isEmpty, isKind, isObject, isSame, isTrue, joined, linkOf, parseDate, parseDuration, pathOf, sortKey, textOf, timeText } from './values.mjs';
+import { calculate, compareKeys, dateOf, dateText, dayOf, difference, groupKey, innerOf, inUnit, isEmpty, isKind, isObject, isSame, isTrue, joined, linkOf, parseDate, parseDuration, pathOf, sortKey, textOf, timeText } from './values.mjs';
 import { byName } from './vault.mjs';
 
 const MAX_MS = 1000;
@@ -343,7 +343,7 @@ function parseBase(text) {
 }
 
 // `view` is the name of a view, `sort` a column {id, isDown} that the reader picked, and `from` the note that shows the base, or the base itself.
-// Gives {views, view, columns, rows, total, sort, notices}, or {error} with the text for the reader.
+// Gives {views, view, columns, rows, groups, total, sort, notices}, or {error} with the text for the reader.
 export function runBase(index, text, { view: wanted = '', sort: picked = null, from = '', max = 200, now = Date.now() } = {}) {
   const shown = { views: [], view: '' };
   try {
@@ -357,6 +357,13 @@ export function runBase(index, text, { view: wanted = '', sort: picked = null, f
     if (!(e instanceof BaseError)) throw e;
     return { ...shown, error: e.message };
   }
+}
+
+// Puts the ordered paths into groups [{value, paths}]. `keys` has the group key of each path, `values` the value of each key, and `order` the keys of a `groupOrder`.
+function groupsOf(paths, { keys, values, order, isDown }) {
+  const byKey = Map.groupBy(paths, (path) => keys.get(path));
+  const groups = (order ?? [...values.keys()]).filter((key) => byKey.has(key)).map((key) => ({ value: values.get(key), rank: sortKey(values.get(key)), paths: byKey.get(key) }));
+  return order ? groups : groups.sort((a, b) => compareKeys(a.rank, b.rank, isDown));
 }
 
 function runView(index, base, view, { picked, from, max, now }) {
@@ -389,8 +396,10 @@ function runView(index, base, view, { picked, from, max, now }) {
     notices.push(`Not sorted by “${namesOf(unknown)}”, because Hubsidian does not know that yet.`);
   }
   const group = isMap(view.groupBy) ? sortOf(view.groupBy) : null;
-  if (view.groupOrder !== undefined && group) fail('This view hides or orders its groups, and Hubsidian does not know groups yet.');
-  if (group) notices.push(`Hubsidian does not show groups yet. The table is sorted by “${titleOf(group.id)}” in place of that.`);
+  if (group && !group.read) {
+    if (view.groupOrder) fail(`This view shows some groups of “${namesOf([group])}”, and Hubsidian does not know that yet.`);
+    notices.push(`Not grouped by “${namesOf([group])}”, because Hubsidian does not know that yet.`);
+  }
 
   const found = [];
   for (const path of index.files) {
@@ -410,11 +419,31 @@ function runView(index, base, view, { picked, from, max, now }) {
     });
     return rows.map(({ path }) => path);
   };
+  let grouped = null;
+  if (group?.read) {
+    grouped = { keys: new Map(), values: new Map(), order: null, isDown: group.isDown };
+    for (const path of found) {
+      const value = weigh(run, group.read(run, path));
+      const key = groupKey(value);
+      grouped.keys.set(path, key);
+      if (!grouped.values.has(key)) grouped.values.set(key, isEmpty(value) ? null : value);
+    }
+    if (view.groupOrder) grouped.order = [...new Set(listOf(view.groupOrder).map((raw) => groupKey(toValue(run, raw, run.from))))];
+  }
+  const kept = grouped?.order ? found.filter((path) => grouped.order.includes(grouped.keys.get(path))) : found;
   // The limit keeps the first files in the order of the view, also when the reader sorts by another column.
-  let paths = limit < found.length || !(sort || group) ? sorted(found, own).slice(0, limit) : found;
-  if (sort || group) paths = sorted(paths, sort ? [sort] : [group, ...own]);
+  let paths = limit < kept.length || !sort ? sorted(kept, own).slice(0, limit) : kept;
+  if (sort) paths = sorted(paths, [sort]);
+  let grouping = null;
+  if (grouped) {
+    const groups = groupsOf(paths, grouped);
+    paths = groups.flatMap((g) => g.paths);
+    let at = 0;
+    const visible = groups.filter((g) => (at += g.paths.length) - g.paths.length < max);
+    grouping = { groupedBy: titleOf(group.id), groups: visible.map((g) => ({ value: cellOf(g.value), total: g.paths.length })) };
+  }
 
   const rows = paths.slice(0, max).map((path) => ({ path, cells: columns.map(({ id, read }) => (id === 'file.name' ? { path } : cellOf(read(run, path)))) }));
-  const shown = sort ?? (group ? null : own[0]);
-  return { columns: columns.map(({ id, name }) => ({ id, name })), rows, total: paths.length, sort: shown ? { id: shown.id, isDown: shown.isDown } : null, notices };
+  const shown = sort ?? own[0];
+  return { columns: columns.map(({ id, name }) => ({ id, name })), rows, ...grouping, total: paths.length, sort: shown ? { id: shown.id, isDown: shown.isDown } : null, notices };
 }

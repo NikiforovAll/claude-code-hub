@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runBase } from '../plugin/plugins/hubsidian/lib/base.mjs';
 import { parseNote } from '../plugin/plugins/hubsidian/lib/note.mjs';
+import { groupKey } from '../plugin/plugins/hubsidian/lib/values.mjs';
 import { createIndex } from '../plugin/plugins/hubsidian/lib/vault.mjs';
 
 const NOW = new Date('2026-03-10T12:00').getTime();
@@ -112,7 +113,30 @@ test('what is not supported gives a message, not a wrong table', () => {
   assert.match(run('- a').error, /name: value/);
   assert.match(run('views: [{type: table, limit: 2, sort: [{property: formula.x}]}]').error, /first 2 files/);
   const table = run('views: [{type: table, order: [file.name, formula.x], sort: [{property: formula.x}], groupBy: {property: status}, summaries: {status: Filled}}]');
-  assert.deepEqual([table.columns.length, table.notices.length, table.error], [1, 4, undefined]);
+  assert.deepEqual([table.columns.length, table.notices.length, table.error], [1, 3, undefined]);
+  assert.match(run('views: [{type: table, groupBy: {property: formula.x}}]').notices[0], /Not grouped by “formula\.x”/);
+  assert.match(run('views: [{type: table, groupBy: {property: formula.x}, groupOrder: [a]}]').error, /some groups of “formula\.x”/);
+});
+
+test('groups the rows by a property, with the empty value last', () => {
+  const grouped = (view, options) => {
+    const table = run(`filters: file.ext == "md"\nviews: [{type: table, ${view}}]`, options);
+    let at = 0;
+    return table.groups.map(({ value, total }) => [value, total, ...names({ rows: table.rows.slice(at, (at += total)) })]);
+  };
+  assert.deepEqual(grouped('groupBy: {property: status, direction: ASC}'), [['done', 1, 'Dune'], ['open', 1, 'Emma'], ['Open', 1, 'Iliad'], [null, 1, 'Frank']]);
+  assert.deepEqual(grouped('groupBy: {property: note.rating, direction: DESC}').map(([value]) => value), ['7', 10, 9, null]);
+  assert.deepEqual(grouped('groupBy: {property: author}, sort: [{property: rating, direction: DESC}]'), [['[[Frank]]', 2, 'Emma', 'Dune'], [null, 2, 'Iliad', 'Frank']]);
+  assert.deepEqual(grouped('groupBy: {property: author}', { sort: { id: 'file.name', isDown: true } }), [['[[Frank]]', 2, 'Emma', 'Dune'], [null, 2, 'Iliad', 'Frank']]);
+  assert.deepEqual(grouped('groupBy: {property: author}', { max: 3 }), [['[[Frank]]', 2, 'Dune', 'Emma'], [null, 2, 'Frank']]);
+  assert.deepEqual(grouped('groupBy: {property: author}', { max: 2 }), [['[[Frank]]', 2, 'Dune', 'Emma']]);
+  assert.deepEqual(grouped('groupBy: {property: status}, groupOrder: [open, null, gone, done]'), [['open', 1, 'Emma'], [null, 1, 'Frank'], ['done', 1, 'Dune']]);
+  assert.deepEqual(grouped('limit: 1, groupBy: {property: status}, groupOrder: [open, done]'), [['done', 1, 'Dune']]);
+  assert.deepEqual(grouped('groupBy: {property: status}, groupOrder: []'), []);
+  assert.equal(run('views: [{type: table, groupBy: {property: due}}]\nproperties: {due: {displayName: Until}}').groupedBy, 'Until');
+  assert.equal(run('').groups, undefined);
+  const nested = Array.from({ length: 200 }).reduce((list) => [list], ['x']);
+  assert.equal(groupKey(nested).length < 1000, true);
 });
 
 test('hostile bases end in time', () => {

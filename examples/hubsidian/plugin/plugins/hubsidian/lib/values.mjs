@@ -117,6 +117,20 @@ export function isSame(a, b) {
   return a === b;
 }
 
+// Equal for the values that belong in one group of a table. A list is one value.
+export function groupKey(v) {
+  const parts = keyParts(v);
+  return Array.isArray(parts) ? JSON.stringify(parts) : parts;
+}
+
+function keyParts(v) {
+  if (isEmpty(v)) return '';
+  if (Array.isArray(v)) return v.map(keyParts);
+  if (isPlace(v)) return `file ${v.kind === 'file' ? v.path : (v.to ?? keyOf(v.path))}`;
+  if (isKind(v, 'tag')) return `tag ${tagName(v.name)}`;
+  return `${v.kind ?? typeof v} ${textOf(v)}`;
+}
+
 // Below, above or equal as a number. NaN when the two cannot be compared, so that every comparison is false.
 export function difference(a, b) {
   let [x, y] = [a, b];

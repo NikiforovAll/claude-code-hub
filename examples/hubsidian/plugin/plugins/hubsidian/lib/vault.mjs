@@ -3,6 +3,9 @@ import { baseName, createResolver, dirName, findTarget, indexOf, isBase, isNote 
 
 export const { compare: byName } = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
+// Claude Code reads these by their name, so they need no link and no description.
+const isForAgent = (path) => /(^|\/)(CLAUDE|AGENTS)\.md$/.test(path);
+
 export function createIndex() {
   const notes = new Map();
   const stats = new Map();
@@ -93,6 +96,7 @@ export function createIndex() {
           if (!to) faults.push({ kind: 'broken', path, line, text: raw });
           else if (sub && target && !target.error && !findTarget(target, sub)) faults.push({ kind: 'broken', path, line, text: `${raw} (no such ${sub.startsWith('^') ? 'block' : 'heading'} in ${to})` });
         }
+        if (isForAgent(path)) continue;
         if (path !== index && !allIncoming().has(path)) faults.push({ kind: 'orphan', path, line: 1, text: '' });
         if (!note.description && !note.error) faults.push({ kind: 'description', path, line: 1, text: '' });
       }

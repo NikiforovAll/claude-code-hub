@@ -46,7 +46,7 @@
     "license": "MIT"
   },
   "plugin": { "marketplace": "plugin", "name": "hubsidian" },
-  "agent": "Shows the Obsidian vault in the setting `vault`. Without one, the user picks a vault of the project. The page follows the files: edit the notes, and send nothing to show them. The user's comments arrive as a prompt: first the vault, then each comment with the note, the heading above, the quoted text and the line. For each one, edit the note or answer, then send one `result` with the comment's id: `done` when you need nothing from the user, also for an answer that only informs, and `reply` only when you need an answer. The skill `hubsidian` tells how to write the notes.",
+  "agent": "Shows the Obsidian vault in the setting `vault`. Without one, the user picks a vault of the project. The page follows the files: edit the notes, and send nothing to show them. The user's comments arrive as a prompt: first the vault, then each comment with the note, the heading above, the quoted text and the line. For each one, edit the note or answer, then send one `result` with the comment's id: `done` when you need nothing from the user, also for an answer that only informs, and `reply` only when you need an answer. The skill `hubsidian` tells what the page does with a note.",
   "contract": {
     "version": 1,
     "unsettled": "/api/unsettled",
