@@ -8,7 +8,7 @@ import Lightbox from '../../../../kit/Lightbox.astro';
 
 [Judgment Calls](/claude-code-hub/extensions/judgment-calls/) is an [add-on](/claude-code-hub/extensibility/add-ons/) that lists the choices the agent makes and you did not ask for. For each one you see what depends on it, why the agent chose it, and the other options. The agent does not wait for you: it goes on working, and you answer when you want. Its source is in [`examples/judgment-calls`](https://github.com/NikiforovAll/claude-code-hub/tree/main/examples/judgment-calls) in the hub repository.
 
-<Shot src="shots/extensibility/judgment-calls.webp" alt="Judgment Calls with four open calls in the list and one call open: what the choice is about, why the agent chose it, a preview, three options, and the buttons to keep the choice or discuss it" width={3010} height={1792} />
+<Shot src="shots/extensibility/judgment-calls.webp" alt="Judgment Calls with four open calls in the list and one call open: what the choice is about, a preview, three options with the reason under the one that the agent chose, and the buttons to keep all four or send" width={3010} height={1792} />
 
 ## Use it
 
@@ -24,7 +24,7 @@ import Lightbox from '../../../../kit/Lightbox.astro';
 3. Open a call. Click an option to see its preview, if it has one.
 4. Press **Keep the agent's choice** if you agree. To change it, leave the option that you want selected. To ask something, press **Discuss** and write your question.
 
-   <Shot src="shots/extensibility/judgment-calls-answer.webp" alt="Judgment Calls with another option selected and marked Your pick, a question in the text box below it, and a button that sends one change and one question" width={3010} height={1792} />
+   <Shot src="shots/extensibility/judgment-calls-answer.webp" alt="Judgment Calls with another option selected and marked Your pick, a question in the text box below it, and a button that sends one change, one question and one kept choice" width={3010} height={1792} />
 
 5. Press **Send**, or Ctrl+Enter (⌘+Enter on macOS). The session gets all your answers as one prompt: the choices that you kept, your changes and your questions. It makes each change, and the call is then settled.
 

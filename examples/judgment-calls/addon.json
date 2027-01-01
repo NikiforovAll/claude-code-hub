@@ -15,14 +15,14 @@
     "screenshots": [
       {
         "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/judgment-calls.webp",
-        "alt": "Judgment Calls with four open calls in the list and one call open: what the choice is about, why the agent chose it, a preview, three options, and the buttons to keep the choice or discuss it",
+        "alt": "Judgment Calls with four open calls in the list and one call open: what the choice is about, a preview, three options with the reason under the one that the agent chose, and the buttons to keep all four or send",
         "title": "Each choice, explained",
         "caption": "What depends on the choice, why the agent made it, and the other options with a preview.",
         "card": true
       },
       {
         "url": "https://nikiforovall.blog/claude-code-hub/shots/extensibility/judgment-calls-answer.webp",
-        "alt": "Judgment Calls with another option selected and marked Your pick, a question in the text box below it, and a button that sends one change and one question",
+        "alt": "Judgment Calls with another option selected and marked Your pick, a question in the text box below it, and a button that sends one change, one question and one kept choice",
         "title": "Your changes and questions",
         "caption": "Pick another option or write a question. Send gives the session all of them as one prompt."
       },
