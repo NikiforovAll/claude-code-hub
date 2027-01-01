@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { incomingOf, nextInLines } from '../app/map.mjs';
+import { changedIn, createSeen, timeOf, whenText, withAll, withNote } from '../app/seen.mjs';
 import { memoryOf, openedIn, read, rememberOpened, write } from '../app/storage.mjs';
 import { createTrail } from '../app/trail.mjs';
 import { notesIn, tagsOf, treeOf } from '../app/tree.mjs';
@@ -134,4 +136,51 @@ test('storage that is full or off does not throw', () => {
   });
   memoryOf('v').change({ note: 'a.md' });
   assert.deepEqual([memoryOf('v').read(), read('localStorage', 'x'), write('localStorage', 'x', 1)], [{}, null, false]);
+});
+
+test('a note counts as changed until the user sees it', () => {
+  const notes = [{ path: 'a', time: 5 }, { path: 'b', time: 15 }, { path: 'c', time: 25 }];
+  const names = (state, list = notes) => changedIn(state, list).map((n) => n.path);
+  const start = { since: 10, seen: {} };
+  assert.deepEqual(names(start), ['c', 'b']);
+  const one = withNote(start, notes[2]);
+  assert.deepEqual([names(one), names(one, [{ path: 'c', time: 26 }])], [['b'], ['c']]);
+  assert.deepEqual(names(withAll(one, notes, 30)), []);
+  const future = withAll(start, [...notes, { path: 'd', time: 1e9 }], 30);
+  assert.deepEqual([names(future, [...notes, { path: 'd', time: 1e9 }, { path: 'e', time: 31 }]), future.seen], [['e'], { d: 1e9 }]);
+  assert.equal(timeOf({ mtime: 1, ctime: 2 }), 2);
+});
+
+test('what the user saw is kept for each vault, without the notes that are gone', () => {
+  const store = fakeStorage();
+  useStorage(() => store);
+  const seen = createSeen('v');
+  const later = { path: 'a.md', time: Date.now() + 1000 };
+  assert.deepEqual(seen.changed([{ path: 'a.md', time: Date.now() - 1000 }]), []);
+  assert.deepEqual(seen.changed([later]), [later]);
+  seen.see(later);
+  seen.see({ path: 'b.md', time: later.time });
+  assert.deepEqual([createSeen('v').changed([later]), createSeen('w').changed([later])], [[], [later]]);
+  seen.keepOnly(new Set(['b.md']));
+  assert.deepEqual(createSeen('v').changed([later]), [later]);
+});
+
+test('a time of today is a time, and an older one is a date', () => {
+  const now = new Date(2030, 4, 20, 15, 0).getTime();
+  assert.match(whenText(new Date(2030, 4, 20, 9, 5).getTime(), now), /9:05/);
+  assert.match(whenText(new Date(2030, 4, 19, 9, 5).getTime(), now), /19/);
+  assert.match(whenText(new Date(2029, 4, 19, 9, 5).getTime(), now), /2029/);
+});
+
+test('the links to a note come from the links of the others', () => {
+  const incoming = incomingOf([{ path: 'a', links: ['b', 'c'] }, { path: 'b', links: ['c'] }]);
+  assert.deepEqual([...incoming], [['b', ['a']], ['c', ['a', 'b']]]);
+});
+
+test('the arrows go to the nearest item of the next line', () => {
+  const box = (line, left, right) => ({ top: line * 30, bottom: line * 30 + 24, left, right });
+  const boxes = [box(0, 0, 300), box(1, 0, 50), box(1, 60, 200), box(2, 0, 20), box(2, 30, 90), box(2, 100, 250)];
+  const next = (key, at) => nextInLines(key, boxes.length, at, (i) => boxes[i]);
+  assert.deepEqual([next('ArrowDown', 0), next('ArrowDown', 2), next('ArrowUp', 5), next('ArrowUp', 1), next('ArrowDown', 4)], [2, 5, 2, 0, 4]);
+  assert.deepEqual([next('ArrowRight', 1), next('ArrowLeft', 1), next('ArrowDown', -1), next('a', 1)], [2, 0, 0, undefined]);
 });

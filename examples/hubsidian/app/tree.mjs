@@ -28,6 +28,7 @@ export function tagsOf(notes) {
 
 // The notes of a group and of those inside it, in the order of the list.
 export const notesIn = ({ notes, groups }) => [...notes, ...groups.flatMap(notesIn)];
+export const groupsIn = (group) => [group, ...group.groups.flatMap(groupsIn)];
 
 // Turns the groups of the vault, [{name, notes}] in their order, into nested ones. Only a folder is nested: a group
 // that a property names, such as `CI/CD`, is one group. Gives the outer node, the nodes by path, and for each note

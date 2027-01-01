@@ -131,6 +131,19 @@ test('notes, the list, backlinks and search', async () => {
   assert.equal((await api('note', { path: 'bin.md' })).json.error, 'The file is not text');
 });
 
+test('the map has the time and the links of each note, and no bases', async () => {
+  write('Maps/from.md', '---\ndescription: Start\n---\n[[to]] [[to|again]] [[from]] [[gone]] ![[s.mp3]] [[maps.base]]');
+  write('Maps/to.md', 'End');
+  write('Maps/maps.base', 'views: []');
+  const groupOf = async () => (await api('map')).json.find((g) => g.name === 'Maps');
+  for (let i = 0; i < 40 && (await groupOf())?.notes.length !== 2; i++) await new Promise((r) => setTimeout(r, 50));
+  const { notes } = await groupOf();
+  assert.deepEqual(notes.map(({ time, ...note }) => note), [{ path: 'Maps/from.md', name: 'from', description: 'Start', links: ['Maps/to.md'] }, { path: 'Maps/to.md', name: 'to', description: '', links: [] }]);
+  assert.ok(notes.every(({ time }) => Math.abs(time - Date.now()) < 60_000));
+  fs.rmSync(path.join(root, 'Maps'), { recursive: true });
+  for (let i = 0; i < 40 && (await groupOf()); i++) await new Promise((r) => setTimeout(r, 50));
+});
+
 test('links to and from a note have a limit and a total, and a line counts once', async () => {
   const many = path.join(base, 'many');
   fs.mkdirSync(path.join(many, '.obsidian'), { recursive: true });

@@ -22,6 +22,7 @@ export const rowHtml = ({ path, line, title, skip }, name, small) =>
 // Rows for notes, each {path, line, name, text}, with the words marked.
 export const hitsHtml = (hits, words = null) => hits.map((hit) => rowHtml(hit, mark(hit.name, words), hit.text && snippet(hit.text, words, 40))).join('');
 
+export const moreText = (shown, total) => (total > shown ? `The first ${shown} of ${total}` : '');
 export function countText(shown, total = shown, one = 'note') {
   if (total > shown) return `The first ${shown} of ${plural(total, one)}`;
   return total ? plural(total, one) : `No ${one} matches`;

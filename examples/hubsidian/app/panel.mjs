@@ -31,8 +31,10 @@ export function setUpPanel({ name, panel, rest, button, wide, open = true, remem
 
 // The keys of a list: the arrows, Home, End and Enter. A read-only field before the list holds the focus and points to
 // the row, because Vimium takes plain keys unless a text field has the focus.
+// `next(key, all, at)` gives the index of the row that a key goes to, or undefined when the key is not for the list.
+const nextRow = (key, all, at) => at + { ArrowDown: 1, ArrowUp: -1, Home: -1e9, End: 1e9 }[key];
 let ids = 0;
-export function setUpRows(list, selector, label) {
+export function setUpRows(list, selector, label, next = nextRow) {
   const field = Object.assign(document.createElement('input'), { className: 'keys', readOnly: true, ariaLabel: label });
   field.setAttribute('aria-controls', (list.id ||= `rows-${++ids}`));
   list.before(field);
@@ -48,20 +50,21 @@ export function setUpRows(list, selector, label) {
     row.classList.add('stop');
     field.setAttribute('aria-activedescendant', (row.id ||= `row-${++ids}`));
   }
-  function focus(row) {
+  function focus(row, { scroll = true } = {}) {
     if (!row) return;
     setStop(row);
-    row.scrollIntoView({ block: 'nearest' });
+    if (scroll) row.scrollIntoView({ block: 'nearest' });
     field.focus({ preventScroll: true });
   }
   field.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
-    const n = { ArrowDown: 1, ArrowUp: -1, Home: -1e9, End: 1e9 }[e.key];
     if (e.key === 'Enter' || e.key === ' ') at()?.click();
-    else if (n) {
+    else {
       const all = [...list.querySelectorAll(selector)];
-      focus(all[Math.max(0, Math.min(all.length - 1, all.indexOf(at()) + n))]);
-    } else return;
+      const to = next(e.key, all, all.indexOf(at()));
+      if (!Number.isInteger(to)) return;
+      focus(all[Math.max(0, Math.min(all.length - 1, to))]);
+    }
     e.preventDefault();
   });
   // The row of an event. With the keyboard, its target is the field.

@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
-import { extName, isBase, keyOf, noteName, typeOf } from './plugin/plugins/hubsidian/lib/links.mjs';
+import { extName, isBase, isNote, keyOf, noteName, typeOf } from './plugin/plugins/hubsidian/lib/links.mjs';
 import { runBase } from './plugin/plugins/hubsidian/lib/base.mjs';
 import { fileIn, readNote, readStats, readText } from './plugin/plugins/hubsidian/lib/files.mjs';
 import { mentionsOf } from './plugin/plugins/hubsidian/lib/mentions.mjs';
@@ -13,6 +13,7 @@ import { MAX_QUERY } from './plugin/plugins/hubsidian/lib/query.mjs';
 import { search } from './plugin/plugins/hubsidian/lib/search.mjs';
 import { isKnown } from './obsidian.mjs';
 import { createRelay } from './relay.mjs';
+import { timeOf } from './app/seen.mjs';
 import { waitingIn } from './app/threads.mjs';
 import { fail, findVaults, vaultOf, vaultsAmong } from './vaults.mjs';
 
@@ -76,6 +77,14 @@ const routes = {
   async list({ vault }) {
     await vault.ready;
     return vault.index.ordered(vault.index.listed()).map(({ name, notes }) => ({ name, notes: notes.map(row) }));
+  },
+  // The groups of the list without the bases. Each note has its change time and the notes that it links to.
+  async map({ vault }) {
+    await vault.ready;
+    const { index } = vault;
+    const linksOf = (from) => [...new Set(index.outgoing(from).map(({ to }) => to))].filter((to) => to && to !== from && isNote(to));
+    const groups = index.ordered(index.listed().filter(({ path }) => isNote(path)));
+    return groups.map(({ name, notes }) => ({ name, notes: notes.map((n) => ({ path: n.path, name: n.name, description: n.description, time: timeOf(n), links: linksOf(n.path) })) }));
   },
   // Each line of another note that links to the note, once.
   async backlinks({ vault, params }) {

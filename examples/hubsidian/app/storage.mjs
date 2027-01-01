@@ -30,9 +30,10 @@ export function keys(area, prefix) {
 const MAX_ENTRIES = 50;
 
 // One entry for each folder, with the time of its last change. The oldest go first.
-function entryOf(prefix, folder) {
+export function entryOf(prefix, folder) {
   const key = prefix + vaultId(folder);
   return {
+    key,
     read: () => read('localStorage', key) ?? {},
     change(values) {
       const old = read('localStorage', key);

@@ -6,12 +6,14 @@ import { fillBases, keepBases, pickInBase } from './bases.mjs';
 import { setVault, sharedVault } from './board.mjs';
 import { setUpComments } from './comments.mjs';
 import { copyText } from './copy.mjs';
+import { setUpMap } from './map.mjs';
 import { setUpMenu } from './menu.mjs';
 import './obsidian.mjs';
 import { setUpOutline } from './outline.mjs';
 import { buildFile, buildNote, buildSource, drawDiagrams, fillQueries, playersIn, startPlayers } from './page.mjs';
 import { setUpPanel, setUpRows } from './panel.mjs';
-import { countText, hitsHtml, mark, rowHtml, snippet } from './rows.mjs';
+import { countText, hitsHtml, mark, moreText, rowHtml, snippet } from './rows.mjs';
+import { createSeen, timeOf } from './seen.mjs';
 import { memoryOf, read, rememberOpened, write } from './storage.mjs';
 import { createTrail } from './trail.mjs';
 import { notesIn, tagsOf, treeOf } from './tree.mjs';
@@ -26,6 +28,8 @@ main.prepend(reader);
 const toNote = () => reader.focus({ preventScroll: true });
 $('vault').querySelector('summary').textContent = vaultName(root);
 $('vault').querySelector('.path').textContent = root;
+// The map is a step of the trail as a note is. No file of a vault has this path.
+const MAP = '/map';
 const TAB = `hubsidian-tab:${vaultId(root)}`;
 const MAX_PLACES = 200;
 const MAX_FOLDED = 200;
@@ -68,6 +72,7 @@ const headings = new Map();
 
 const memory = memoryOf(root);
 const kept = memory.read();
+const seenNotes = createSeen(root);
 const folded = new Set(kept.folded);
 let recent = kept.recent ?? [];
 const tab = read('sessionStorage', TAB) ?? {};
@@ -76,12 +81,23 @@ const trail = createTrail(tab.trail);
 const places = new Map(tab.places);
 const saveTab = () => write('sessionStorage', TAB, { source, trail, places: [...places].slice(-MAX_PLACES) });
 
-function showMessage(html) {
-  $('message').hidden = false;
-  page.hidden = $('backlinks').hidden = true;
-  $('message').innerHTML = html;
-  $('source').hidden = $('headings').hidden = true;
+// Shows the message, the note or the map in the note area.
+function showPart(name) {
+  const had = [$('map'), $('about')].some((el) => el.contains(document.activeElement));
+  for (const id of ['message', 'note', 'map']) $(id).hidden = id !== name;
+  const onMap = name === 'map';
+  $('about').hidden = !onMap;
+  document.body.classList.toggle('on-map', onMap);
+  if (onMap) $('open-map').setAttribute('aria-current', 'page');
+  else $('open-map').removeAttribute('aria-current');
+  if (had && !onMap) toNote();
+  if (name === 'note') return;
+  for (const id of ['source', 'headings', 'backlinks']) $(id).hidden = true;
   outline.draw([]);
+}
+function showMessage(html) {
+  showPart('message');
+  $('message').innerHTML = html;
 }
 const say = (text) => showMessage(`<p>${esc(text)}</p>`);
 const fail = ({ code }) => showMessage(`<p>${MESSAGES[code] ?? 'The vault cannot be read.'}</p><p class="muted">${esc(root)}</p><button class="btn" id="retry">Try again</button> <button class="btn" data-unset>Choose another vault</button><p role="status"></p>`);
@@ -222,7 +238,6 @@ const outgoingHtml = ({ path, name }) => {
   if (path) return rowHtml({ path }, esc(name), esc(dirName(path)));
   return `<li><div class="row missing"><span>${esc(name)}</span><small>not in the vault</small></div></li>`;
 };
-const moreText = (shown, total) => (total > shown ? `The first ${shown} of ${total}` : '');
 // The links from and to the open note, below it.
 async function drawLinks() {
   const path = open;
@@ -311,7 +326,11 @@ function toggleSource() {
 // Keeps where the reader is in the note, to come back to it later. The line fits both views and every width.
 function leave() {
   const { scrollTop: top, scrollHeight: height, clientHeight } = main;
-  if (!open || page.hidden || !trail.current || !clientHeight) return;
+  if (!open || !$('message').hidden || !trail.current || !clientHeight) return;
+  if (open === MAP) {
+    trail.current.place = map.place();
+    return;
+  }
   const place = { line: topLine(), top, height, all: showAll };
   trail.current.place = place;
   places.delete(open);
@@ -324,13 +343,14 @@ function comeBack({ line, top }) {
 
 // The way to another note that is still loading: {entry}. The next step back or forward counts from there.
 let going = null;
-const stepTo = (step, from) => trail.next(step, (path) => files.has(path), from);
+const isThere = (path) => path === MAP || files.has(path);
+const stepTo = (step, from) => trail.next(step, isThere, from);
 function drawTrail() {
   for (const [id, step] of [['back', -1], ['forward', 1]]) {
     const button = $(id);
     const to = stepTo(step);
     button.setAttribute('aria-disabled', !to);
-    button.title = `${button.ariaLabel}${to ? ` to ${noteName(to.path)}` : ''} (${button.getAttribute('aria-keyshortcuts')})`;
+    button.title = `${button.ariaLabel}${to ? ` to ${to.path === MAP ? 'the map' : noteName(to.path)}` : ''} (${button.getAttribute('aria-keyshortcuts')})`;
   }
 }
 function travel(step) {
@@ -363,7 +383,7 @@ function stopWalk() {
 // Goes to a note, or to a place in the open one. `entry` is the step of the trail to go to; without it this is a new step,
 // and all notes of a walk are one.
 async function navigate(path, { sub = '', line = 0, entry = null, walking = false } = {}) {
-  const here = path === open && !page.hidden;
+  const here = path === open && $('message').hidden;
   if (aim && (here || !walking)) stopWalk();
   const to = here && note ? targetOf({ sub, line })?.line : 0;
   if (!here || (to && $('all') && to > Math.max(...elementsOf().keys()))) {
@@ -410,12 +430,47 @@ const fillBoxes = () => Promise.all([fillQueries(page), fillBases(page, resolve)
 
 let opening = 0;
 let shown = Promise.resolve();
-const openNote = (path, options) => (shown = show(path, options));
+const openNote = (path, options) => (shown = path === MAP ? showMap(options) : show(path, options));
 // Draws the open note again, after any note that is on its way.
 async function redraw(options) {
   for (let last = null; last !== shown; ) await (last = shown);
   if (open) return openNote(open, { keep: true, ...options });
 }
+async function showMap({ entry = null, keep = false } = {}) {
+  const turn = ++opening;
+  let data;
+  try {
+    data = await get('map');
+  } catch (e) {
+    if (turn === opening) fail(e);
+    return;
+  }
+  if (turn !== opening) return;
+  if (!keep) {
+    leave();
+    if (entry) trail.go(entry);
+    else if (trail.current?.path !== MAP) trail.push(MAP);
+  }
+  const where = keep ? map.place() : trail.current.place;
+  open = MAP;
+  showPart('map');
+  map.show(data, where);
+  if (keep) return;
+  note = null;
+  parts = new Set();
+  page.replaceChildren();
+  delete page.dataset.note;
+  $('obsidian').hidden = true;
+  closeMentions();
+  comments.mark();
+  document.title = 'Map – Hubsidian';
+  drawWhere();
+  markRow();
+  listPanel.leave();
+  drawTrail();
+  saveTab();
+}
+const look = () => note && !isHidden() && seenNotes.see({ path: note.path, time: timeOf(note) });
 // `keep` is for the same note again: the reader stays at the same place.
 async function show(path, { sub = '', line = 0, entry = null, keep = false, whole = false, walking = false } = {}) {
   const turn = ++opening;
@@ -468,8 +523,8 @@ async function show(path, { sub = '', line = 0, entry = null, keep = false, whol
   showAll = all;
   inSource = asSource;
   if (note) headings.set(path, note.headings);
-  $('message').hidden = true;
-  page.hidden = false;
+  look();
+  showPart('note');
   page.dataset.note = path;
   document.body.classList.toggle('wide', isBase(path));
   $('source').hidden = !note || !!note.error;
@@ -510,9 +565,14 @@ const titleSeen = new IntersectionObserver((entries) => $('where').classList.tog
 // The name of a note that Up and Down go to shows at once.
 function drawWhere() {
   const path = aim ?? open;
+  titleSeen.disconnect();
+  if (path === MAP) {
+    $('where').innerHTML = '<span>Map</span>';
+    $('where').classList.remove('scrolled');
+    return;
+  }
   const dir = dirName(path);
   $('where').innerHTML = `${dir ? `<span>${esc(dir)}</span><i>/</i>` : ''}<b>${esc(noteName(path))}</b>`;
-  titleSeen.disconnect();
   if (aim) $('where').classList.add('scrolled');
   else titleSeen.observe(page.querySelector('.name') ?? page);
 }
@@ -534,6 +594,25 @@ outline = setUpOutline({
   },
 });
 
+const map = setUpMap({ main, map: $('map'), details: $('about'), vault: vaultName(root), seen: seenNotes, open: (path) => navigate(path) });
+$('open-map').addEventListener('click', () => {
+  toNote();
+  navigate(MAP);
+  listPanel.leave();
+});
+// Another tab can mark notes as seen while nobody sees this one.
+let isStale = false;
+function redrawMap() {
+  if (!isStale || isHidden()) return;
+  isStale = false;
+  if (!$('map').hidden) map.redraw();
+}
+addEventListener('storage', ({ key }) => {
+  if (key !== seenNotes.key) return;
+  isStale = seenNotes.load();
+  redrawMap();
+});
+
 async function updateList(rows) {
   const next = await rows;
   if (!next) return;
@@ -552,11 +631,12 @@ async function updateList(rows) {
 async function updateNote({ changed, moved }, rows) {
   await shown;
   if (!open) {
-    const first = [trail.current?.path, kept.note].find((path) => files.has(path)) || indexOf(resolve) || (await rows)?.[0]?.notes[0]?.path;
+    const first = [trail.current?.path, kept.note].find(isThere) || indexOf(resolve) || (await rows)?.[0]?.notes[0]?.path;
     return first ? openNote(first) : say('The vault has no notes yet.');
   }
   if (moved) comments.mark();
-  if (!files.has(open)) return say(`“${baseName(open)}” is no longer in the vault. It was removed or renamed.`);
+  if (!isThere(open)) return say(`“${baseName(open)}” is no longer in the vault. It was removed or renamed.`);
+  if (open === MAP) return (moved || $('map').hidden || changed.some(isNote)) && redraw();
   if (moved || page.hidden || changed.some((path) => parts.has(path) || !isNote(path))) return redraw();
   return Promise.all([drawLinks(), fillBoxes()]);
 }
@@ -570,6 +650,7 @@ async function update({ changed, moved }) {
       return fail(e);
     }
     resolve = createResolver(files);
+    seenNotes.keepOnly(files);
     drawTrail();
   }
   const rows = get('list').catch(() => null);
@@ -594,9 +675,13 @@ async function refresh({ changed = [], moved = true } = {}) {
   updating = false;
 }
 
-const seen = () => waiting && refresh({ moved: false });
-document.addEventListener('visibilitychange', seen);
-new IntersectionObserver(seen).observe(main);
+function catchUp() {
+  look();
+  redrawMap();
+  if (waiting) refresh({ moved: false });
+}
+document.addEventListener('visibilitychange', catchUp);
+new IntersectionObserver(catchUp).observe(main);
 
 const comments = setUpComments({ openNote: (path, line) => navigate(path, { line }), headingAt, toNote, hasNote: (path) => !files.size || files.has(path) });
 
@@ -692,7 +777,7 @@ function toggleOutline() {
 $('menu').addEventListener('click', toggleList);
 $('headings').addEventListener('click', toggleOutline);
 // After a mouse click CckAddon.keys() moves the focus to its own field, also from the field of a list.
-document.addEventListener('click', (e) => (rows.hasFocus() || outline.hasFocus()) && e.stopPropagation());
+document.addEventListener('click', (e) => (rows.hasFocus() || outline.hasFocus() || map.hasFocus()) && e.stopPropagation());
 
 function clearSearch() {
   $('search').value = '';
@@ -755,15 +840,16 @@ $('side').addEventListener('keydown', (e) => {
 });
 function escape() {
   if (rows.hasFocus() && query) return clearSearch();
+  if (!$('map').hidden && !listPanel.isOver() && !$('side').contains(document.activeElement) && map.clear()) return;
   listPanel.leave();
   outlinePanel.leave();
-  if (document.activeElement === document.body || rows.hasFocus() || outline.hasFocus()) toNote();
+  if (document.activeElement === document.body || rows.hasFocus() || outline.hasFocus() || map.hasFocus()) toNote();
 }
 // Vimium takes Escape in a text field, and only removes the focus.
 let pressed = false;
 addEventListener('pointerdown', () => (pressed = true), true);
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => (pressed = false), true);
-for (const [panel, next] of [[$('side'), () => (query ? clearSearch() : escape())], [$('outline'), escape]]) {
+for (const [panel, next] of [[$('side'), () => (query ? clearSearch() : escape())], [$('outline'), escape], [$('map'), escape]]) {
   panel.addEventListener('focusout', (e) => {
     if (e.relatedTarget || pressed || e.target.localName !== 'input') return;
     const wasSearch = e.target.id === 'search';
@@ -800,12 +886,14 @@ document.addEventListener('keydown', (e) => {
 const OWN_KEYS = 'pre:not(.source), .table, .diagram, .math, audio, video';
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  const onMap = !$('map').hidden;
+  const step = { ArrowDown: 1, ArrowUp: -1, ...(onMap && { ArrowRight: 1, ArrowLeft: -1 }) }[e.key];
   const by = { j: LINE, k: -LINE }[e.key];
   const inNote = e.target === document.body || (main.contains(e.target) && !e.target.closest(OWN_KEYS));
-  if (!inNote || !(step || by)) return;
+  if (!inNote || !(step || by) || e.defaultPrevented) return;
   e.preventDefault();
   if (by) return main.scrollBy({ top: by });
+  if (onMap) return map.focus();
   toNote();
   walk(step, e.repeat);
 });

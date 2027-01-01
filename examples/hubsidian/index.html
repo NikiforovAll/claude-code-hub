@@ -15,7 +15,7 @@
   <details id="vault"><summary></summary><p class="muted path"></p><button class="btn" id="copy-vault">Copy path</button><button class="btn" data-unset>Choose another vault</button><p role="status"></p></details>
   <input id="search" type="search" placeholder="Search ( / )" aria-keyshortcuts="/" aria-label="Search the names and the text of the notes" aria-describedby="hint" spellcheck="false" autocomplete="off">
   <p id="hint" class="muted" hidden>Also <code>"exact phrase"</code> <code>-word</code> <code>tag:</code> <code>path:</code> <code>[property:value]</code></p>
-  <div id="view" role="group" aria-label="List" hidden><button class="tool" data-view="notes" aria-pressed="true">Notes</button><button class="tool" data-view="tags" aria-pressed="false">Tags</button></div>
+  <div id="views"><div id="view" role="group" aria-label="List" hidden><button class="tool" data-view="notes" aria-pressed="true">Notes</button><button class="tool" data-view="tags" aria-pressed="false">Tags</button></div><button id="open-map" class="tool" title="Show the map of the notes, with what changed">Map</button></div>
   <div id="filter" hidden></div>
   <nav id="list" aria-label="Notes"></nav>
   <p id="found" class="muted" role="status"></p>
@@ -35,6 +35,7 @@
   <section id="start" hidden></section>
   <div id="message" hidden></div>
   <article id="note" hidden></article>
+  <section id="map" aria-label="Map" hidden><div class="top"><h1></h1><span class="muted since">since you last looked</span><button class="text" id="see-all">Mark all as seen</button></div><div id="items"><div></div><div></div></div></section>
   <section id="backlinks" aria-label="Links of this note" hidden>
     <details id="incoming" open><summary><h2>Linked from</h2> <b></b></summary><ul></ul><p class="muted"></p></details>
     <details id="outgoing"><summary><h2>Links to</h2> <b></b></summary><ul></ul><p class="muted"></p></details>
@@ -45,6 +46,11 @@
   <nav id="outline" aria-label="Outline"><h2>Outline</h2><ul></ul><p class="muted">No headings</p></nav>
   <aside id="comments" aria-label="Comments" hidden></aside>
 </div>
+<aside id="about" aria-label="Selected note" hidden>
+  <p class="muted" role="status"></p>
+  <div class="about-note"><h2></h2><button class="btn open">Open</button><p class="description"></p><p class="muted when"></p></div>
+  <div class="links"></div>
+</aside>
 <button id="add" class="btn" hidden>Comment</button>
 <div id="unknown" popover role="dialog" aria-labelledby="unknown-name" aria-describedby="unknown-text">
   <h2 id="unknown-name">Obsidian does not know this vault yet</h2>

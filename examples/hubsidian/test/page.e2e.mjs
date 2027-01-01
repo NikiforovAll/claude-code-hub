@@ -580,15 +580,27 @@ test('a narrow page shows the first attributes, and a button shows the rest', as
 
 // A vault of its own, open in a page of its own: a.md, Shop/b.md, Shop/Deep/c.md, Work/d.md, Work/e.md.
 const LONG = 'A line of text\n\n'.repeat(80);
-async function openWalk(t, { width = 1000 } = {}) {
+async function openWalk(t, options) {
+  const walk = await openVault(t, {
+    'a.md': `${LONG}[[e]]\n`,
+    'Shop/b.md': `word #pick\n\n${LONG}`,
+    'Shop/Deep/c.md': LONG,
+    'Work/d.md': `word #pick\n\n${LONG}`,
+    'Work/e.md': `\`\`\`\ncode\n\`\`\`\n\n| x |\n|---|\n| y |\n\n${LONG}`,
+  }, options);
+  await walk.isOpen('a.md');
+  await walk.tab.waitForSelector('#list [data-group=Work]', { state: 'attached' });
+  return walk;
+}
+
+async function openVault(t, notes, { width = 1000 } = {}) {
   const vault = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'hubsidian-walk-'));
-  for (const dir of ['.obsidian', 'Shop/Deep', 'Work']) fs.mkdirSync(path.join(vault, dir), { recursive: true });
-  const write = (name, text) => fs.writeFileSync(path.join(vault, name), text);
-  write('a.md', `${LONG}[[e]]\n`);
-  write('Shop/b.md', `word #pick\n\n${LONG}`);
-  write('Shop/Deep/c.md', LONG);
-  write('Work/d.md', `word #pick\n\n${LONG}`);
-  write('Work/e.md', `\`\`\`\ncode\n\`\`\`\n\n| x |\n|---|\n| y |\n\n${LONG}`);
+  fs.mkdirSync(path.join(vault, '.obsidian'));
+  const write = (name, text) => {
+    fs.mkdirSync(path.dirname(path.join(vault, name)), { recursive: true });
+    fs.writeFileSync(path.join(vault, name), text);
+  };
+  for (const [name, text] of Object.entries(notes)) write(name, text);
   const context = await browser.newContext({ viewport: { width, height: 800 } });
   const tab = await context.newPage();
   tab.setDefaultTimeout(5000);
@@ -600,10 +612,10 @@ async function openWalk(t, { width = 1000 } = {}) {
   tab.on('request', (r) => r.url().includes('/api/note?') && loads.push(new URL(r.url()).searchParams.get('path')));
   await tab.goto(`${new URL(frame.url()).origin}/?vault=${encodeURIComponent(vault)}`);
   const isOpen = (name) => tab.waitForFunction((n) => document.querySelector('#note').dataset.note === n, name);
-  await isOpen('a.md');
-  await tab.waitForSelector('#list [data-group=Work]', { state: 'attached' });
   return {
     tab,
+    write,
+    remove: (name) => fs.rmSync(path.join(vault, name)),
     loads,
     isOpen,
     press: (key) => tab.keyboard.press(key),
@@ -748,4 +760,180 @@ for (const width of [1000, 420]) {
 
 test('the search box shows its key and keeps its name', async () => {
   assert.deepEqual(await frame.$eval('#search', (el) => [el.placeholder, el.ariaLabel, el.getAttribute('aria-keyshortcuts')]), ['Search ( / )', 'Search the names and the text of the notes', '/']);
+});
+
+const MAP_NOTES = {
+  'index.md': '[[launch]] and [[budget]]\n',
+  'Plans/launch.md': '---\ndescription: When the shop opens\n---\n[[budget]]\n',
+  'Plans/budget.md': 'Numbers\n',
+  'Ideas/window.md': 'A window with plants\n',
+  ...Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`Stock/item ${i}.md`, 'One\n'])),
+};
+async function openMap(t, options) {
+  const all = await openVault(t, MAP_NOTES, options);
+  const { tab, isOpen } = all;
+  await isOpen('index.md');
+  const textOf = (selector) => tab.$eval(selector, (el) => el.textContent);
+  return {
+    ...all,
+    textOf,
+    async map() {
+      if (!(await tab.isVisible('#open-map'))) await tab.keyboard.press('q');
+      await tab.click('#open-map');
+      await tab.waitForSelector('#map .tile');
+    },
+    head: (text) => tab.waitForFunction((n) => document.querySelector('#map h1').textContent === n, text),
+    picked: () => tab.$eval('#about', (el) => (el.querySelector('.about-note').hidden ? null : el.querySelector('h2').textContent)),
+    lit: () => tab.$$eval('#map .tile.lit', (all) => all.map((el) => el.dataset.item)),
+    tile: (name) => tab.click(`#map .tile[data-item="${name}"]`),
+    onMap: () => tab.waitForSelector('#map:not([hidden])'),
+  };
+}
+
+test('the map shows what changed since the user last looked', async (t) => {
+  const { tab, map, head, write, remove, textOf, tile, isOpen } = await openMap(t);
+  await map();
+  await head('Nothing new');
+  assert.deepEqual([await textOf('#items p'), await tab.isVisible('#see-all')], ['You have seen every note.', false]);
+  assert.deepEqual(await tab.$$eval('#map section h2', (all) => all.map((el) => el.textContent.replace(/^hubsidian-walk-\S+/, 'vault'))), ['vault 1', 'Plans 2', 'Ideas 1', 'Stock 200']);
+  for (const id of ['#source', '#headings', '#obsidian', '#toggle', '#note', '#backlinks', '#comments', '#outline']) assert.equal(await tab.isVisible(id), false, id);
+
+  write('Plans/launch.md', '---\ndescription: The shop opens in May\n---\n[[budget]]\n');
+  await head('1 of 204 notes changed');
+  write('Ideas/sign.md', 'A new sign, see [[launch]]\n');
+  await head('2 of 205 notes changed');
+  assert.deepEqual(await tab.$$eval('.change b', (all) => all.map((el) => el.textContent)), ['sign', 'launch']);
+  assert.equal(await tab.$$eval('.change small', (all) => all[1].textContent), 'The shop opens in May');
+  assert.match(await textOf('.change time'), /\d:\d\d/);
+  assert.deepEqual(await tab.$$eval('.tile.changed', (all) => all.map((el) => [el.ariaLabel, getComputedStyle(el, '::before').content !== 'none'])), [['launch, changed', true], ['sign, changed', true]]);
+
+  await tile('Plans/launch.md');
+  await tile('Plans/launch.md');
+  await isOpen('Plans/launch.md');
+  await tab.keyboard.press(',');
+  await head('1 of 205 notes changed');
+  remove('Ideas/sign.md');
+  await head('Nothing new');
+  write('Ideas/window.md', 'A window with flowers\n');
+  await head('1 of 204 notes changed');
+  await tab.click('#see-all');
+  await head('Nothing new');
+  await tab.reload();
+  await head('Nothing new');
+  write('Ideas/window.md', 'A window with cats\n');
+  await head('1 of 204 notes changed');
+  await tab.reload();
+  await head('1 of 204 notes changed');
+});
+
+test('many changed notes take one line each on a wide page', async (t) => {
+  const { tab, map, head, write } = await openMap(t);
+  await map();
+  const lines = () => tab.$$eval('.change', (all) => Math.max(...all.map((el) => el.offsetHeight)));
+  const change = (i) => write(`Stock/item ${i}.md`, `---\ndescription: ${'Long words '.repeat(40)}\n---\nTwo\n`);
+  for (let i = 0; i < 8; i++) change(i);
+  await head('8 of 204 notes changed');
+  assert.ok((await lines()) > 40);
+  change(8);
+  await head('9 of 204 notes changed');
+  assert.ok((await lines()) < 30);
+  assert.ok(await tab.$eval('#see-all', (el) => el.offsetHeight >= 24));
+  assert.ok(await tab.$eval('#main', (el) => el.scrollWidth <= el.clientWidth));
+});
+
+test('a note that changes while it is open counts as seen', async (t) => {
+  const { tab, map, head, write } = await openMap(t);
+  write('index.md', 'Other words\n');
+  await tab.waitForFunction(() => document.querySelector('#note').textContent.includes('Other words'));
+  await map();
+  await head('Nothing new');
+});
+
+test('a click on the map shows the links of a note, and the next one opens it', async (t) => {
+  const { tab, map, lit, picked, tile, isOpen, top, onMap, write, head } = await openMap(t);
+  await map();
+  assert.equal(await picked(), null);
+  const at = () => tab.$eval('#map .tile[data-item="Plans/launch.md"]', (el) => el.getBoundingClientRect().top);
+  const before = await at();
+  await tile('Plans/launch.md');
+  assert.equal(await at(), before);
+  assert.deepEqual([await picked(), await lit()], ['launch', ['index.md', 'Plans/launch.md', 'Plans/budget.md']]);
+  const dashed = () => tab.$$eval('#map .tile', (all) => all.filter((el) => getComputedStyle(el).borderTopStyle === 'dashed').map((el) => el.dataset.item));
+  assert.deepEqual(await dashed(), ['index.md']);
+  assert.equal(await tab.$eval('#about .links-here .tile', (el) => getComputedStyle(el).borderTopStyle), 'dashed');
+  assert.equal(await tab.$eval('#about .description', (el) => el.textContent), 'When the shop opens');
+  assert.deepEqual(await tab.$$eval('#about h3', (all) => all.map((el) => [el.textContent, el.nextElementSibling.textContent])), [['Links to 1', 'budget'], ['Linked from 1', 'index']]);
+  await tab.click('#about .links [data-item="Plans/budget.md"]');
+  assert.deepEqual([await picked(), await lit()], ['budget', ['index.md', 'Plans/launch.md', 'Plans/budget.md']]);
+  assert.deepEqual(await dashed(), ['index.md', 'Plans/launch.md']);
+  await tab.keyboard.press('Escape');
+  assert.deepEqual([await picked(), await lit(), await dashed()], [null, [], []]);
+
+  await tile('Stock/item 199.md');
+  const place = await top();
+  assert.ok(place > 0);
+  write('Ideas/window.md', 'Changed\n');
+  await head('1 of 204 notes changed');
+  assert.equal(await picked(), 'item 199');
+  const y = () => tab.$eval('#map .tile[data-item="Stock/item 199.md"]', (el) => Math.round(el.getBoundingClientRect().top));
+  const was = await y();
+  await tab.click('#about .open');
+  await isOpen('Stock/item 199.md');
+  assert.equal(await tab.isVisible('#about'), false);
+  await tab.click('#back');
+  await onMap();
+  assert.deepEqual([await picked(), await y()], ['item 199', was]);
+});
+
+for (const width of [1000, 360]) {
+  test(`the map works with the keyboard alone, at ${width} px`, async (t) => {
+    const { tab, press, map, picked, isOpen, onMap, inNote, top, go } = await openMap(t, { width });
+    await map();
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth), true);
+    const stop = () => tab.$eval('#items .stop', (el) => el.dataset.item);
+    await press('ArrowDown');
+    assert.equal(await stop(), 'index.md');
+    await press('ArrowDown');
+    assert.equal(await stop(), 'Plans/launch.md');
+    await press('ArrowRight');
+    assert.equal(await stop(), 'Plans/budget.md');
+    await press('ArrowLeft');
+    await press('Enter');
+    assert.equal(await picked(), 'launch');
+    assert.equal(await tab.getAttribute('#items .stop', 'aria-pressed'), 'true');
+    await press('Escape');
+    assert.equal(await picked(), null);
+    await press('Enter');
+    await press('Enter');
+    await isOpen('Plans/launch.md');
+    assert.equal(await inNote(), true);
+    await press(',');
+    await onMap();
+    assert.equal(await picked(), 'launch');
+    await press('ArrowRight');
+    assert.equal(await stop(), 'Plans/launch.md');
+    await press('j');
+    assert.ok((await top()) > 0);
+    await press('e');
+    await press('s');
+    await press('Control+Enter');
+    await press(',');
+    await isOpen('index.md');
+    await press('.');
+    await onMap();
+    await press('.');
+    await isOpen('Plans/launch.md');
+    await go('ArrowDown', 'Plans/budget.md');
+  });
+}
+
+test('a note that another tab shows is seen on an open map too', async (t) => {
+  const { tab, map, head, write } = await openMap(t);
+  await map();
+  write('Ideas/window.md', 'A window with cats\n');
+  await head('1 of 204 notes changed');
+  const other = await tab.context().newPage();
+  await other.goto(tab.url());
+  await other.click('#list [data-path="Ideas/window.md"]');
+  await head('Nothing new');
 });

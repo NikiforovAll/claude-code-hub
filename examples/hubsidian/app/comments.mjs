@@ -492,7 +492,7 @@ export function setUpComments({ openNote, headingAt, toNote, hasNote }) {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
     const focused = document.activeElement.closest('[data-card]');
-    const button = focused ? focused.querySelector('[data-key=send]') : refocus || $('foot').hidden || $('send').hidden ? null : $('send');
+    const button = focused ? focused.querySelector('[data-key=send]') : refocus || !$('send').checkVisibility() ? null : $('send');
     if (button || focused || refocus) e.preventDefault();
     if (!e.repeat) button?.click();
   });
