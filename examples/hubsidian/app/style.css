@@ -124,17 +124,38 @@ button.folder[aria-current] { background: var(--current); }
 .notice .btn { margin-left: 8px; color: var(--color-text); }
 
 #note { contain: layout paint; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
-.properties { padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--color-border); font-size: 13px; line-height: 1.5; }
+.properties { container-type: inline-size; padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--color-border); font-size: 13px; line-height: 1.5; }
 .properties .group { font-size: 12px; }
 #note .name { font-size: 26px; line-height: 1.25; font-weight: 700; margin: 0; }
 .named { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .named .name { min-width: 0; }
 .type { font-size: 12px; color: var(--color-text-muted); }
 .description { font-size: 14px; color: var(--color-text-muted); }
-.facts { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-top: 8px; font-size: 12px; }
-.facts:empty { display: none; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 8px; }
+.facts { display: grid; grid-template-columns: fit-content(min(40%, 10em)) minmax(0, 1fr); gap: 5px 16px; line-height: 1.4; }
+#note dl.facts { margin-block: 10px 0; }
+#note .tags:not(:empty) + dl.facts { margin-top: 14px; }
+:is(.tags, .facts):empty { display: none; }
+.fact { display: grid; grid-column: span 2; grid-template-columns: subgrid; align-items: baseline; }
+.fact dt { color: var(--color-text-muted); font-weight: 400; }
+.fact dd { margin: 0; min-width: 0; }
+@container (width < 340px) {
+  .fact.long { display: block; margin-block: 3px; }
+  .long dt { text-wrap: balance; }
+}
+.more { display: none; min-height: 24px; padding: 0; margin-top: 4px; font-size: 12px; color: var(--color-text-muted); text-decoration: underline 1px var(--edge); text-underline-offset: 3px; }
+.more:hover { color: var(--color-text); }
+@container (width < 560px) {
+  .folded > :nth-child(n + 9) { display: none; }
+  .more { display: block; }
+}
+@container (width >= 560px) {
+  .facts:has(> :nth-child(5 of :not(.long))) { grid-template-columns: repeat(2, fit-content(10em) minmax(0, 1fr)); }
+  .facts:has(> :nth-child(5 of :not(.long))) > .long { grid-column: 1 / -1; }
+  .facts:has(> :nth-child(5 of :not(.long))) > .long dd { grid-column: 2 / -1; }
+}
 .tag { color: var(--accent-ink); background: color-mix(in srgb, var(--color-accent) 10%, transparent); border-radius: 99px; padding: 1px 8px; font-size: 0.9em; }
-.facts .tag { font-size: 12px; }
+.tags .tag { font-size: 12px; }
 #note :is(p, ul, ol, pre, blockquote, .table, .callout, .diagram, hr, dl) { margin-block: 0 12px; }
 #note .properties p { margin-bottom: 0; }
 #note .description { margin-top: 4px; }

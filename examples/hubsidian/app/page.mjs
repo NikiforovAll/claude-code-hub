@@ -59,7 +59,7 @@ function takeOwn(dom) {
 
 // With other properties, or a class of the page that cuts text off, a note could hide text from the reader or cover it.
 const STYLES = ['color', 'background-color', 'text-align', 'font-weight', 'font-style', 'text-decoration', 'width', 'max-width'];
-const PAGE_CLASSES = ['keys', 'row', 'tool', 'quote'];
+const PAGE_CLASSES = ['keys', 'row', 'tool', 'quote', 'more', 'folded'];
 function takeSafeLook(dom) {
   for (const el of dom.querySelectorAll('[style]')) {
     const kept = STYLES.map((name) => [name, el.style.getPropertyValue(name)]).filter(([, v]) => v);
@@ -325,19 +325,47 @@ export function value(v, env) {
   if (typeof v !== 'string') return esc(v);
   return v.split(/(\[\[[^[\]]{1,1000}\]\])/).map((part, i) => {
     if (i % 2) return markdown.renderInline(part, env);
-    return /^https?:\/\/\S+$/.test(part) ? `<a href="${esc(part)}">${esc(part)}</a>` : esc(part);
+    return /^https?:\/\/\S+$/.test(part) ? `<a href="${esc(part)}">${esc(part).replace(/\/(?=[^/])/g, '/<wbr>')}</a>` : esc(part);
   }).join('');
+}
+
+// A value with more characters gets a row of its own when the attributes are in two columns.
+const MAX_SHORT = 30;
+// With more attributes, a narrow page shows the first ones and a button for the rest.
+const MAX_ROWS = 10;
+let showsAll = false;
+function foldEl(list, count) {
+  const button = Object.assign(document.createElement('button'), { className: 'more' });
+  const draw = () => {
+    list.classList.toggle('folded', !showsAll);
+    button.textContent = showsAll ? 'Show fewer' : `Show all ${count} attributes`;
+    button.setAttribute('aria-expanded', showsAll);
+  };
+  button.addEventListener('click', () => {
+    showsAll = !showsAll;
+    draw();
+  });
+  draw();
+  return button;
 }
 
 function head(note, env) {
   const { description, tags, group, type, created, updated, ...rest } = note.props;
-  const facts = Object.entries({ created, updated, ...(isBlank(type) && { type }), ...rest }).filter(([, v]) => v !== undefined);
+  const facts = Object.entries({ ...(isBlank(type) && { type }), ...rest, created, updated }).filter(([, v]) => v !== undefined);
   const name = `<h1 class="name">${esc(note.name)}</h1>`;
   const html = `${group ? `<p class="group muted">${value(group, env)}</p>` : ''}${isBlank(type) ? name : `<div class="named">${name}<span class="type">${value(type, env)}</span></div>`}
     ${description ? `<p class="description">${value(description, env)}</p>` : ''}
-    <div class="facts">${note.tags.map(tagLink).join('')}${facts.map(([k, v]) => `<span class="fact"><span class="muted">${esc(k)}</span> ${value(v, env)}</span>`).join('')}</div>`;
+    <div class="tags">${note.tags.map(tagLink).join('')}</div>
+    <dl class="facts">${facts.map(([k, v]) => `<div class="fact"><dt>${esc(k)}</dt> <dd>${value(v, env)}</dd></div>`).join('')}</dl>`;
   const dom = Object.assign(document.createElement('header'), { className: 'properties' });
   dom.append(toDom(html, env));
+  const rows = [...dom.querySelectorAll('.fact')];
+  const long = rows.filter((row) => row.lastElementChild.textContent.length > MAX_SHORT);
+  for (const row of long) row.classList.add('long');
+  const dates = rows.slice(rows.length - [created, updated].filter((v) => v !== undefined).length);
+  const list = dom.querySelector('.facts');
+  list.append(...long, ...dates);
+  if (rows.length > MAX_ROWS) list.after(foldEl(list, rows.length));
   return dom;
 }
 

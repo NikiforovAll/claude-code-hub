@@ -510,3 +510,23 @@ test('a base shows its groups, and a click on a column sorts inside them', async
   await frame.waitForFunction(() => !document.querySelector('.base .group'));
   assert.equal((await bodies()).length, 1);
 });
+
+test('a narrow page shows the first attributes, and a button shows the rest', async () => {
+  fs.writeFileSync(path.join(base, 'facts.md'), `---\n${Array.from({ length: 12 }, (_, i) => `fact${i}: value ${i}`).join('\n')}\n---\n<p class="more folded" id="own">Own words</p>\n`);
+  const setWidth = (width) => page.$eval('iframe', (el, w) => { el.style.width = `${w}px`; }, width);
+  await setWidth(440);
+  await frame.waitForSelector('#list [data-path="facts.md"]', { state: 'attached' });
+  await frame.$eval('#list [data-path="facts.md"]', (el) => el.click());
+  await frame.waitForFunction(() => document.querySelector('#note h1')?.textContent === 'facts');
+  const shown = () => frame.$$eval('.fact', (all) => all.filter((el) => el.checkVisibility()).length);
+  await frame.waitForSelector('.more');
+  assert.equal(await shown(), 8);
+  assert.ok(await frame.isVisible('text=Own words'));
+  await frame.click('text=Show all 12 attributes');
+  assert.equal(await shown(), 12);
+  await frame.click('text=Show fewer');
+  assert.equal(await shown(), 8);
+  await setWidth(1300);
+  await frame.waitForFunction(() => [...document.querySelectorAll('.fact')].every((el) => el.checkVisibility()));
+  assert.equal(await frame.isVisible('.more'), false);
+});
