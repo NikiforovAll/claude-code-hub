@@ -22,12 +22,12 @@ const { actionTable } = require('./lib/actions');
 const { HUB_ROOT, selectApps, appRoot, loadApp, conflicts, readApp } = require('./lib/apps');
 const { validSettingValue } = require('./lib/settings-schema');
 const { userKeys } = require('./lib/keymap');
-const { ITEM_OPS, cleanLauncherItems } = require('./lib/launcher-items');
+const { ITEM_OPS, cleanLauncherItems, cleanBlocks } = require('./lib/launcher-items');
 const { httpError } = require('./lib/http-error');
 const { stripCookie } = require('./lib/cookies');
 const { createNetGuard, KEEP_ALIVE_MS } = require('./lib/net-guard');
 const { ping, stats } = require('./lib/ipc');
-const { keptFile, readKept, endKept } = require('./lib/kept-terminals');
+const { keptFile, hasWorkToEnd, readKept, endKept } = require('./lib/kept-terminals');
 const { killChild } = require('./lib/kill-child');
 const { createPortHealth } = require('./lib/port-health');
 const { readRegistry, themeConfig, modThemes } = require('./lib/themes');
@@ -550,11 +550,12 @@ async function ensurePool(dir) {
 
 const KEPT_START_MS = 3000;
 const hasKept = (dir) => TERMINAL.enabled && fs.existsSync(keptFile(HUB_DIR, dir));
+const hasToEnd = (dir) => TERMINAL.enabled && hasWorkToEnd(keptFile(HUB_DIR, dir));
 
 // Before a stop: terminals that the provider keeps outside of its processes outlive the kill.
 async function endKeptTerminals(pool) {
   const end = TERMINAL_APP?.provides.terminal.end;
-  if (!end || !hasKept(pool.dir)) return;
+  if (!end || !hasToEnd(pool.dir)) return;
   // A stop right after a start comes before the provider's port.
   if (!pool.ports[TERMINAL_APP.id]) await withTimeout(pool.children.get(TERMINAL_APP.id)?.ready, KEPT_START_MS);
   const port = pool.ports[TERMINAL_APP.id];
@@ -589,7 +590,7 @@ async function terminalCount(pool, restart) {
     const r = await fetch(`http://127.0.0.1:${port}${TERMINAL_APP.provides.terminal.liveWork}`, {
       signal: AbortSignal.timeout(1500),
     });
-    const sessions = (r.ok && (await r.json()).sessions) || [];
+    const sessions = ((r.ok && (await r.json()).sessions) || []).filter((s) => !s.block);
     return restart ? sessions.filter((s) => !s.survivesRestart).length : Math.max(sessions.length, kept);
   } catch {
     return kept;
@@ -632,7 +633,7 @@ function dropPool(dir) {
 // A stop soon after a start can come before the pool of a dir with kept terminals.
 async function endAllKept() {
   const started = [...pools.values()].map(retirePool);
-  const late = hubConfig.configDirs.filter((dir) => !pools.has(dir) && hasKept(dir));
+  const late = hubConfig.configDirs.filter((dir) => !pools.has(dir) && hasToEnd(dir));
   await withTimeout(Promise.all(late.map(ensurePool)), KEPT_START_MS);
   await Promise.all([...started, ...late.map((dir) => pools.get(dir) && retirePool(pools.get(dir)))]);
 }
@@ -1306,7 +1307,7 @@ app.delete('/api/config-dirs', async (req, res) => {
     res.status(400).json({ error: 'Cannot remove the active config dir' });
     return;
   }
-  const pool = pools.get(target) ?? (hasKept(target) && listedDir(target) ? await ensurePool(target) : null);
+  const pool = pools.get(target) ?? (hasToEnd(target) && listedDir(target) ? await ensurePool(target) : null);
   if (pool && (await refuseLiveTerminals(req, res, [pool], 'The config dir has live terminals'))) return;
   if (!hubConfig.configDirs.includes(target)) {
     res.json({ ok: true });
@@ -1703,19 +1704,22 @@ const STATS_TIMEOUT_MS = 1000;
 // A restart can wait 20 s for the old server to free its port and 20 s for the new one to answer.
 const ITEM_OP_TIMEOUT_MS = 45000;
 
-// The app's own rows for the launcher (`launcher.items`), or null when it has none or does not answer in time.
-async function launcherItems(pool, a) {
-  const itemsPath = a.launcher.items;
-  const port = runningPort(pool, a.id);
-  if (!itemsPath || !port) return null;
+// The answer of an app's own route, or null when the app does not run, fails or does not answer in time.
+async function appJson(pool, id, route, timeout) {
+  const port = runningPort(pool, id);
+  if (!route || !port) return null;
   try {
-    const r = await fetch(`http://127.0.0.1:${port}${itemsPath}`, { signal: AbortSignal.timeout(STATS_TIMEOUT_MS) });
-    if (!r.ok) return null;
-    const { items } = await r.json();
-    return cleanLauncherItems(items);
+    const r = await fetch(`http://127.0.0.1:${port}${route}`, { signal: AbortSignal.timeout(timeout) });
+    return r.ok ? await r.json() : null;
   } catch {
     return null;
   }
+}
+
+// The app's own rows for the launcher (`launcher.items`), or null when it has none or does not answer in time.
+async function launcherItems(pool, a) {
+  const answer = await appJson(pool, a.id, a.launcher.items, STATS_TIMEOUT_MS);
+  return answer && cleanLauncherItems(answer.items);
 }
 
 app.get('/api/apps/stats', async (req, res) => {
@@ -1977,6 +1981,15 @@ app.delete('/api/extensions/:id', (req, res) =>
     oneInstall(({ hub }) => hub.remove({ dir: req.dir, id: req.params.id, confirm: confirmed(req) })),
   ),
 );
+
+const BLOCKS_TIMEOUT_MS = 2000;
+
+// What the terminal app can open as a tab, for the `+` list. That list does not wait for it, so each failure is no blocks.
+app.get('/api/terminal/blocks', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const route = TERMINAL.enabled && TERMINAL_APP.provides.terminal.blocks;
+  res.json(cleanBlocks(route && (await appJson(pools.get(req.dir), TERMINAL_APP.id, route, BLOCKS_TIMEOUT_MS))));
+});
 
 // Project list for the switcher palette, proxied from the app that provides `projects`. The port is
 // read per request because the provider's real port is only known once its banner has been scraped

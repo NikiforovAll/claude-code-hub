@@ -58,11 +58,32 @@ A hub restart ends the terminals, and Kanban resumes their sessions afterwards. 
 
 3. In the hub settings, on the **Kanban** page, set **Terminal backend** to **Rex**.
 
-New terminals run in Rex from then on. Open terminals stay where they are. If Rex does not work, Kanban starts the terminal in the usual way and shows the reason.
+New terminals run in Rex from then on. Open terminals stay where they are. After a restart of the computer, the first terminal waits for Rex to start, 15 seconds at most. If Rex does not work, Kanban starts the terminal in the usual way and shows the reason.
 
 To go back, set **Terminal backend** to **Built-in**. Terminals that are still in Rex stay on the board, and you can end them there. If Kanban does not start because of Rex, start the hub with `CCK_TERMINAL_BACKEND=off`.
 
 Kanban uses your normal Rex server and touches only the terminals it started. To use another server, for example for a second hub, see `--terminal-server` in [Configuration](/claude-code-hub/reference/configuration/).
+
+### Open Rex blocks as tabs
+
+With **Terminal backend** set to **Rex**, a tab can show a Rex block, such as Rex's file browser or a block that you wrote in Lua. This needs Rex 1.1.0-preview.5 or later.
+
+1. Open a session in Kanban, press <kbd>Ctrl+Alt+A</kbd> and type `+`. Type more to filter, for example `+file`.
+2. Under **Rex blocks**, select a block and press <kbd>Enter</kbd>, or click it. It opens as a new tab in the session that the list names. <kbd>Shift+Enter</kbd> or <kbd>Ctrl</kbd>+click opens it beside the current tab.
+
+The list has no **Rex blocks** when no session is open, or when Rex does not answer.
+
+The file browser starts in the folder of the session. When a block opens another one, you get a tab for it. A split opens beside the first tab: press <kbd>Enter</kbd> on a file to see it in Rex's viewer. A Rex window, such as a conversation or a shell that a block starts, opens as a tab of its own. Close a tab to close its block. When you close the first tab, the splits that it opened close too, and the windows stay.
+
+A click in a block goes to the block only. <kbd>Ctrl</kbd>+click (<kbd>Cmd</kbd> on macOS) a file or a web link to open it from Kanban, as in the terminal: a file opens beside the current tab, and a web link in the browser.
+
+The program in a block can also ask for these things:
+
+- **Copy**: the text goes to the clipboard only while the tab of the block has the keyboard, and Kanban tells you. For example, press <kbd>y</kbd> in the file browser to copy the path. A block cannot read the clipboard.
+- **Notification**: it shows in Kanban, unless the tab of the block has the keyboard. Kanban keeps three tabs loaded, the ones that you showed last, and a block in another tab shows no notification and no progress until you go back to it.
+- **Progress**: it shows as a line on the tab, also after you load the page again.
+
+Blocks stay as they are in a hub restart. A stop of the hub closes them, and a tab that is left opens a new block the next time you show it. The list does not have blocks that need input, such as a path, and never has shells or tunnels.
 
 ## Turn the terminal off
 

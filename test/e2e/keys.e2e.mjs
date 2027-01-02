@@ -285,9 +285,10 @@ describe('app launcher', () => {
   });
 });
 
+const addonRow = (id, more) => ({ ref: `ext:${id}`, group: 'registry', name: id, tagline: null, icon: null, place: 'pane', needs: [], state: 'none', open: null, sessions: 0, canSession: true, ...more });
+const hubRow = (id, more) => ({ ref: `hub:${id}`, id, group: 'hub', name: id, tagline: null, kind: 'app', theme: false, skills: false, installed: false, waits: false, removable: false, ...more });
+
 describe('add-on list of the launcher', () => {
-  const row = (id, more) => ({ ref: `ext:${id}`, group: 'registry', name: id, tagline: null, icon: null, place: 'pane', needs: [], state: 'none', open: null, sessions: 0, canSession: true, ...more });
-  const hubRow = (id, more) => ({ ref: `hub:${id}`, id, group: 'hub', name: id, tagline: null, kind: 'app', theme: false, skills: false, installed: false, waits: false, removable: false, ...more });
   let context;
   before(async () => {
     context = await openHub('win');
@@ -313,7 +314,7 @@ describe('add-on list of the launcher', () => {
         return { addon: null };
       };
     }, {
-      rows: [row('review'), row('files', { state: 'session', open: 'a1', canSession: false, installed: true })],
+      rows: [addonRow('review'), addonRow('files', { state: 'session', open: 'a1', canSession: false, installed: true })],
       hub: [hubRow('notes'), hubRow('old', { installed: true, waits: true, removable: true })],
     });
   });
@@ -471,6 +472,117 @@ describe('add-on list of the launcher', () => {
     await page.evaluate(() => openPalette('app', '+', true));
     await waitFor(() => page.locator('#palette-list .addon').count(), 'the add-ons');
     assert.deepEqual([await page.locator('#palette-list .addon').count(), await page.locator('#palette-restart').isHidden()], [2, true]);
+  });
+});
+
+describe('blocks in the + list of the launcher', () => {
+  const BLOCKS = { label: 'X blocks', badge: 'X', types: [{ type: 'x.browser', title: 'File browser' }, { type: 'x.log', title: 'Log' }] };
+  let context;
+  before(async () => {
+    context = await openHub('win');
+    await page.evaluate(({ rows, hub }) => {
+      actions['session.open'] = { app: 'e2e1', mode: 'message', params: { session: 'string', addon: 'string?', block: 'string?', place: 'string?' } };
+      const real = sendJson;
+      sendJson = async (method, url, body) => {
+        if (url === '/api/terminal/blocks') {
+          window.asked++;
+          return window.blocks();
+        }
+        if (!url.startsWith('/api/addons')) return real(method, url, body);
+        window.added.push(method);
+        return { addons: rows, hub, restart: [], registry: 'ready', project: null };
+      };
+      const post = postTo;
+      postTo = (app, m) => (m.type === 'hub:action' ? window.opened.push([app, m.action, m.params]) : post(app, m));
+    }, { rows: [addonRow('files'), addonRow('review')], hub: [hubRow('filer')] });
+  });
+  after(() => context?.close());
+
+  const openList = async (blocks, { session = 's-1', addonsOnly = false } = {}) => {
+    await page.evaluate(({ blocks, session, addonsOnly }) => {
+      if (palette.open) closePalette();
+      palette.addons = null;
+      Object.assign(window, { asked: 0, added: [], opened: [] });
+      window.blocks =
+        blocks === 'fail' ? () => Promise.reject(new Error('down')) : blocks === 'late' ? () => new Promise((r) => (window.answer = r)) : () => Promise.resolve(blocks);
+      published.set('session.changed', { from: 'e2e1', payload: session && { sessionId: session, name: 'notes' } });
+      openPalette('app', addonsOnly ? '+' : '', addonsOnly);
+    }, { blocks, session, addonsOnly });
+    if (!addonsOnly) await page.keyboard.type('+');
+    await waitFor(async () => (await names()).includes('files'), 'the add-ons');
+  };
+  const names = () => page.evaluate(() => palette.rows.map((r) => r.name));
+  const heads = () => page.locator('#palette-list .palette-head').allTextContents();
+  const selected = () => page.evaluate(() => palette.rows[palette.sel]?.name);
+  const opened = () => page.evaluate(() => window.opened);
+  const open = (place) => [['e2e1', 'session.open', { session: 's-1', block: 'x.browser', ...(place && { place }) }]];
+
+  it('shows them between the two groups with their label and badge, after one request', async () => {
+    await openList(BLOCKS);
+    await waitFor(async () => (await names()).length === 5, 'the blocks');
+    assert.deepEqual(await names(), ['files', 'review', 'File browser', 'Log', 'filer']);
+    assert.deepEqual(await heads(), ['For this session', 'X blocks', 'For the hub']);
+    assert.equal(await page.locator('.palette-row', { hasText: 'File browser' }).locator('.addon-kind').textContent(), 'X');
+    await page.keyboard.type('file');
+    assert.deepEqual(await names(), ['files', 'File browser', 'filer']);
+    assert.equal(await page.evaluate(() => window.asked), 1);
+  });
+
+  it('opens a new one with Enter, beside the current tab with Shift+Enter, and by a click', async () => {
+    for (const [act, place] of [
+      [() => page.keyboard.press('Enter')],
+      [() => page.keyboard.press('Shift+Enter'), 'beside'],
+      [() => page.locator('.palette-row').first().click()],
+      [() => page.locator('.palette-row').first().click({ modifiers: ['Control'] }), 'beside'],
+    ]) {
+      await openList(BLOCKS);
+      await page.keyboard.type('browser');
+      await waitFor(async () => (await selected()) === 'File browser', 'the block');
+      assert.match(await page.locator('#palette-hint').textContent(), /^Enter open · Shift\+Enter open beside the current tab$/);
+      await act();
+      assert.deepEqual(await opened(), open(place));
+      assert.equal((await hubState()).palette, null);
+    }
+  });
+
+  it('does nothing for the keys that add, take off and uninstall', async () => {
+    await openList(BLOCKS);
+    await page.keyboard.type('browser');
+    await waitFor(async () => (await selected()) === 'File browser', 'the block');
+    for (const key of ['Control+Enter', 'Delete', 'Shift+Delete']) await page.keyboard.press(key);
+    assert.deepEqual(await opened(), []);
+    assert.deepEqual(await page.evaluate(() => window.added.filter((m) => m !== 'GET')), []);
+    assert.equal((await hubState()).palette, 'app');
+    assert.equal(await page.locator('.addon-step').count(), 0);
+  });
+
+  it('takes a late answer in and keeps the selected row', async () => {
+    await openList('late');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await selected(), 'filer');
+    await page.evaluate((b) => window.answer(b), BLOCKS);
+    await waitFor(async () => (await names()).length === 5, 'the blocks');
+    assert.equal(await selected(), 'filer');
+  });
+
+  it('has no group without blocks, when the request fails, and for add-ons only', async () => {
+    for (const blocks of [{ label: '', badge: '', types: [] }, 'fail']) {
+      await openList(blocks);
+      await waitFor(() => page.evaluate(() => window.asked === 1), 'the request');
+      await page.waitForTimeout(50);
+      assert.deepEqual(await heads(), ['For this session', 'For the hub']);
+    }
+    await openList(BLOCKS, { addonsOnly: true });
+    assert.deepEqual([await names(), await page.evaluate(() => window.asked)], [['files', 'review'], 0]);
+  });
+
+  it('does not ask with no session open, or for an app that cannot open them', async () => {
+    await openList(BLOCKS, { session: null });
+    assert.deepEqual([await heads(), await page.evaluate(() => window.asked)], [['For this session', 'For the hub'], 0]);
+    await page.evaluate(() => delete actions['session.open'].params.block);
+    await openList(BLOCKS);
+    assert.deepEqual([await heads(), await page.evaluate(() => window.asked)], [['For this session', 'For the hub'], 0]);
   });
 });
 

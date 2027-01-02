@@ -2321,6 +2321,7 @@ async function loadAddonList() {
     hub: last?.hub ?? [],
     restart: last?.restart ?? [],
     project: last?.project,
+    blocks: last?.blocks,
     loading: true,
   };
   palette.addons = view;
@@ -2351,15 +2352,51 @@ async function loadAddonList() {
 
 // The selection stays on its add-on when the registry's rows come in above it.
 function showAddonRows(view, rows) {
-  const shown = palette.open && addonView();
-  const ref = shown && palette.sel ? palette.rows[palette.sel]?.ref : null;
+  const ref = palette.sel ? palette.rows[palette.sel]?.ref : null;
   view.rows = rows;
-  if (!shown) return;
+  drawAddonRows(ref);
+}
+
+// `ref` is the row to keep selected.
+function drawAddonRows(ref) {
+  if (!palette.open || !addonView()) return;
   if (ref) {
     const at = addonRows(addonQuery()).findIndex((r) => r.ref === ref);
     if (at >= 0) palette.sel = at;
   }
   renderPalette();
+}
+
+// What the terminal app can open as a new tab in the session: {label, badge, types: [{type, title}]}. The add-on rows
+// do not wait for it, and without an answer the group is not there. An app that cannot open them gets no request.
+async function loadBlocks() {
+  const { key, session } = palette.addons;
+  if (!session || palette.addonsOnly || !actions['session.open']?.params?.block) return;
+  const list = await sendJson('GET', '/api/terminal/blocks').catch(() => null);
+  if (palette.addons?.key !== key) return;
+  const ref = palette.rows[palette.sel]?.ref;
+  const had = palette.addons.blocks?.types.length;
+  palette.addons.blocks = list;
+  if (had || list?.types.length) drawAddonRows(ref);
+}
+
+const isBlockRow = (row) => row.group === 'block';
+
+function blockRows(q) {
+  const blocks = palette.addons?.blocks;
+  if (palette.addonsOnly || !blocks) return [];
+  return blocks.types
+    .filter((b) => subseq(b.title.toLowerCase(), q))
+    .map((b) => ({ group: 'block', ref: `block:${b.type}`, name: b.title, type: b.type }));
+}
+
+function openBlock({ type }, place) {
+  openInSession({ session: palette.addons.session, block: type, ...(place && { place }) });
+}
+
+function openInSession(params) {
+  closePalette();
+  onInvoke({ id: 'launcher', action: 'session.open', params }, () => {});
 }
 
 function addonNote() {
@@ -2390,10 +2427,11 @@ function addonRows(q) {
   const view = palette.addons;
   const byName = (r) => subseq(r.name.toLowerCase(), q) || r.ref.includes(q);
   const byText = (r) => r.tagline?.toLowerCase().includes(q) || (isHubRow(r) && hubKind(r).includes(q));
-  return [view?.rows ?? [], palette.addonsOnly ? [] : (view?.hub ?? [])].flatMap((rows) => {
+  const ranked = (rows = []) => {
     const own = rows.toSorted((a, b) => addonRank(a) - addonRank(b));
     return [...own.filter(byName), ...own.filter((r) => !byName(r) && byText(r))];
-  });
+  };
+  return [...ranked(view?.rows), ...blockRows(q), ...(palette.addonsOnly ? [] : ranked(view?.hub))];
 }
 
 const ADDON_PLACES = { pane: 'Opens as a tab', rail: 'Opens on the rail' };
@@ -2425,6 +2463,12 @@ function addonHead(li, row, q) {
   li.append(addonGlyph(row), text);
   const name = markedSpan('name', row.name, q);
   if (row.local) name.append(el('span', 'addon-kind', 'Local'));
+  if (isBlockRow(row)) {
+    const { badge } = palette.addons.blocks;
+    if (badge) name.append(el('span', 'addon-kind', badge));
+    text.append(name, el('span', 'addon-sub', 'Opens as a new tab'));
+    return;
+  }
   if (isHubRow(row)) {
     name.append(el('span', 'addon-kind', hubKind(row)));
     text.append(name, el('span', 'addon-sub', row.tagline ?? ''));
@@ -2456,6 +2500,7 @@ function fillHubRow(li, row) {
 function fillAddonRow(li, row, q) {
   addonHead(li, row, q);
   if (isHubRow(row)) return fillHubRow(li, row);
+  if (isBlockRow(row)) return li.append(el('span', 'addon-state', 'Open'));
   const { project } = palette.addons;
   if (row.state !== 'none') {
     const state = el('span', 'addon-state on', inScope(row.state));
@@ -2509,12 +2554,12 @@ function noProject() {
 
 function openAddon(row, session) {
   if (!session) return setPaletteHint('Open a session in Kanban first, then open the add-on there.');
-  closePalette();
-  onInvoke({ id: 'launcher', action: 'session.open', params: { session, addon: row.open } }, () => {});
+  openInSession({ session, addon: row.open });
 }
 
 function addonToSession(row) {
   if (isHubRow(row)) return installHubRow(row);
+  if (isBlockRow(row)) return openBlock(row);
   const { session } = palette.addons;
   if (row.state !== 'none') return openAddon(row, session);
   if (row.canSession) return addAddon(row, 'session');
@@ -2527,6 +2572,7 @@ function addonToSession(row) {
 
 function addonToProject(row) {
   if (isHubRow(row)) return;
+  if (isBlockRow(row)) return openBlock(row, 'beside');
   if (row.canProject) return addAddon(row, 'project');
   const { project } = palette.addons;
   const why =
@@ -2540,7 +2586,7 @@ function addonToProject(row) {
 }
 
 function addonToAll(row) {
-  if (isHubRow(row)) return;
+  if (isHubRow(row) || isBlockRow(row)) return;
   if (row.state !== 'global') return addAddon(row, 'global');
   setPaletteHint(`${row.name} is already in every session.`);
 }
@@ -2711,6 +2757,7 @@ function installHubRow(row) {
 
 // Off the hub for good. For an add-on, that is every session that has it.
 function uninstallRow(row) {
+  if (isBlockRow(row)) return;
   if (!row.installed) return setPaletteHint(`${row.name} is not installed.`);
   if (row.removable === false) return setPaletteHint(`${row.name} is not removed from here.`);
   const id = row.id ?? row.ref.replace(/^ext:/, '');
@@ -2895,7 +2942,7 @@ function onAddonStepKey(e) {
 async function removeAddon(row) {
   const view = palette.addons;
   if (view.busy) return;
-  if (isHubRow(row) || (row.state === 'none' && row.installed)) return uninstallRow(row);
+  if (isHubRow(row) || isBlockRow(row) || (row.state === 'none' && row.installed)) return uninstallRow(row);
   if (row.state === 'none') return;
   if (row.state !== 'session') return offShared(row);
   // Nothing else keeps an add-on that no extension installed, so its last session asks twice.
@@ -3099,6 +3146,8 @@ const PALETTE_MODES = {
         const op = row.installed ? row.removable && 'Delete remove' : 'Enter install';
         return [op, restart].filter(Boolean).join(' · ');
       }
+      if (isBlockRow(row))
+        return ['Enter open', 'Shift+Enter open beside the current tab', restart].filter(Boolean).join(' · ');
       return [
         palette.addons.session && (row.state !== 'none' ? 'Enter open' : row.canSession && 'Enter add to this session'),
         row.canProject && `Shift+Enter project ${palette.addons.project.name}`,
@@ -3130,10 +3179,15 @@ const PALETTE_MODES = {
     },
     note: addonNote,
     head(row, before) {
-      if (before && isHubRow(before) === isHubRow(row)) return null;
-      return isHubRow(row) ? 'For the hub' : 'For this session';
+      const title = (r) =>
+        isHubRow(r) ? 'For the hub' : isBlockRow(r) ? palette.addons.blocks.label || 'Blocks' : 'For this session';
+      return before && title(before) === title(row) ? null : title(row);
     },
-    load: loadAddonList,
+    load() {
+      const addons = loadAddonList();
+      loadBlocks();
+      return addons;
+    },
     rows: (_typed, q) => addonRows(q),
     fillRow: fillAddonRow,
     rowKeys: {
@@ -3142,6 +3196,7 @@ const PALETTE_MODES = {
       every: addonToAll,
       del: removeAddon,
       uninstall: uninstallRow,
+      ctrlClick: (row) => (isBlockRow(row) ? openBlock(row, 'beside') : addonToSession(row)),
       r: () => palette.addons.restart.length && restartHub('Press Ctrl+R again to restart.'),
     },
     commit: addonToSession,
@@ -4630,7 +4685,7 @@ function bindPalette() {
     }
     if (!li || palette.addonStep) return;
     palette.sel = Number(li.dataset.idx);
-    commitPalette();
+    commitPalette(e.ctrlKey || e.metaKey ? 'ctrlClick' : undefined);
   });
   document
     .getElementById('palette-restart-btn')

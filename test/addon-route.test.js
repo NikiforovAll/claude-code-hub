@@ -26,7 +26,14 @@ if (process.argv[2] === 'addon') {
   process.exit();
 }
 const row = { id: 'a7', key: null, url: 'http://localhost:9/', title: 'Notes', place: 'rail', needs: [${JSON.stringify(ROOT)}], global: null, here: null, sessions: 0 };
+const blocks = { label: 'X blocks', badge: 'X', types: [{ type: 'x.files', title: 'Files' }] };
 const server = http.createServer(async (req, res) => {
+  if (req.url === '/blocks') {
+    const mode = fs.readFileSync(path.join(__dirname, 'blocks-mode'), 'utf8');
+    if (mode === 'hang') return;
+    res.statusCode = mode === 'missing' ? 404 : 200;
+    return res.end(JSON.stringify(blocks));
+  }
   let body = '';
   for await (const part of req) body += part;
   if (req.method === 'POST') record({ url: req.url, body: JSON.parse(body) });
@@ -68,7 +75,7 @@ const lastCall = () => JSON.parse(fs.readFileSync(path.join(dir, 'kanban', 'call
 
 before(async () => {
   dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'hub-addon-route-'));
-  writeJson(path.join(dir, 'kanban', 'hub-app.json'), { manifest: 1, id: 'kanban', name: 'Kanban', run: { entry: 'server.js' } });
+  writeJson(path.join(dir, 'kanban', 'hub-app.json'), { manifest: 1, id: 'kanban', name: 'Kanban', run: { entry: 'server.js' }, provides: { terminal: { liveWork: '/api/terminals', blocks: '/blocks' } } });
   writeJson(path.join(dir, 'kanban', 'package.json'), { name: 'claude-code-kanban', bin: 'server.js' });
   fs.writeFileSync(path.join(dir, 'kanban', 'server.js'), KANBAN);
   writeJson(path.join(dir, 'ext', 'notes', 'addon.json'), { kind: 'addon', id: 'notes', title: 'Notes', icon: 'N', url: 'http://localhost:9/?r={root}', settings: [ROOT] });
@@ -129,4 +136,16 @@ it("POST /api/addons passes them on to an install, as the user's and not a sessi
   assert.equal(session, null);
   assert.equal(args[args.indexOf('--set') + 1], `root=${FOLDER}`);
   assert.equal(args[args.indexOf('--session') + 1], SESSION);
+});
+
+it('GET /api/terminal/blocks passes the blocks of the terminal app on, and has none when it fails or hangs', async () => {
+  const ask = async (mode) => {
+    fs.writeFileSync(path.join(dir, 'kanban', 'blocks-mode'), mode);
+    const res = await fetch(`${base}/api/terminal/blocks`, { headers: { cookie: `hub_token=${TOKEN}` } });
+    return { status: res.status, body: await res.json() };
+  };
+  const none = { status: 200, body: { label: '', badge: '', types: [] } };
+  assert.deepEqual(await ask('on'), { status: 200, body: { label: 'X blocks', badge: 'X', types: [{ type: 'x.files', title: 'Files' }] } });
+  assert.deepEqual(await ask('missing'), none);
+  assert.deepEqual(await ask('hang'), none);
 });

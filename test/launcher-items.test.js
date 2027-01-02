@@ -1,6 +1,14 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { cleanLauncherItems } = require('../lib/launcher-items');
+const { cleanBlocks, cleanLauncherItems } = require('../lib/launcher-items');
+
+describe('blocks of the terminal app', () => {
+  it('keeps the named blocks, and gives none for an answer it does not know', () => {
+    const list = { label: 'X blocks', badge: 'X', types: [{ type: 'x.files', title: 'Files', options: {} }, { type: 'x.a' }, null] };
+    assert.deepEqual(cleanBlocks(list), { label: 'X blocks', badge: 'X', types: [{ type: 'x.files', title: 'Files' }] });
+    for (const bad of [null, {}, { types: 'x' }, []]) assert.deepEqual(cleanBlocks(bad), { label: '', badge: '', types: [] });
+  });
+});
 
 describe('launcher items', () => {
   it('keeps the known fields and ops, and drops rows with no id or name', () => {

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { keptFile, endKept } = require('../lib/kept-terminals');
+const { keptFile, hasWorkToEnd, endKept } = require('../lib/kept-terminals');
 
 describe('kept terminals', () => {
   let dir;
@@ -41,6 +41,15 @@ describe('kept terminals', () => {
     fs.rmSync(file);
     assert.deepEqual(await endKept({ file, url, token: 'T' }), []);
     assert.equal(calls.length, 0);
+  });
+
+  it('asks also when only blocks are left, which count as no terminal', async () => {
+    fs.rmSync(file);
+    fs.writeFileSync(`${file}.blocks`, 'x');
+    assert.equal(hasWorkToEnd(file), true);
+    answer = (res) => res.writeHead(204).end();
+    assert.deepEqual(await endKept({ file, url, token: 'T' }), []);
+    assert.equal(calls.length, 1);
   });
 
   it('asks with the token and names what the provider leaves in the file', async () => {

@@ -225,6 +225,8 @@ describe('manifestError', () => {
     const terminal = { liveWork: '/api/terminals', end: '/api/terminals/end-all' };
     assert.equal(manifestError({ ...ok, provides: { terminal } }, 'cost', root), null);
     assert.match(manifestError({ ...ok, provides: { terminal: { ...terminal, end: 'x' } } }, 'cost', root), /provides.terminal.end/);
+    assert.equal(manifestError({ ...ok, provides: { terminal: { ...terminal, blocks: '/api/blocks' } } }, 'cost', root), null);
+    assert.match(manifestError({ ...ok, provides: { terminal: { ...terminal, blocks: 'x' } } }, 'cost', root), /provides.terminal.blocks/);
   });
 
   it('accepts kept combo names and rejects anything else', () => {
