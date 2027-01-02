@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js --open",
-    "test": "node --test test/*.test.js packages/claude-hub-sdk/test/*.test.js",
+    "test": "node --test --test-concurrency=4 test/*.test.js packages/claude-hub-sdk/test/*.test.js",
     "test:e2e": "node --test --test-concurrency=1 test/e2e/keys.e2e.mjs",
     "update": "bash scripts/update-submodules.sh",
     "update:check": "bash scripts/update-submodules.sh --check",

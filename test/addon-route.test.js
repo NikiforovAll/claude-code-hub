@@ -4,11 +4,11 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
-const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { after, before, it } = require('node:test');
 const { HUB_ROOT } = require('../lib/apps');
+const { freePort } = require('./helpers/free-port');
 
 const SESSION = '11111111-1111-4111-8111-111111111111';
 const ROOT = { key: 'root', type: 'folder', label: 'Notes', required: true };
@@ -52,15 +52,6 @@ const writeJson = (file, data) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(data));
 };
-
-async function freePort() {
-  const s = net.createServer().listen(0, '127.0.0.1');
-  await once(s, 'listening');
-  const { port } = s.address();
-  s.close();
-  await once(s, 'close');
-  return port;
-}
 
 async function add(body) {
   const res = await fetch(`${base}/api/addons`, {

@@ -4,11 +4,11 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
-const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { afterEach, describe, it } = require('node:test');
 const { APPS, HUB_ROOT } = require('../lib/apps');
+const { freePort } = require('./helpers/free-port');
 
 const TOKEN = 'b'.repeat(64);
 const APP = `
@@ -24,15 +24,6 @@ let log;
 
 const configFile = () => path.join(dir, 'config.json');
 const savedVoice = () => JSON.parse(fs.readFileSync(configFile(), 'utf8')).voice;
-
-async function freePort() {
-  const s = net.createServer().listen(0, '127.0.0.1');
-  await once(s, 'listening');
-  const { port } = s.address();
-  s.close();
-  await once(s, 'close');
-  return port;
-}
 
 // hex: whether the hub finds Hex. The CLI path is this node, so nothing of the user's Hex runs.
 async function startHub(voice, { hex = false } = {}) {

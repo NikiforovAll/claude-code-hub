@@ -1,19 +1,18 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { once } = require('node:events');
 const http = require('node:http');
 const { readDirSettings, writeDirSetting } = require('../lib/dir-settings');
+const { listen } = require('./helpers/free-port');
 
 const bar = { key: 'topBar', type: 'boolean', path: '/bar' };
 
 async function serve(t, handler) {
-  const server = http.createServer(handler).listen(0, '127.0.0.1');
+  const server = http.createServer(handler);
   t.after(() => {
     server.closeAllConnections();
     server.close();
   });
-  await once(server, 'listening');
-  return server.address().port;
+  return listen(server);
 }
 
 describe('dir settings', () => {

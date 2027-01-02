@@ -7,6 +7,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { liveHub, removeRecord, writeRecord } = require('../lib/hub-record');
+const { listen } = require('./helpers/free-port');
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-record-'));
@@ -33,10 +34,10 @@ test('a record counts as live only when its port accepts the token', async (t) =
     res.statusCode = req.url === '/api/config?token=secret' ? 200 : 401;
     res.end('{}');
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = await listen(server);
   t.after(() => server.close());
-  writeRecord(dir, server.address().port);
-  assert.deepStrictEqual(await liveHub(dir, 'secret'), { pid: process.pid, port: server.address().port });
+  writeRecord(dir, port);
+  assert.deepStrictEqual(await liveHub(dir, 'secret'), { pid: process.pid, port });
   assert.strictEqual(await liveHub(dir, 'other'), null);
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));

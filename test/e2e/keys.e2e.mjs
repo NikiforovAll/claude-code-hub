@@ -7,11 +7,11 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { chromium } from 'playwright-core';
+import { freePort } from '../helpers/free-port.js';
 
 const require = createRequire(import.meta.url);
 const { MATRIX, ROW_SETS } = require('../helpers/hub-keys.js');
@@ -22,16 +22,6 @@ const ROOT = path.resolve(import.meta.dirname, '../..');
 const FIXTURE = path.join(import.meta.dirname, 'fixture-app', 'server.js');
 const IDS = Array.from({ length: MATRIX.apps }, (_, i) => `e2e${i + 1}`);
 const CDP_MODS = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer().listen(0, '127.0.0.1', () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-    s.on('error', reject);
-  });
-}
 
 // os.tmpdir() can be an 8.3 short path on Windows, which breaks path matching in the hub.
 function scratchHubDir(appPorts) {
