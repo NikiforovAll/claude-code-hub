@@ -114,7 +114,7 @@ Press <kbd>Ctrl+,</kbd> to open the hub settings, and <kbd>Esc</kbd> or <kbd>Ctr
 | **Animations** | **System** (default) follows the reduced-motion setting of your system. **On** shows every animation, also when the system asks for less motion. **Off** reduces them. It covers the hub, its tools and the installed mods | At once, in every open window |
 | **Desktop notifications** | **Off** (default) or **On**. With **On**, your system shows a notification when a session in Kanban's terminal starts to wait for your permission, your answer or a sign-in, and the hub window is not in front. Click it to open the session. The browser asks for permission the first time | At once, in every open window of this browser. It is saved in the browser, not in the config file |
 | **Speech to text**, with [voice](/claude-code-hub/guides/voice/) on | **Hex**: your voice recording stays on your machine. **Browser**: needs no install, and Chrome or Edge sends your voice recording to an online service | At once, in every open window |
-| **Setup checklist** | Opens the setup checklist again. Its last, optional step adds extensions | |
+| **Setup checklist** | Opens the setup checklist again. Its last, optional step opens the list of extensions | |
 | **Browse extensions** | Opens the `+` list of the [app launcher](/claude-code-hub/extensibility/extensions/) | |
 | **Show**, one row per tool | **Tab**, **Launcher only** (`hidden`) or **Off** | After a hub restart. The footer says when a restart is needed |
 | **Start**, one row per tool | **With hub**, or **On demand** (`deferredStart`) | After a hub restart |

@@ -42,7 +42,7 @@ The `#setup` overlay (`renderSetup`) opens on load while `onboarding` in `config
 - **Start when I log on**: optional, Windows and macOS only. The same choice and route as in the settings.
 - **Config dirs**: `findConfigDirs` lists `.claude*` folders in the home folder that have `settings.json` or `projects/` and that the hub does not list. Add uses `POST /api/config-dirs`.
 - **Plugins**: the hub plugin and each enabled app's plugin, for each listed dir. `POST /api/setup/plugins {dir}` runs `--install` or `ext install <id>` in a child hub process until none is `missing` or `mismatch`. A `disabled` plugin is the user's choice and counts as done. Nothing installs without a click.
-- **Add extensions**: optional and last, never done, and not in the update window. Nothing asks for the list before Browse. Add posts to `/api/addons` with the scope `global`, because the setup has no session. The palette shows the question, and `palette.back` brings the checklist back: `dismissPalette` (the user leaves) runs it, `closePalette` (another overlay takes its place) drops it. See all, and **Browse extensions** in the settings, do not come back.
+- **Add extensions**: optional and last, never done, and not in the update window. Browse opens the `+` list of the launcher, and nothing asks for that list before. `palette.back` brings the checklist back: `dismissPalette` (the user leaves) runs it, `closePalette` (another overlay takes its place) drops it. **Browse extensions** in the settings does not come back.
 
 One setup job runs at a time (409 otherwise). The child process keeps the claude CLI's `execSync` calls off the hub's event loop.
 

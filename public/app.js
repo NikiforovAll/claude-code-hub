@@ -2603,10 +2603,8 @@ async function plusRequest(step, { doing, failTitle }, request) {
   let answer = null;
   let failed = null;
   try {
-    palette.pending = withPaletteBusy(request);
-    answer = { data: await palette.pending };
+    answer = { data: await withPaletteBusy(request) };
   } catch (err) {
-    palette.pending = null;
     if (err.data?.code === 'confirm') answer = { ask: err.data };
     else failed = err;
   }
@@ -2627,16 +2625,10 @@ async function plusRequest(step, { doing, failTitle }, request) {
 }
 
 function plusDone(message) {
-  if (palette.back) return dismissPalette();
   palette.addonStep = null;
   setPaletteHint(message);
   renderPalette();
   loadAddonList();
-}
-
-function showAddStep(row, scope, set, ask, error = null) {
-  palette.addonStep = { row, scope, set, ...ask, error };
-  renderAddonStep(true);
 }
 
 // The hub answers with the questions to ask first: a first install, a value, a move to every session.
@@ -2660,7 +2652,8 @@ async function addAddon(row, scope, step = null) {
   if (answer.ask) {
     const missing = step?.ask.includes('values') && answer.ask.ask.includes('values');
     const error = missing ? (answer.ask.problem ?? 'Fill in each value.') : null;
-    showAddStep(row, scope, set, answer.ask, error);
+    palette.addonStep = { row, scope, set, ...answer.ask, error };
+    renderAddonStep(true);
   } else if (scope !== 'global' && answer.data.addon) {
     palette.addonStep = null;
     openAddon({ open: answer.data.addon }, view.session);
@@ -2916,7 +2909,6 @@ function renderAddonStep(focus = false) {
 }
 
 function closeAddonStep() {
-  if (palette.back) return dismissPalette();
   palette.addonStep = null;
   palette.message = null;
   document.getElementById('palette-input').focus();
@@ -3995,7 +3987,6 @@ const setupModal = {
   error: null,
   busy: null,
   output: null,
-  browsing: false,
 };
 const isInstalledApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const IS_SAFARI = /^((?!chrome|android|edg).)*safari/i.test(navigator.userAgent);
@@ -4044,7 +4035,6 @@ async function openSetup(data = null, mode = 'setup', update = null) {
   setupModal.updatedDirs.clear();
   setupModal.data = data;
   setupModal.update = update;
-  setupModal.browsing = false;
   showSetup();
   const needUpdate = mode === 'update' && !update;
   if (mode === 'setup') loadAutostart();
@@ -4252,90 +4242,23 @@ function pluginsStep(step, s) {
   };
 }
 
-const SETUP_EXTENSIONS = [
-  ['git-changes', 'Git Changes', "See what changed in the session's repository"],
-  ['judgment-calls', 'Judgment Calls', 'The choices the agent made for you: keep, change or discuss'],
-  ['hubsidian', 'Hubsidian', "Read and comment on the agent's notes beside the session"],
-  ['excalidraw', 'Excalidraw', 'Draw with the agent beside the session'],
-  ['file-explorer', 'File Explorer', "Browse the session's folder and open its files"],
-];
-
 const openExtensionList = () => openPalette('app', '+');
 
 function extensionsStep() {
-  const { browsing } = setupModal;
-  const action = plainButton(browsing ? 'Close' : 'Browse', 'extensions', toggleSetupExtensions);
-  action.setAttribute('aria-expanded', String(browsing));
   return {
     title: 'Add extensions',
     tag: 'optional',
     desc: 'Extra tools for your sessions. You can add them at any time with + in the app launcher.',
-    action,
-    extra: browsing ? setupExtensionList() : null,
+    action: plainButton('Browse', 'extensions', browseFromSetup),
   };
 }
 
-function setupExtensionList() {
-  const list = el('div', 'setup-list');
-  for (const [id, name, text] of SETUP_EXTENSIONS) {
-    const row = palette.addons.rows.find((r) => r.ref === `ext:${id}`);
-    if (!row) continue;
-    const item = el('div', 'setup-item');
-    item.append(el('b', '', name));
-    if (row.installed || row.state !== 'none') item.append(el('span', 'setup-ok good', '✓ installed'));
-    else {
-      const key = `extensions:${id}`;
-      const add = setupButton('Add', key, () => askSetupExtension({ ...row, name }, key));
-      add.setAttribute('aria-label', `${add.textContent} ${name}`);
-      item.append(add);
-    }
-    item.append(el('span', 'set-help', text));
-    list.append(item);
-  }
-  const note = addonNote();
-  if (note) list.append(el('div', 'set-help', note));
-  const more = el('div', 'setup-item');
-  more.append(el('span', 'setup-ok', 'More in the app launcher'), plainButton('See all', 'all', openExtensionList));
-  list.append(more);
-  return list;
-}
-
-async function toggleSetupExtensions() {
-  setupModal.browsing = !setupModal.browsing;
-  const loading = setupModal.browsing && loadAddonList();
-  renderSetup();
-  await loading;
-  if (!setupModal.open || !setupModal.browsing) return;
-  renderSetup();
-  document.querySelector('#setup .setup-step:last-child').scrollIntoView({ block: 'nearest' });
-}
-
-// The checklist has no session, so an add is for every session. The palette asks the question, as for the `+` list.
-async function askSetupExtension(row, key) {
-  let ask;
-  try {
-    await sendJson('POST', '/api/addons', { ref: row.ref, scope: 'global' });
-  } catch (err) {
-    if (err.data?.code !== 'confirm') throw new Error(`Could not add ${row.name}: ${err.message}`);
-    ask = err.data;
-  }
-  if (!ask) return loadAddonList();
-  if (!setupModal.open) return;
-  showPalette('app', '+');
-  palette.back = () => backToSetup(key);
-  showAddStep({ ...row, canSession: false, canProject: false }, 'global', {}, ask);
-}
-
-async function backToSetup(key) {
-  const { pending } = palette;
-  showSetup();
-  focusSetup(key);
-  if (!pending) return;
-  await setupAction(key, async () => {
-    await pending.catch(() => {});
-    await loadAddonList();
-  });
-  if (setupModal.open) focusSetup('extensions');
+function browseFromSetup() {
+  openExtensionList();
+  palette.back = () => {
+    showSetup();
+    focusSetup('extensions');
+  };
 }
 
 const SETUP_STEP_VIEWS = {
@@ -4514,12 +4437,7 @@ function togglePalette(mode) {
   else openPalette(mode);
 }
 
-function openPalette(mode, query, addonsOnly) {
-  showPalette(mode, query, addonsOnly);
-  loadPalette();
-}
-
-function showPalette(mode, query = '', addonsOnly = false) {
+function openPalette(mode, query = '', addonsOnly = false) {
   const input = document.getElementById('palette-input');
   const spec = PALETTE_MODES[mode];
   if (palette.open) paletteView().spec.leave?.();
@@ -4530,7 +4448,6 @@ function showPalette(mode, query = '', addonsOnly = false) {
   palette.confirmOp = null;
   palette.message = null;
   palette.addonStep = null;
-  palette.pending = null;
   palette.back = null;
   palette.addonsOnly = addonsOnly;
   input.value = query;
@@ -4539,6 +4456,7 @@ function showPalette(mode, query = '', addonsOnly = false) {
   showOverlay('palette', closePalette, escapePalette);
   renderPalette();
   input.focus();
+  loadPalette();
 }
 
 function loadPalette() {

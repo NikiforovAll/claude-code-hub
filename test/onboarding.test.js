@@ -92,53 +92,24 @@ describe('onboarding', () => {
     assert.equal(steps().some((st) => st.id === 'extensions'), false);
   });
 
-  it('reads the extensions only on Browse', async () => {
-    let reads = 0;
-    const ctx = {
-      setupModal: { open: true, browsing: false },
-      loadAddonList: async () => reads++,
-      renderSetup() {},
-      document: { querySelector: () => ({ scrollIntoView() {} }) },
-    };
-    vm.runInNewContext(`${source('toggleSetupExtensions')}\nthis.toggle = toggleSetupExtensions;`, ctx);
-    assert.equal(reads, 0);
-    await ctx.toggle();
-    assert.deepEqual([ctx.setupModal.browsing, reads], [true, 1]);
-    await ctx.toggle();
-    assert.deepEqual([ctx.setupModal.browsing, reads], [false, 1]);
-  });
-
-  it('asks before it adds an extension to every session, and Cancel, Escape and the end go back to the checklist', async () => {
-    const posts = [];
-    let answer = { data: { code: 'confirm', ask: ['first'], shown: 'x1', error: 'needs a confirm' } };
+  it('comes back to the checklist when the user leaves the list, but not when another overlay takes its place', () => {
+    const palette = {};
     let returns = 0;
-    const palette = { addons: {} };
     const ctx = {
       palette,
-      setupModal: { open: true },
-      sendJson: async (method, url, body) => {
-        posts.push([method, url, { ...body }]);
-        throw Object.assign(new Error('no git'), answer);
-      },
-      showPalette() {},
-      closePalette: () => Object.assign(palette, { back: null, addonStep: null }),
-      renderAddonStep() {},
-      backToSetup: () => returns++,
+      openExtensionList() {},
+      closePalette: () => Object.assign(palette, { back: null }),
+      showSetup: () => returns++,
+      focusSetup() {},
     };
-    const names = ['showAddStep', 'askSetupExtension', 'dismissPalette', 'closeAddonStep', 'escapePalette', 'plusDone'];
-    vm.runInNewContext(`${names.map(source).join('\n')}\nthis.f = { ${names} };`, ctx);
-    const row = { ref: 'ext:git-changes', name: 'Git Changes', canSession: true, canProject: true };
-    for (const leave of [ctx.f.closeAddonStep, ctx.f.escapePalette, ctx.f.plusDone]) {
-      await ctx.f.askSetupExtension(row, 'k');
-      const { scope, shown, error, row: asked } = palette.addonStep;
-      assert.deepEqual([scope, shown, error, asked.canSession, asked.canProject], ['global', 'x1', null, false, false]);
-      leave();
-    }
-    assert.equal(returns, 3);
-    assert.deepEqual(posts[0], ['POST', '/api/addons', { ref: 'ext:git-changes', scope: 'global' }]);
-    answer = {};
-    await assert.rejects(ctx.f.askSetupExtension(row, 'k'), /Could not add Git Changes: no git/);
-    assert.equal(palette.addonStep, null);
+    vm.runInNewContext(`${source('browseFromSetup')}\n${source('dismissPalette')}\nthis.browse = browseFromSetup; this.dismiss = dismissPalette;`, ctx);
+    ctx.browse();
+    ctx.dismiss();
+    assert.equal(returns, 1);
+    ctx.browse();
+    ctx.closePalette();
+    ctx.dismiss();
+    assert.equal(returns, 1);
   });
 
   it('reports plugins done only when every dir is settled', () => {
