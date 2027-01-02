@@ -2603,8 +2603,10 @@ async function plusRequest(step, { doing, failTitle }, request) {
   let answer = null;
   let failed = null;
   try {
-    answer = { data: await withPaletteBusy(request) };
+    palette.pending = withPaletteBusy(request);
+    answer = { data: await palette.pending };
   } catch (err) {
+    palette.pending = null;
     if (err.data?.code === 'confirm') answer = { ask: err.data };
     else failed = err;
   }
@@ -2625,10 +2627,16 @@ async function plusRequest(step, { doing, failTitle }, request) {
 }
 
 function plusDone(message) {
+  if (palette.back) return dismissPalette();
   palette.addonStep = null;
   setPaletteHint(message);
   renderPalette();
   loadAddonList();
+}
+
+function showAddStep(row, scope, set, ask, error = null) {
+  palette.addonStep = { row, scope, set, ...ask, error };
+  renderAddonStep(true);
 }
 
 // The hub answers with the questions to ask first: a first install, a value, a move to every session.
@@ -2652,8 +2660,7 @@ async function addAddon(row, scope, step = null) {
   if (answer.ask) {
     const missing = step?.ask.includes('values') && answer.ask.ask.includes('values');
     const error = missing ? (answer.ask.problem ?? 'Fill in each value.') : null;
-    palette.addonStep = { row, scope, set, ...answer.ask, error };
-    renderAddonStep(true);
+    showAddStep(row, scope, set, answer.ask, error);
   } else if (scope !== 'global' && answer.data.addon) {
     palette.addonStep = null;
     openAddon({ open: answer.data.addon }, view.session);
@@ -2909,6 +2916,7 @@ function renderAddonStep(focus = false) {
 }
 
 function closeAddonStep() {
+  if (palette.back) return dismissPalette();
   palette.addonStep = null;
   palette.message = null;
   document.getElementById('palette-input').focus();
@@ -2917,7 +2925,7 @@ function closeAddonStep() {
 
 function escapePalette() {
   if (palette.addonStep && !palette.addons.busy) closeAddonStep();
-  else closePalette();
+  else dismissPalette();
 }
 
 // Tab stays in the step, because Chrome would take it out of the page.
@@ -3551,10 +3559,7 @@ function renderSettings() {
       : `The ${s.poolSize} dirs you used last keep their apps running, so going back to them is instant. Each one runs its own copy of every app. Others start again when you open them (a few seconds).`;
   dirs.append(settingRow('Instant switch-back', step, poolHelp));
 
-  const manage = el('button', '', 'Manage…');
-  manage.type = 'button';
-  manage.dataset.focus = 'manage';
-  manage.addEventListener('click', () => openPalette('configDir'));
+  const manage = plainButton('Manage…', 'manage', () => openPalette('configDir'));
   dirs.append(settingRow('Config dirs', manage));
 
   const hubSec = el('section', 'set-sec');
@@ -3562,10 +3567,7 @@ function renderSettings() {
   if (s.autostart) hubSec.append(autostartRow());
   hubSec.append(animationsRow(s), notificationsRow());
   if (s.voice) hubSec.append(voiceRow(s.voice));
-  const setup = el('button', '', 'Open…');
-  setup.type = 'button';
-  setup.dataset.focus = 'setup';
-  setup.addEventListener('click', () => openSetup());
+  const setup = plainButton('Open…', 'setup', () => openSetup());
   hubSec.append(
     settingRow(
       'Setup checklist',
@@ -3573,10 +3575,14 @@ function renderSettings() {
       'Install the app, start when you log on, add config dirs and install plugins.',
     ),
   );
-  const updates = el('button', '', 'Check…');
-  updates.type = 'button';
-  updates.dataset.focus = 'updates';
-  updates.addEventListener('click', () => openUpdate());
+  hubSec.append(
+    settingRow(
+      'Browse extensions',
+      plainButton('Open…', 'extensions', openExtensionList),
+      'More tools, apps and themes, in the + list of the app launcher.',
+    ),
+  );
+  const updates = plainButton('Check…', 'updates', () => openUpdate());
   hubSec.append(settingRow('Updates', updates, 'The hub version, and the plugins in every config dir.'));
 
   const appsSec = el('section', 'set-sec');
@@ -3621,10 +3627,7 @@ function renderSettings() {
   );
   const keysSec = el('section', 'set-sec');
   keysSec.append(el('h4', '', 'Keyboard shortcuts'));
-  const customize = el('button', '', 'Customize…');
-  customize.type = 'button';
-  customize.dataset.focus = 'shortcuts';
-  customize.addEventListener('click', openShortcuts);
+  const customize = plainButton('Customize…', 'shortcuts', openShortcuts);
   const custom = Object.keys(s.keys ?? {}).length;
   keysSec.append(
     settingRow('Hub keys', customize, custom ? `${custom} changed from the defaults.` : 'All keys are the defaults.'),
@@ -3897,11 +3900,8 @@ function comboNode(combo) {
 }
 
 function keyButton(text, focus, disabled, onClick) {
-  const b = el('button', '', text);
-  b.type = 'button';
-  b.dataset.focus = focus;
+  const b = plainButton(text, focus, onClick);
   b.disabled = disabled || shortcuts.busy;
-  b.addEventListener('click', onClick);
   return b;
 }
 
@@ -3995,6 +3995,7 @@ const setupModal = {
   error: null,
   busy: null,
   output: null,
+  browsing: false,
 };
 const isInstalledApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const IS_SAFARI = /^((?!chrome|android|edg).)*safari/i.test(navigator.userAgent);
@@ -4009,7 +4010,11 @@ function setupSteps(s) {
     ];
   const steps = [{ id: 'app', done: isInstalledApp() }];
   if (s.autostart) steps.push({ id: 'autostart', done: !!autostart?.autostart, optional: true });
-  steps.push({ id: 'dirs', done: s.candidates.length === 0 }, { id: 'plugins', done: s.pluginsDone });
+  steps.push(
+    { id: 'dirs', done: s.candidates.length === 0 },
+    { id: 'plugins', done: s.pluginsDone },
+    { id: 'extensions', done: false, optional: true },
+  );
   return steps;
 }
 
@@ -4033,16 +4038,14 @@ async function maybeShowSetup() {
 }
 
 async function openSetup(data = null, mode = 'setup', update = null) {
-  setupModal.open = true;
   setupModal.mode = mode;
   setupModal.error = null;
   setupModal.output = null;
   setupModal.updatedDirs.clear();
   setupModal.data = data;
   setupModal.update = update;
-  showOverlay('setup', closeSetup);
-  renderSetup();
-  document.querySelector('#setup .setup-box').focus();
+  setupModal.browsing = false;
+  showSetup();
   const needUpdate = mode === 'update' && !update;
   if (mode === 'setup') loadAutostart();
   if (data && !needUpdate) return;
@@ -4057,6 +4060,13 @@ async function openSetup(data = null, mode = 'setup', update = null) {
     setupModal.error = err.message;
   }
   if (setupModal.open) renderSetup();
+}
+
+function showSetup() {
+  setupModal.open = true;
+  showOverlay('setup', closeSetup);
+  renderSetup();
+  document.querySelector('#setup .setup-box').focus();
 }
 
 function openUpdate() {
@@ -4242,11 +4252,98 @@ function pluginsStep(step, s) {
   };
 }
 
+const SETUP_EXTENSIONS = [
+  ['git-changes', 'Git Changes', "See what changed in the session's repository"],
+  ['judgment-calls', 'Judgment Calls', 'The choices the agent made for you: keep, change or discuss'],
+  ['hubsidian', 'Hubsidian', "Read and comment on the agent's notes beside the session"],
+  ['excalidraw', 'Excalidraw', 'Draw with the agent beside the session'],
+  ['file-explorer', 'File Explorer', "Browse the session's folder and open its files"],
+];
+
+const openExtensionList = () => openPalette('app', '+');
+
+function extensionsStep() {
+  const { browsing } = setupModal;
+  const action = plainButton(browsing ? 'Close' : 'Browse', 'extensions', toggleSetupExtensions);
+  action.setAttribute('aria-expanded', String(browsing));
+  return {
+    title: 'Add extensions',
+    tag: 'optional',
+    desc: 'Extra tools for your sessions. You can add them at any time with + in the app launcher.',
+    action,
+    extra: browsing ? setupExtensionList() : null,
+  };
+}
+
+function setupExtensionList() {
+  const list = el('div', 'setup-list');
+  for (const [id, name, text] of SETUP_EXTENSIONS) {
+    const row = palette.addons.rows.find((r) => r.ref === `ext:${id}`);
+    if (!row) continue;
+    const item = el('div', 'setup-item');
+    item.append(el('b', '', name));
+    if (row.installed || row.state !== 'none') item.append(el('span', 'setup-ok good', '✓ installed'));
+    else {
+      const key = `extensions:${id}`;
+      const add = setupButton('Add', key, () => askSetupExtension({ ...row, name }, key));
+      add.setAttribute('aria-label', `${add.textContent} ${name}`);
+      item.append(add);
+    }
+    item.append(el('span', 'set-help', text));
+    list.append(item);
+  }
+  const note = addonNote();
+  if (note) list.append(el('div', 'set-help', note));
+  const more = el('div', 'setup-item');
+  more.append(el('span', 'setup-ok', 'More in the app launcher'), plainButton('See all', 'all', openExtensionList));
+  list.append(more);
+  return list;
+}
+
+async function toggleSetupExtensions() {
+  setupModal.browsing = !setupModal.browsing;
+  const loading = setupModal.browsing && loadAddonList();
+  renderSetup();
+  await loading;
+  if (!setupModal.open || !setupModal.browsing) return;
+  renderSetup();
+  document.querySelector('#setup .setup-step:last-child').scrollIntoView({ block: 'nearest' });
+}
+
+// The checklist has no session, so an add is for every session. The palette asks the question, as for the `+` list.
+async function askSetupExtension(row, key) {
+  let ask;
+  try {
+    await sendJson('POST', '/api/addons', { ref: row.ref, scope: 'global' });
+  } catch (err) {
+    if (err.data?.code !== 'confirm') throw new Error(`Could not add ${row.name}: ${err.message}`);
+    ask = err.data;
+  }
+  if (!ask) return loadAddonList();
+  if (!setupModal.open) return;
+  showPalette('app', '+');
+  palette.back = () => backToSetup(key);
+  showAddStep({ ...row, canSession: false, canProject: false }, 'global', {}, ask);
+}
+
+async function backToSetup(key) {
+  const { pending } = palette;
+  showSetup();
+  focusSetup(key);
+  if (!pending) return;
+  await setupAction(key, async () => {
+    await pending.catch(() => {});
+    await loadAddonList();
+  });
+  if (setupModal.open) focusSetup('extensions');
+}
+
 const SETUP_STEP_VIEWS = {
   app: installStep,
   autostart: autostartStep,
   dirs: dirsStep,
   plugins: pluginsStep,
+  extensions: extensionsStep,
   hub: hubStep,
 };
 
@@ -4314,11 +4411,13 @@ function renderSetup() {
   end.addEventListener('click', () => onEnd());
   foot.replaceChildren(status, end);
 
-  if (focusKey) {
-    const target = document.querySelector(`#setup [data-focus="${CSS.escape(focusKey)}"]:not(:disabled)`);
-    const focusable = target?.querySelector('[aria-checked="true"]:not(:disabled)') ?? target;
-    (focusable ?? document.querySelector('#setup .setup-box')).focus();
-  }
+  if (focusKey) focusSetup(focusKey);
+}
+
+function focusSetup(key) {
+  const target = document.querySelector(`#setup [data-focus="${CSS.escape(key)}"]:not(:disabled)`);
+  const focusable = target?.querySelector('[aria-checked="true"]:not(:disabled)') ?? target;
+  (focusable ?? document.querySelector('#setup .setup-box')).focus();
 }
 
 function bindSetup() {
@@ -4401,13 +4500,26 @@ function el(tag, className, text) {
   return node;
 }
 
+function plainButton(text, focusKey, run) {
+  const b = el('button', '', text);
+  b.type = 'button';
+  b.dataset.focus = focusKey;
+  b.addEventListener('click', run);
+  return b;
+}
+
 function togglePalette(mode) {
   // Same shortcut again closes; the other shortcut swaps the open palette to its mode.
-  if (palette.open && palette.mode === mode) closePalette();
+  if (palette.open && palette.mode === mode) dismissPalette();
   else openPalette(mode);
 }
 
-function openPalette(mode, query = '', addonsOnly = false) {
+function openPalette(mode, query, addonsOnly) {
+  showPalette(mode, query, addonsOnly);
+  loadPalette();
+}
+
+function showPalette(mode, query = '', addonsOnly = false) {
   const input = document.getElementById('palette-input');
   const spec = PALETTE_MODES[mode];
   if (palette.open) paletteView().spec.leave?.();
@@ -4418,6 +4530,8 @@ function openPalette(mode, query = '', addonsOnly = false) {
   palette.confirmOp = null;
   palette.message = null;
   palette.addonStep = null;
+  palette.pending = null;
+  palette.back = null;
   palette.addonsOnly = addonsOnly;
   input.value = query;
   input.placeholder = spec.placeholder;
@@ -4425,7 +4539,6 @@ function openPalette(mode, query = '', addonsOnly = false) {
   showOverlay('palette', closePalette, escapePalette);
   renderPalette();
   input.focus();
-  loadPalette();
 }
 
 function loadPalette() {
@@ -4446,7 +4559,15 @@ function closePalette() {
   paletteView().spec.leave?.();
   palette.open = false;
   palette.addonStep = null;
+  palette.back = null;
   hideOverlay('palette');
+}
+
+// The user leaves the palette, and `back` opens what it came from. Another overlay that takes its place calls closePalette.
+function dismissPalette() {
+  const { back } = palette;
+  closePalette();
+  back?.();
 }
 
 // The palette and the settings modal: one is open at a time, and Escape closes it.
@@ -4695,11 +4816,11 @@ function bindPalette() {
   // neither is a dismissal.
   input.addEventListener('blur', (e) => {
     if (palette.addonStep && e.relatedTarget?.closest?.('#palette')) return;
-    if (palette.open && !input.disabled && document.hasFocus()) closePalette();
+    if (palette.open && !input.disabled && document.hasFocus()) dismissPalette();
   });
   document.getElementById('palette').addEventListener('mousedown', (e) => {
-    if (e.target.id === 'palette') closePalette();
-    else if (e.target.tagName !== 'INPUT') e.preventDefault();
+    if (e.target.id === 'palette') dismissPalette();
+    if (e.target.tagName !== 'INPUT') e.preventDefault();
   });
 }
 

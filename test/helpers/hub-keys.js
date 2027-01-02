@@ -19,7 +19,7 @@ const FUNCTIONS = [
 const { comboOf, keyParts } = require('../../packages/claude-hub-sdk/src/keys');
 
 function source(name) {
-  const m = new RegExp(`^function ${name}\\([^)]*\\) \\{[\\s\\S]*?^\\}`, 'm').exec(SRC);
+  const m = new RegExp(`^(?:async )?function ${name}\\([^)]*\\) \\{[\\s\\S]*?^\\}`, 'm').exec(SRC);
   if (!m) throw new Error(`public/app.js has no top-level function ${name}`);
   return m[0];
 }
