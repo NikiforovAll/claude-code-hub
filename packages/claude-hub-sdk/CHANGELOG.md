@@ -2,6 +2,11 @@
 
 The SDK follows semver. A new function or message is a minor version, a change that breaks an app is a major version. The protocol version is separate ([Versioning](https://nikiforovall.blog/claude-code-hub/reference/protocol/#versioning)).
 
+## 1.17.0
+
+- Ctrl+Tab in a nested page opens Kanban's strip of recent sessions. When the page around claims the press, the client hands it every key until Ctrl goes up, then posts `hub:hostKey` with `release`: `key`, `blur` (the page lost the focus) or `lost` (a key came without Ctrl; the page keeps it). `hub:hostReady` carries `releases: true`, and Kanban claims Ctrl+Tab only from a page that sends it. An app in a hub tab keeps the key. An app needs no code for it.
+- `connect({ replaysRelease: true })` is for an app that replays the keys of a frame inside it and replays the release of Ctrl too (a `keyup` of `Control`, or a `blur` of the window). Without it the client leaves a replayed Ctrl+Tab to the app. The stub is unchanged.
+
 ## 1.16.0
 
 - The new `hub:actions` message carries the whole list of actions again after it changes, so `can()` follows the hub's **Speech to text** setting, which adds or removes `voice.dictate`. An app needs no code for it. The stub is unchanged.

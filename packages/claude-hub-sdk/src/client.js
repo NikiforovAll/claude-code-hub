@@ -120,7 +120,7 @@
       } catch (_) {}
     }
 
-    function connect({ standalone = {}, plainHostKeys = [] } = {}) {
+    function connect({ standalone = {}, plainHostKeys = [], replaysRelease = false } = {}) {
       if (hub) return hub;
       const topics = new Map();
       const activeFns = new Set();
@@ -307,7 +307,7 @@
         if (m?.type !== 'hub:hostKeys' || !Array.isArray(m.keys)) return;
         if (!hostKeys)
           win.parent.postMessage(
-            { type: 'hub:hostReady', ...(plainHostKeys.length && { plainKeys: plainHostKeys }) },
+            { type: 'hub:hostReady', releases: true, ...(plainHostKeys.length && { plainKeys: plainHostKeys }) },
             e.origin,
           );
         hostOrigin = e.origin;
@@ -324,15 +324,49 @@
         meta: e.metaKey,
       });
 
+      const toHost = (e) => {
+        e.preventDefault();
+        win.parent.postMessage(keyMessage('hub:hostKey', e), hostOrigin);
+      };
+
+      // From a claimed Ctrl+Tab until the release of Ctrl, every key is for the host's strip of sessions.
+      function startHold() {
+        win.addEventListener('keydown', onHeldKeydown, true);
+        win.addEventListener('keyup', onHeldKeyup, true);
+        win.addEventListener('blur', onHeldBlur);
+      }
+
+      function endHold(release) {
+        win.removeEventListener('keydown', onHeldKeydown, true);
+        win.removeEventListener('keyup', onHeldKeyup, true);
+        win.removeEventListener('blur', onHeldBlur);
+        if (release) win.parent.postMessage({ type: 'hub:hostKey', release }, hostOrigin);
+      }
+
+      function onHeldKeydown(e) {
+        if (!e.ctrlKey && e.key !== 'Escape') return endHold('lost');
+        e.stopImmediatePropagation();
+        toHost(e);
+        if (e.key === 'Escape') endHold();
+      }
+
+      function onHeldKeyup(e) {
+        if (e.key === 'Control') endHold('key');
+      }
+
+      const onHeldBlur = () => endHold('blur');
+
       function onKeydown(e) {
         if (forwards(e)) {
           e.preventDefault();
           return post(keyMessage('hub:keydown', e));
         }
         if (!hostKeys || e.defaultPrevented || !keySigs(e).some((s) => hostKeys.has(s))) return;
-        if (e.target?.closest?.(FIELDS)) return;
-        e.preventDefault();
-        win.parent.postMessage(keyMessage('hub:hostKey', e), hostOrigin);
+        const strip = e.key === 'Tab' && e.ctrlKey;
+        // A key that the app replays from a frame inside it is untrusted. Without its release the strip would stay open.
+        if (strip ? e.isTrusted === false && !replaysRelease : e.target?.closest?.(FIELDS)) return;
+        toHost(e);
+        if (strip) startHold();
       }
 
       function run(action, params, opts, resolve) {

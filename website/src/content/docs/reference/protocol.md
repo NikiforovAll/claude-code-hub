@@ -197,10 +197,13 @@ While a nested page has focus, its key presses never reach the app page around i
 | Direction | Message | Payload |
 |---|---|---|
 | Host → page | `hub:hostKeys` | `{keys}`, the claims. The host sends it when the frame loads and again when its claims change. Each message replaces the last |
-| Page → host | `hub:hostReady` | `{plainKeys?}`, once per document, on the first `hub:hostKeys`. The host can then hide a hint that its keys are off. `plainKeys`, a list of `e.key` values, asks for the host's claims on those keys without Ctrl, Alt or Meta too |
+| Page → host | `hub:hostReady` | `{plainKeys?, releases?}`, once per document, on the first `hub:hostKeys`. The host can then hide a hint that its keys are off. `plainKeys`, a list of `e.key` values, asks for the host's claims on those keys without Ctrl, Alt or Meta too. `releases: true` says that the page tells of the release of Ctrl after Ctrl+Tab |
 | Page → host | `hub:hostKey` | `{key, code, ctrl, alt, shift, meta}`, a claimed press. The host replays it as its own press |
+| Page → host | `hub:hostKey` | `{release}`, the end of a hold that Ctrl+Tab started: `key` (Ctrl went up), `blur` (the page lost the focus) or `lost` (a key came without Ctrl, so the page missed the release; the page keeps the key) |
 
 A claim names a press by its physical key, `{ctrlKey?, altKey?, shiftKey?, metaKey?, key: 'Unidentified', code}`, or by its character, `{…, key, code: ''}`. A press matches when its code or its lowercased key, with the same modifiers, equals the claim's. A press under AltGraph matches by character only. The page sends a press to the hub first when its combo is in `welcome.forward`. It keeps a press in a text field and a press it already handled (`defaultPrevented`), and calls `preventDefault()` on a press it sends. Kanban claims only presses with Ctrl, Alt or Meta, so the page keeps its own letter keys and Escape. A page that sent `plainKeys: ['\\']` also gets Kanban's claims on `\` (sidebar), and names only keys it leaves free. A page can name `Escape` and send it only when it had nothing to close: Kanban then moves the focus from the pane to the sidebar. Kanban gives the keyboard focus to a page in a pane only after its `hub:hostReady`.
+
+Kanban claims Ctrl+Tab, its strip of recent sessions, only from a page that sent `releases: true`. From that press until the release of Ctrl, the page sends every key to the host, also from a text field and before the hub's combos. Escape ends the hold with no `release`. The SDK does all this. An app that replays the keys of a frame inside it, and the release of Ctrl too, passes `replaysRelease: true` to `connect()`; else the SDK ignores a replayed Ctrl+Tab.
 
 ## 6. Theme
 

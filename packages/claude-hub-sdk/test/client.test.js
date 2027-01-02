@@ -21,12 +21,21 @@ function fakeEnv({
   ancestors,
 } = {}) {
   const listeners = {};
-  const on = (type, fn) => {
+  const on = (type, fn, capture = false) => {
     if (!listeners[type]) listeners[type] = [];
-    listeners[type].push(fn);
+    listeners[type].push({ fn, capture });
+  };
+  const off = (type, fn, capture = false) => {
+    listeners[type] = (listeners[type] || []).filter((l) => l.fn !== fn || l.capture !== capture);
   };
   const fire = (type, e) => {
-    for (const fn of listeners[type] || []) fn(e);
+    let stopped = false;
+    e ??= {};
+    e.stopImmediatePropagation = () => {
+      stopped = true;
+    };
+    const all = listeners[type] || [];
+    for (const { fn } of [...all.filter((l) => l.capture), ...all.filter((l) => !l.capture)]) if (!stopped) fn(e);
   };
   const parent = { sent: [], postMessage: (msg, origin) => parent.sent.push({ msg, origin }) };
   const style = new Map();
@@ -36,6 +45,7 @@ function fakeEnv({
   const sheets = [];
   const win = {
     addEventListener: on,
+    removeEventListener: off,
     navigator: { platform },
     fetch: async () => ({ json: async () => config }),
     localStorage: {
@@ -85,6 +95,9 @@ function fakeEnv({
     posts: () => parent.sent,
     fromHub: (data, { source = parent, origin = HUB } = {}) => fire('message', { data, source, origin }),
     load: () => fire('load'),
+    keyup: (key) => fire('keyup', { key }),
+    blur: () => fire('blur'),
+    listening: () => Object.values(listeners).flat().length,
     key: (init) => {
       const e = { ...NO_MODS, ...init };
       e.prevented = false;
@@ -891,7 +904,7 @@ describe('nested page', () => {
     env.fromHub({ type: 'hub:hostKeys', keys }, { source: {}, origin: CCK });
     env.fromHub({ type: 'hub:hostKeys', keys }, { source: env.middle, origin: CCK });
     env.fromHub({ type: 'hub:hostKeys', keys }, { source: env.middle, origin: CCK });
-    assert.deepEqual(env.middle.sent, [{ msg: { type: 'hub:hostReady' }, origin: CCK }]);
+    assert.deepEqual(env.middle.sent, [{ msg: { type: 'hub:hostReady', releases: true }, origin: CCK }]);
     env.middle.sent.length = 0;
     assert.equal(env.key({ ...altW, key: '∑' }).prevented, true);
     assert.equal(env.key({ ctrlKey: true, key: '=', code: 'Equal' }).prevented, true);
@@ -909,11 +922,89 @@ describe('nested page', () => {
     assert.equal(env.sent().filter((m) => m.type === 'hub:keydown').length, 1);
   });
 
+  describe('Ctrl+Tab, the strip of sessions of the host', () => {
+    const TAB = { ctrlKey: true, key: 'Tab', code: 'Tab' };
+    const FIELD = { closest: () => ({}) };
+    const open = async (opts = {}) => {
+      const { env } = await connected(opts, { nested: true, ancestors: [CCK, HUB] });
+      env.fromHub(welcome({ forward: ['ctrl+alt+p'] }));
+      const keys = [{ ctrlKey: true, key: 'Unidentified', code: 'Tab' }];
+      env.fromHub({ type: 'hub:hostKeys', keys }, { source: env.middle, origin: CCK });
+      env.middle.sent.length = 0;
+      const told = () => env.middle.sent.splice(0).map((s) => s.msg.release ?? s.msg.key);
+      return { env, told };
+    };
+
+    it('hands over every key until the release of Ctrl, which it tells once', async () => {
+      const { env, told } = await open();
+      const idle = env.listening();
+      env.keyup('Control');
+      assert.deepEqual(told(), []);
+      assert.equal(env.key({ ...TAB, target: FIELD }).prevented, true);
+      assert.equal(env.key({ ctrlKey: true, key: 'c', code: 'KeyC', target: FIELD }).prevented, true);
+      assert.equal(env.key(ctrlAlt('p', 'KeyP')).prevented, true);
+      env.keyup('Tab');
+      env.keyup('Control');
+      env.keyup('Control');
+      assert.deepEqual(told(), ['Tab', 'c', 'p', 'key']);
+      assert.equal(env.sent().filter((m) => m.type === 'hub:keydown').length, 0);
+      assert.equal(env.key({ ctrlKey: true, key: 'c', code: 'KeyC' }).prevented, false);
+      assert.equal(env.listening(), idle);
+    });
+
+    it('tells of a lost focus, and of nothing after Esc', async () => {
+      const { env, told } = await open();
+      env.key(TAB);
+      env.blur();
+      assert.deepEqual(told(), ['Tab', 'blur']);
+      env.key(TAB);
+      assert.equal(env.key({ key: 'Escape', code: 'Escape' }).prevented, true);
+      env.keyup('Control');
+      env.blur();
+      assert.deepEqual(told(), ['Tab', 'Escape']);
+    });
+
+    for (const e of [
+      { key: 'a', code: 'KeyA' },
+      { shiftKey: true, key: 'Shift', code: 'ShiftLeft' },
+    ]) {
+      it(`takes ${e.key} without Ctrl as a lost release and leaves it to the page`, async () => {
+        const { env, told } = await open();
+        env.key(TAB);
+        assert.equal(env.key(e).prevented, false);
+        assert.deepEqual(told(), ['Tab', 'lost']);
+        assert.equal(env.key(e).prevented, false);
+        assert.deepEqual(told(), []);
+      });
+    }
+
+    it('takes the key from a frame of the app only when the app replays the release too', async () => {
+      const old = await open();
+      assert.equal(old.env.key({ ...TAB, isTrusted: false }).prevented, false);
+      assert.deepEqual(old.told(), []);
+      const { env, told } = await open({ replaysRelease: true });
+      assert.equal(env.key({ ...TAB, isTrusted: false }).prevented, true);
+      env.keyup('Control');
+      assert.deepEqual(told(), ['Tab', 'key']);
+    });
+
+    it('leaves the key to a page that uses it, and to a page whose host does not claim it', async () => {
+      const { env, told } = await open();
+      env.key({ ...TAB, defaultPrevented: true });
+      env.fromHub({ type: 'hub:hostKeys', keys: [] }, { source: env.middle, origin: CCK });
+      assert.equal(env.key(TAB).prevented, false);
+      env.keyup('Control');
+      assert.deepEqual(told(), []);
+    });
+  });
+
   it('asks the host for the plain keys the app names', async () => {
     const { env } = await connected({ plainHostKeys: ['\\'] }, { nested: true, ancestors: [CCK, HUB] });
     env.fromHub(welcome());
     env.fromHub({ type: 'hub:hostKeys', keys: [{ key: '\\', code: '' }] }, { source: env.middle, origin: CCK });
-    assert.deepEqual(env.middle.sent, [{ msg: { type: 'hub:hostReady', plainKeys: ['\\'] }, origin: CCK }]);
+    assert.deepEqual(env.middle.sent, [
+      { msg: { type: 'hub:hostReady', releases: true, plainKeys: ['\\'] }, origin: CCK },
+    ]);
     env.middle.sent.length = 0;
     assert.equal(env.key({ key: '\\', code: 'Backslash' }).prevented, true);
     assert.deepEqual(
@@ -925,7 +1016,14 @@ describe('nested page', () => {
   it('ignores host keys in a tab', async () => {
     const { env } = await connected();
     env.fromHub(welcome());
-    env.fromHub({ type: 'hub:hostKeys', keys: [{ altKey: true, key: 'Unidentified', code: 'KeyW' }] });
+    env.fromHub({
+      type: 'hub:hostKeys',
+      keys: [
+        { altKey: true, key: 'Unidentified', code: 'KeyW' },
+        { ctrlKey: true, key: 'Unidentified', code: 'Tab' },
+      ],
+    });
+    assert.equal(env.key({ ctrlKey: true, key: 'Tab', code: 'Tab' }).prevented, false);
     assert.equal(env.key({ altKey: true, key: 'w', code: 'KeyW' }).prevented, false);
     assert.deepEqual(
       env.sent().filter((m) => m.type.startsWith('hub:host')),
